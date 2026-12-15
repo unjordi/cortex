@@ -1,6 +1,6 @@
 ---
 name: estandar-pruebas
-description: El estándar único de pruebas de todos los proyectos — qué tiene que cumplir una prueba para contar, las firmas de rechazo, cómo se escribe una nueva, cómo se revisa una existente, la revisión semántica de CADA ítem y la pasada de limpieza que corre en cerrar-slice y al cierre de cada épica. Úsalo al escribir o revisar cualquier prueba, al redactar las pruebas de aceptación de un mandato, y al cerrar un slice o una épica.
+description: El estándar único de pruebas de todos los proyectos — qué tiene que cumplir una prueba para contar, las firmas de rechazo, cómo se escribe una nueva, cómo se revisa una existente, la revisión semántica de CADA ítem y la pasada de limpieza que corre en cerrar-slice y al cierre de cada épica. Úsalo al escribir o revisar cualquier prueba, cuando el usuario encuentra un bug, al redactar las pruebas de aceptación de un mandato, y al cerrar un slice o una épica.
 ---
 
 # Estándar de pruebas
@@ -8,6 +8,17 @@ description: El estándar único de pruebas de todos los proyectos — qué tien
 La pregunta que gobierna todo: **¿el código hace lo que DEBE hacer, y se niega a hacer lo que NO debe?**
 No «¿corre sin tronar?». Un verde que no significa nada es peor que no tener prueba: da confianza falsa.
 La cobertura es un dato, nunca una meta: una prueba que sube la cobertura sin defender un caso de uso se retira.
+
+## Cuando el usuario encuentra un bug
+Son **dos fallas: la del código y la de las pruebas que lo dejaron pasar**. Antes de arreglarlo, contesta: **¿qué prueba en verde debió cacharlo y por qué no lo vio?** «No había prueba» no es respuesta: di qué clase de cosa no mira ninguna. Luego busca esa misma clase de falla en todo lo demás: el bug es una muestra, no el caso.
+
+## La pieza y su unión
+**Probar la pieza no prueba que el producto la use.** Una función puede dar el resultado correcto en todos sus casos y el usuario ver el bug, porque falla la unión. Por cada pieza, pregunta:
+1. ¿**Quién** la llama y **cuándo**? ¿Y si el dato cambia sin que el usuario toque nada?
+2. ¿**Con qué** la llama? ¿Le llega todo lo que acepta, o alguien filtra antes?
+3. ¿**Quién se entera** del resultado? ¿Llega hasta donde el usuario lo ve o lo guarda?
+
+Si se porta o se reemplaza un sistema, las tres se contestan también para el original y se comparan. El ítem se cierra con una prueba que **entra por donde entra el usuario** (la tecla, el clic, la petición, el archivo) **y lee donde él lee** (la pantalla, la respuesta, la fila guardada).
 
 ## 1 · La prueba de una prueba
 Un aserto entra solo si pasa las dos:
