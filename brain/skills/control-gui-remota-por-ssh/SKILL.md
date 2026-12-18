@@ -53,6 +53,10 @@ capturar/clickear. El resultado: las coordenadas de un screenshot y las que espe
 **las mismas** — no hay que traducir entre "coords del visor" y "coords reales".
 
 ## El loop central (cómo operar, con cualquier plataforma)
+0. **Antes de un click o una tecla, confirma que la sesión NO está bloqueada.** Con la pantalla de bloqueo
+   activa, `send-keys`/`send-click` caen en el campo de contraseña (medido en KDE: el texto quedó en ese campo).
+   Linux: `loginctl show-session <sesión del asiento> -p LockedHint --value`; macOS: `ioreg -n Root -d1 -a | grep
+   CGSSessionScreenIsLocked`; Windows: `LogonUI.exe` corriendo.
 1. **`screenshot`** — mira qué hay en pantalla ahora.
 2. **`list-windows`** — qué ventanas hay abiertas (título, PID, rectángulo) si el screenshot no basta.
 3. **`get-window-coordinates`** (o el equivalente de accesibilidad) — el centro de cada control de
@@ -312,7 +316,8 @@ la memoria de máquina. En la Mac de prueba ambos permisos ya estaban concedidos
 - **DPI-awareness: NO hace falta.** macOS trabaja en puntos (independiente de la densidad Retina)
   para `cliclick`/`System Events`/`screencapture` — confirmado con el screenshot real (2992×1934
   nativo, sin truncar).
-- **`launchctl asuser`** (despacho a la sesión de consola cuando quien invoca NO es esa sesión) está implementado en `mac_dispatch()` [SIN CONFIRMAR en un SSH genuino].
+- **Por SSH como el mismo usuario de la consola se corre directo, sin `launchctl asuser`.** Medido en un SSH real: `osascript` directo funciona y `launchctl asuser` falla con "Could not switch to audit session" (exige root). `mac_dispatch()` solo lo usa cuando quien invoca es OTRO usuario.
+- **Por SSH, TCC se concede al proceso de sshd, no a la Terminal.** Sin él, `System Events` da "osascript no tiene permitido el acceso de ayuda (-1728)" (Accesibilidad) y `screencapture` da "could not create image from display" (Grabación de pantalla). Se dan en Ajustes → Privacidad y seguridad → Accesibilidad y Grabación de pantalla, agregando `/usr/libexec/sshd-keygen-wrapper`. Sin Accesibilidad, `list-windows` devuelve vacío.
 - **`System Events keystroke "texto con espacios"` DESCARTA los espacios** (macOS 26.6.2: `"a b c"` sale `"abc"`); pasa igual por
   `mac_dispatch`/`launchctl asuser` directo: es el verbo `keystroke`, no el despacho.
   `mac-ssh-send-keys.sh` usa `cliclick t:` para texto literal (sí teclea espacios); `keystroke`
