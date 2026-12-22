@@ -68,6 +68,10 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
   - **Qué le hace al resto**: corre los recorridos vecinos que el cambio puede tocar y compara con antes.
   - **Diseño contra la arquitectura**: capa correcta, sin un segundo mecanismo para lo mismo, salida
     accionable, valores configurables.
+  - **Contra las decisiones previas del usuario**: el ítem puede funcionar y aun así contradecir algo que él
+    ya decidió sobre el tema; se contrasta con sus decisiones registradas, no solo con que la prueba pase.
+  - **Una medición que no dice nada no es evidencia**: «lo calculé leyendo el código» (dicho así) vale más
+    que «corrí 200 pruebas en verde» que no responden la pregunta. El cierre se relata por lo que se revisó.
   - **Si al relatar el cierre hay que matizar, todavía no está.**
 - **Los hallazgos de la pasada:** un error confirmado **DENTRO** del alcance lo corrige quien revisa, con su
   prueba, en la misma rebanada, antes del merge («a un paso del plan» no es resolver). Un problema DENTRO del

@@ -10,7 +10,17 @@ No «¿corre sin tronar?». Un verde que no significa nada es peor que no tener 
 La cobertura es un dato, nunca una meta: una prueba que sube la cobertura sin defender un caso de uso se retira.
 
 ## 1 · La regla
-Una prueba defiende un caso de uso: **quién hace qué y qué obtiene**, en una línea. Si no cabe, todavía no sabes qué probar.
+
+**De dónde sale un caso de uso — de una PERSONA, no del código.** Inventarlo desde el cambio de código es el error que hace que las pruebas no cacen nada. El método:
+1. **Perfil de una persona concreta:** qué sabe, qué no, con qué equipo llega y qué da por hecho. El perfil corrige lo que quien construye presupone (p. ej. «un trabajador que nunca ha usado una cuenta de correo y recibe su primer aviso en el celular»).
+2. **Su recorrido completo, paso a paso, como pseudo-algoritmo sencillo**, desde donde de verdad empieza (le llegó un correo, una liga, abrió la app por primera vez) hasta que obtiene lo que vino a hacer, marcando en cada paso **dónde se atora**. Esas marcas se presentan como SUPOSICIONES de quien escribe («lo supongo por el perfil, no lo he medido con nadie»); antes de darlas por buenas se mira lo que de verdad le aparece a esa persona, para no inventar los pasos.
+3. **Descarte con el DUEÑO del proceso, paso por paso** — quien construye no decide solo. El dueño clasifica cada atoro: **fuera de nuestra jurisdicción → se tacha** (es de otra área o de la propia persona); **restricción que no se toca → se respeta tal cual**; **procede → se vuelve decisión de diseño**, con lo que el dueño ajuste; **exige dos descuidos a la vez, o un evento raro → no se diseña para él** (coincide con «sin casos extremos», §4). Reglas del descarte: una pregunta a la vez; no extender lo que el dueño dijo (si pidió «no mezclar» no se convierte en «prohibir» ni se quita algo ya aprobado); la lista de cambios trae solo lo que cambia, no lo que se queda igual.
+4. **Lo que sobrevive se ordena por quién lo resuelve** (una columna por actor: la persona, su jefe, el área que corresponda). De ahí sale la regla de dominio del proyecto, no una regla del estándar.
+5. **Las pruebas salen de ahí, como HISTORIAS de una persona en una situación**, no como funciones: «un trabajador sin cuenta abre la liga de su correo, ve su semana y pide aclarar el día que no salió su entrada»; «alguien del turno de la tarde pidió ir un día en la mañana: checa a las 6:00 y a las 14:00 y le salen sus 8 horas». Cada una entra por donde esa persona entra (§1.1) y es, al menos, la prueba de unión por recorrido de §4.
+
+Recorriendo a UNA persona salen fallas que miles de pruebas en verde no ven (gente sin acceso a lo suyo, una página pesadísima para ver siete renglones, horas trabajadas que salían en cero): las verdes preguntan «¿esta función hace lo que dice?»; el recorrido pregunta **«¿esta persona puede hacer lo que vino a hacer?»**.
+
+**La regla.** Una prueba defiende un caso de uso: **quién hace qué y qué obtiene**, en una línea — el resumen de un paso de ese recorrido, no su sustituto. Si no cabe, todavía no sabes qué probar.
 1. **Entra por donde entra el usuario** (la petición, el clic, la tecla, el archivo, el job programado) **con su identidad y sus permisos reales**, no con un administrador ni un superusuario.
 2. **Lee donde él lee**: la respuesta, la pantalla ya cargada, el archivo descargado, la fila guardada. No el estado interno ni «el mock recibió».
 3. **Las dos direcciones**: lo que debe pasar pasa y lo que debe negarse se niega, medido por **el efecto concreto que no debía ocurrir**, no por «algo cambió»: un hash o un diff se mueve con cualquier perturbación, incluida la de la propia prueba.
@@ -80,6 +90,9 @@ Quien revisa es el **master**, no quien construyó. La revisión de cada ítem v
 - **Revisar es corregir, no leer y reportar.** Un error confirmado lo arregla quien revisa, con su prueba, antes de entregar; la entrega lo menciona como hecho, no como «hallazgo», «riesgo» ni pregunta.
 - **La revisión también es un instrumento y también miente** (una pantalla leída antes de cargar, una suposición sobre una capa que no se leyó, un dato propio mal puesto en el escenario). Una sospecha se confirma en la fuente antes de existir; sin confirmar, no se menciona.
 - **El cierre se relata por lo que se revisó, no por el verde**: qué se leyó, qué se corrió y con qué salida, qué se vio en vivo. «Las pruebas pasan» no es un cierre.
+- **Compara contra lo que el usuario YA decidió.** Algo puede funcionar y aun así contradecir una decisión suya anterior sobre el tema; antes de dar una entrega por buena se contrasta con sus decisiones registradas, no solo con que la prueba pase.
+- **Las pruebas de aceptación salen del recorrido de una persona concreta** (§1), no del cambio de código: revisar incluye comprobar que cada prueba defiende un paso de ese recorrido y entra por donde esa persona entra.
+- **Una medición que no dice nada no es evidencia.** «Lo calculé leyendo el código» —dicho así, honesto— vale más que «corrí 200 pruebas en verde» que no responden la pregunta (eso es R1/R2). El número cierra algo solo si observa lo que el cambio toca.
 - Solo sube al usuario lo que pide una decisión suya, con la recomendación y lo medido; lo que salga **fuera del alcance** va como **pregunta abierta**, no como pendiente.
 
 ## 7 · Mecanismo del repo · batería · fallas silenciosas · comentarios
