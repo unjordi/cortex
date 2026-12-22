@@ -1,6 +1,6 @@
 ---
 name: estandar-pruebas
-description: El estándar único de pruebas de todos los proyectos — qué tiene que cumplir una prueba para contar, las firmas de rechazo, cómo se escribe una nueva, cómo se revisa una existente, la revisión semántica de CADA ítem y la pasada de limpieza que corre en cerrar-slice y al cierre de cada épica. Úsalo al escribir o revisar cualquier prueba, al redactar las pruebas de aceptación de un mandato, y al cerrar un slice o una épica.
+description: El estándar único de pruebas de todos los proyectos — la regla (una prueba defiende un caso de uso: entra por donde entra el usuario con su identidad real y lee donde él lee), un ejemplo trabajado, las firmas de rechazo, cómo se escribe una prueba nueva, cómo se revisa una existente, y cómo se revisa una entrega propia o de un agente. Úsalo al escribir o revisar cualquier prueba y al redactar las pruebas de aceptación de un mandato. La revisión semántica de cada ítem y la pasada de limpieza del cierre viven en cerrar-slice.
 ---
 
 # Estándar de pruebas
@@ -9,83 +9,84 @@ La pregunta que gobierna todo: **¿el código hace lo que DEBE hacer, y se niega
 No «¿corre sin tronar?». Un verde que no significa nada es peor que no tener prueba: da confianza falsa.
 La cobertura es un dato, nunca una meta: una prueba que sube la cobertura sin defender un caso de uso se retira.
 
-## 1 · La prueba de una prueba
-Un aserto entra solo si pasa las dos:
-1. **Puede fallar.** Existe un estado del mundo en el que da rojo.
-2. **Falla contra el código viejo.** Revertido y corrido, no supuesto; la salida se cita («con develop se pierde 4 de 4»).
+## 1 · La regla
+Una prueba defiende un caso de uso: **quién hace qué y qué obtiene**, en una línea. Si no cabe, todavía no sabes qué probar.
+1. **Entra por donde entra el usuario** (la petición, el clic, la tecla, el archivo, el job programado) **con su identidad y sus permisos reales**, no con un administrador ni un superusuario.
+2. **Lee donde él lee**: la respuesta, la pantalla ya cargada, el archivo descargado, la fila guardada. No el estado interno ni «el mock recibió».
+3. **Las dos direcciones**: lo que debe pasar pasa y lo que debe negarse se niega, medido por el efecto concreto que no debía ocurrir.
+4. **Cada sustituto cumple el contrato real** del servicio que sustituye: si el real pregunta por permisos, el fake pregunta por permisos; si el real tarda o falla, el fake puede tardar o fallar. Un fake que contesta lo que sea esconde justo los bugs de la unión.
+5. **Falla contra el código viejo** —o contra un mutante de la parte que el cambio toca, si el cambio no debe alterar el comportamiento (optimización, refactor)—, corrida y con la salida citada. Es **necesario, no suficiente**: casi cualquier aserto escrito junto con el cambio lo pasa; sin caso de uso (los puntos de arriba), se retira.
 
-## 2 · Firmas de rechazo
-La pregunta base: imagina el cambio de código que haría fallar la prueba. ¿Alguien lo notaría (un usuario, un operador, otro sistema, la seguridad del servidor)? Si solo falla cuando alguien edita a propósito un texto, un nombre o un detalle interno, es plomería y sale.
-Si una prueba calza con alguna firma, se arregla o se retira.
-- **R1 · No puede fallar.** Compara un valor consigo mismo o con algo derivado de sus entradas; grepea un patrón que siempre está; el oráculo es «el mejor de N candidatos» (casi cualquier salida acierta); una métrica agregada que pasa por construcción (IoU de máscaras, «no está en negro», «el archivo tiene tamaño»).
-- **R2 · Mide el andamio, no el efecto.** Que el archivo existe, que la función se llamó, que el mock recibió la llamada, que salió 0, que el log trae cierta línea, que compila, que el «hola mundo» arranca, que el módulo vive en tal carpeta. También: una constante comparada con su propio texto, un método privado probado por reflexión, una propiedad que solo refleja la configuración que la prueba acaba de poner, la forma del fixture (cuántas filas trae), el comportamiento del framework (`Enum.Parse`, `ToString`) y el valor que devuelve el propio fake.
-- **R3 · El escenario no se montó.** El setup falló en silencio (la entrada nunca llegó, el estado no cargó, el servicio no respondió, el bucle no corrió) y el aserto prueba el caso vacío.
-- **R4 · Mide el objeto equivocado.** El número es real pero no es del sujeto: el proceso de la prueba en vez del medido; un modelo en vez de la pantalla; un oráculo que recalcula con la misma fórmula que el código probado (da igual con o sin el cambio).
-- **R5 · El esperado quedó viejo o inventado.** Igualdad exacta contra un mensaje o un default que evoluciona a propósito; un fixture escrito a mano con valores que la herramienta real nunca produce.
-- **R6 · El verde depende del entorno.** Pasa porque aquí hay un servicio vivo, un modelo cargado, una ruta o una sesión ssh. Lo que no se puede correr dice SKIP, nunca OK.
+**Un bug que encuentra el usuario son dos fallas: la del código y la de las pruebas que lo dejaron pasar.** Antes de arreglarlo, contesta: ¿qué prueba en verde debió cacharlo y por qué no lo vio? «No había prueba» no es respuesta; di qué clase de cosa no mira ninguna. Luego busca esa misma clase en todo lo demás, porque el bug es una muestra, no el caso.
+
+**Probar la pieza no prueba que el producto la use.** Por cada pieza revisa la unión: ¿**quién** la llama y **cuándo** (y si el dato cambia sin que el usuario toque nada)? ¿**Con qué** la llama, le llega todo lo que acepta? ¿**Quién se entera** del resultado, llega hasta donde el usuario lo ve? El ítem se cierra con una prueba que entra por donde entra el usuario y lee donde él lee.
+
+## 2 · Un ejemplo trabajado (caso real, MRP)
+Caso de uso: «un empleado con solo el permiso de *Mis checadas* ve sus checadas con su nombre, CURP y puesto de NOI».
+- **Prueba mala** (pasaba en verde con el bug adentro): usuario de prueba con **todos** los permisos; el cliente de NOI sustituido por un fake que devuelve el empleado **sin mirar quién pregunta**. Verde. En producción el MRP reenvía el token del empleado a noiWebapi, noiWebapi le pregunta al MRP si ese token puede leer NOI, el MRP exige un permiso de RRHH que el empleado no tiene → **403** y la pantalla dice «No se pudo consultar NOI».
+- **Prueba buena**: usuario con **SOLO** ese permiso; el noiWebapi de prueba **cumple su contrato**: con la cabecera `Authorization` que recibe llama a la autorización REAL del MRP en el mismo host de pruebas y responde 403 o datos según conteste. Dirección 1: el empleado ve sus días con los datos de NOI. Dirección 2: ese mismo token, directo contra la autorización de NOI, recibe 403 (frena el arreglo equivocado de abrirle NOI completo a todos). Rojo contra el código de ese día, con la salida citada.
+
+Las dos reglas que lo habrían cachado: el sustituto **cumple el contrato real** (§1.4) y la prueba corre con la **identidad y los permisos reales** de quien la usa (§1.1).
+
+## 3 · Firmas de rechazo
+La pregunta base: imagina el cambio de código que haría fallar la prueba. **¿Alguien lo notaría porque algo que necesita deja de funcionar** (no porque se ve distinto)? Si solo falla cuando alguien edita a propósito un texto, un nombre o un detalle interno, es plomería y sale. Lo que solo **se ve distinto** en pantalla se revisa **mirando la pantalla** (QA visual), no con un aserto sobre coordenadas o sobre un valor que decidimos nosotros (R4/R9).
+Si una prueba calza con alguna firma, se arregla o se retira. (sistema · API · pantalla.)
+- **R1 · No puede fallar.** Compara un valor consigo mismo o con algo derivado de sus entradas; grepea un patrón que siempre está; el oráculo es «el mejor de N candidatos»; una métrica agregada que pasa por construcción. *Sistema:* IoU de máscaras, «no está en negro», «el archivo tiene tamaño». *API:* el test arma el cuerpo esperado con la misma función que el handler. *Pantalla:* «la tabla tiene ≥0 filas».
+- **R2 · Mide el andamio, no el efecto.** Que el archivo existe, que la función se llamó, que el mock recibió la llamada, que salió 0, que el log trae cierta línea, que compila, que el módulo vive en tal carpeta; una constante comparada con su propio texto, un método privado por reflexión, una propiedad que solo refleja la configuración que la prueba acaba de poner, la forma del fixture, el comportamiento del framework (`Enum.Parse`, `ToString`) y el valor que devuelve el propio fake. *API:* «el endpoint se llamó» / «el servicio recibió la petición» sin mirar la respuesta. *Pantalla:* «se llamó al método de render» en vez de leer lo renderizado.
+- **R3 · El escenario no se montó.** El setup falló en silencio (la entrada nunca llegó, el estado no cargó, el servicio no respondió, el bucle no corrió) y el aserto prueba el caso vacío. *API:* el seed falló y el GET devuelve `[]`, que es justo lo que la prueba esperaba. *Pantalla:* se asevera antes de que el componente cargue sus datos (la lista aún vacía).
+- **R4 · Mide el objeto equivocado.** El número es real pero no es del sujeto: el proceso de la prueba en vez del medido; un **modelo en vez de la pantalla**; un oráculo que recalcula con la misma fórmula que el código; **un oráculo que no observa lo que el cambio toca** (un hash o un diff que no cubre la parte modificada). *API:* se mide el status 200 cuando el bug está en el cuerpo. *Pantalla:* se asevera la coordenada del widget en el modelo de la interfaz, no lo que se ve.
+- **R5 · El esperado quedó viejo o inventado.** Igualdad exacta contra un mensaje o un default que evoluciona a propósito; un fixture escrito a mano con valores que la herramienta real nunca produce. *API:* el JSON esperado tecleado a mano en vez de capturado del servicio real. *Pantalla:* el texto exacto de un aviso que cambia de redacción.
+- **R6 · El verde depende del entorno.** Pasa porque aquí hay un servicio vivo, un modelo cargado, una ruta o una sesión ssh. Lo que no se puede correr dice **SKIP**, nunca OK. *API:* pega al servicio real de staging. *Pantalla:* necesita un navegador con sesión abierta.
 - **R7 · Media prueba.** Solo una dirección: rechaza lo inválido pero no comprueba que acepta lo válido, o al revés.
-- **R8 · Repetida.** Ejercita lo mismo que otra (un segundo corredor de la batería, el mismo caso con el mismo insumo). Cuesta tiempo y finge cobertura. Formas concretas:
-  - **Casos de una teoría que caen en la misma rama del código.** `""` junto a `null` o `"   "` cuando el código hace `IsNullOrWhiteSpace`; `12x`, `x12` y `-5` cuando la regla es «solo dígitos»; un valor intermedio entre dos fronteras. Cada caso se queda solo si llega a una regla que ningún otro valor de la lista ejercita. Los elementos de un conjunto (cada carácter prohibido, cada lista con su propio punto de llamada) sí cuentan como reglas distintas.
+- **R8 · Repetida.** Ejercita lo mismo que otra (un segundo corredor de la batería, el mismo caso con el mismo insumo). Cuesta tiempo y finge cobertura.
+  - **Casos de una teoría que caen en la misma rama del código.** `""` junto a `null` o `"   "` cuando el código hace `IsNullOrWhiteSpace`; `12x`, `x12`, `-5` cuando la regla es «solo dígitos». Cada caso se queda solo si llega a una regla que ningún otro valor ejercita. Los elementos de un conjunto (cada carácter prohibido, cada lista con su punto de llamada) sí cuentan como reglas distintas.
   - **La misma regla probada en varias capas.** Se prueba completa en la clase de la función que la implementa; en las otras capas basta un caso que confirme el cableado. Lo que solo vivía en la otra capa se muda a la casa de la regla antes de quitarlo.
   - **Una prueba subsumida por otra del mismo escenario.** Tres «no hay X, Y, Z» cuando otra asevera que hay exactamente uno; una prueba con un usuario que repite la de dos.
+- **R9 · Fija una decisión de diseño propia.** Asevera cómo quedó algo que decidimos nosotros: el orden de los renglones de una lista, dónde se ancla un panel, qué texto lleva un botón nuevo, en qué píxel cae un widget. Si la decisión cambia, ningún caso de uso se rompe: cambió la decisión. Se cierra con la **QA visual del usuario, sin prueba**. No aplica a lo que se copia de una referencia externa (un original que se porta, un contrato con otro sistema): ahí la prueba es la comparación contra la referencia. *API:* el orden de las claves del JSON que nadie consume por posición. *Pantalla:* «Full Screen» va primero en el menú.
+- **R10 · La pieza sin su unión.** La prueba llama directo a la función y comprueba su resultado, pero nadie comprueba que el producto la llama: en el momento debido, con los datos reales, y que el resultado llega a donde el usuario lo ve. Vale para la pieza; **no cierra el ítem**. Para cerrarlo hace falta una prueba que entre por donde entra el usuario (la tecla, el clic, la petición, el archivo que sube) y lea por donde él lee. *Sistema:* el cálculo del cursor acierta 600 casos, pero el juego solo lo llama al mover el ratón, no en cada cuadro. *API:* el validador rechaza bien y el endpoint nuevo no lo llama. *Pantalla:* la regla de cálculo tiene 40 pruebas y la pantalla no refresca el total al cambiar la moneda.
+- **R11 · El verde con hueco anotado.** El resultado dice «igual» o «pasa» y la nota de al lado dice «salvo X», «sin Y», «falta Z». Con un hueco anotado el estado es **PARCIAL**: se cuenta aparte y el hueco es una fila de trabajo con dueño. Un total de avance nunca suma parciales como hechos.
 
-## 3 · Cómo se escribe una prueba nueva
-1. **Empieza por el caso de uso**: quién hace qué y qué debe obtener. Si no cabe en una línea, todavía no sabes qué probar.
-2. **Efecto observable por el canal del usuario**: el valor devuelto, el archivo escrito, lo que sale en pantalla, la fila en la base, el paquete que llega. No el estado interno ni la llamada al mock.
-3. **Las dos direcciones**: acepta lo válido y rechaza lo inválido.
-4. **El negativo se mide por el efecto concreto que no debía ocurrir**, no por «algo cambió»: un hash o un diff se mueve con cualquier perturbación, incluida la de la propia prueba.
-5. **Comprueba que el escenario existe** antes de aseverar sobre él: la entrada llegó, el estado cargó, el servicio respondió, el bucle corrió N veces (el resumen afirma el conteo).
-6. **Oráculo exacto y determinista**: la referencia del mismo instante o estado. Si la referencia no es determinista, primero se hace determinista y se mide que repetirla dé lo mismo.
-7. **Valida el instrumento** con un caso de respuesta conocida antes de creerle: un medidor mal hecho miente igual que el sistema.
-8. **Fixtures capturados de la herramienta real** (`systemctl show`, `launchctl print`, la respuesta de la API), no escritos a mano.
-9. **El caso que duele**, no el benigno: con dueño vivo y no solo con lock huérfano; con el archivo ajeno presente y no solo con el propio en su sitio.
-10. **Lo que monta producción**: si el arranque real no llama al setup, la prueba tampoco lo llama a mano. Y lo que se verifica está **invocado desde el camino real**: un predicado o un chequeo definido que nadie llama no protege nada (definido ≠ cableado).
-11. **Esperado derivado**, no transcrito (importa la constante); **nombre honesto** (dice lo que mide); **dependencia declarada** (offline y determinista, o en el carril que levanta lo que necesita).
-12. **Las configuraciones que cambian el estado viajan juntas**: guardar y cargar, medir y comparar, con la misma opción; la prueba lo fija.
-13. **Regresiones ancladas a un SHA fijo**, nunca a una rama que se mueve.
-14. **Una contraprueba por interruptor**: cada cosa que se protege tiene su contraprueba propia, no una que apaga tres cosas.
-15. **Sin pruebas de casos extremos**: un mecanismo que solo corre en un evento raro (subir la versión de un esquema, un montaje en `/`) no lleva prueba propia, ni se registra como faltante en una pasada.
+## 4 · Cómo se escribe una prueba nueva
+El caso de uso y las cinco reglas de §1 (por dónde entra, dónde lee, las dos direcciones, el sustituto con contrato real, falla contra el viejo) ya mandan; aquí va el resto:
+1. **Comprueba que el escenario existe** antes de aseverar sobre él: la entrada llegó, el estado cargó, el servicio respondió, el bucle corrió N veces (el resumen afirma el conteo).
+2. **Oráculo exacto y determinista**: la referencia del mismo instante o estado. Si no es determinista, primero se hace determinista y se mide que repetirla dé lo mismo.
+3. **Valida el instrumento** con un caso de respuesta conocida antes de creerle: un medidor mal hecho miente igual que el sistema.
+4. **Fixtures capturados de la herramienta real** (`systemctl show`, `launchctl print`, la respuesta de la API), no escritos a mano.
+5. **El caso que duele**, no el benigno: con dueño vivo y no solo con lock huérfano; con el archivo ajeno presente y no solo con el propio en su sitio.
+6. **Lo que monta producción**: si el arranque real no llama al setup, la prueba tampoco lo llama a mano. Y lo que se verifica está **invocado desde el camino real**: un predicado definido que nadie llama no protege nada (definido ≠ cableado).
+7. **Esperado derivado**, no transcrito; **nombre honesto** (dice lo que mide); **dependencia declarada** (offline y determinista, o en el carril que levanta lo que necesita).
+8. **Las configuraciones que cambian el estado viajan juntas**: guardar y cargar, medir y comparar, con la misma opción; la prueba lo fija.
+9. **Regresiones ancladas a un SHA fijo**, nunca a una rama que se mueve.
+10. **Una contraprueba por interruptor**: cada cosa que se protege tiene su contraprueba propia, no una que apaga tres.
+11. **Sin pruebas de casos extremos**: un mecanismo que solo corre en un evento raro (subir la versión de un esquema, un montaje en `/`) no lleva prueba propia, ni se registra como faltante en una pasada.
+12. **Una prueba de unión por recorrido principal**: cada recorrido lleva al menos una prueba contra el producto corriendo. Son pocas y valen más que cientos de piezas. Se eligen por **el caso que cambia SIN que el usuario toque nada** (el que las pruebas de piezas no ven).
 
-## 4 · Fallas silenciosas: el log como contrato
-Todo lo que el sistema descarta o degrada (filas, texturas, claves inválidas, reintentos, mensajes) deja un contador o un aviso, con un interruptor para provocarlo, y las pruebas de efecto fallan si el contador no está en 0. Así un verde no esconde una degradación.
-
-## 5 · La batería y quien la espera
-- La batería distingue «terminé» de «me morí»: un centinela (`trap EXIT`) que sale distinto de 0 si no llegó al final.
-- Lo que monta algo real corre aislado (sandbox, copia, VM); lo que pueda tocar la máquina real va atrapado.
-- Un vigilante espera la **línea de resultado** o un marcador que solo escribe el final feliz; nunca `pgrep -f` (se encuentra a sí mismo) ni «el proceso terminó» (una ayuda impresa también termina).
-- «Verde» solo cuenta medido con la batería completa en la máquina donde corre lo probado.
-
-## 6 · Mecanismo del repo
-Cada repo documenta en su propio doc lo suyo: su comando de batería, la sonda sintáctica que corre en su suite (como mínimo R1 «se compara consigo mismo» y R2 «lee el fuente y lo grepea» o «solo verifica la llamada al mock») y sus casos reales. Una sonda sintáctica caza poco: acota el daño nuevo, no sustituye la lectura.
-
-## 7 · Al revisar una prueba existente
-En orden, con veredicto **por aserto**:
+## 5 · Cómo se revisa una prueba existente
+En orden, con veredicto **por aserto**, lo hace **quien revisa** (no quien la construyó):
 1. Córrela **aislada y dentro de la suite**; si difieren, ya hay R4 o R6.
 2. Aplica §1 a cada aserto.
-3. Busca las firmas de §2. Para R3, comprueba explícitamente que el escenario se montó.
+3. Busca las firmas de §3. Para R3, comprueba explícitamente que el escenario se montó.
 4. Dictamina: **CONSERVAR** · **ARREGLAR** (qué aserto y con qué) · **RETIRAR** (qué deja de cubrirse; si lo que cubría importa, lo que falta es una prueba de caso de uso).
 5. Lo que sobrevive queda con su nombre corregido si prometía más de lo que mide.
 
-Las zonas grises entre funcionalidad y plomería (§2) las decide quien revisa, como parte de la revisión semántica. Guías:
+Las zonas grises entre funcionalidad y plomería las decide quien revisa:
 - **Texto generado que consume otro sistema** (sudoers, reglas de rsyslog, un instalador): funcional si asevera una regla (qué se permite y qué no); plomería si asevera formato o presencia.
-- **Constante compartida entre dos lugares**: funcional si asevera que ambos coinciden (el instalador usa la ruta del código); plomería si compara la constante con su texto.
+- **Constante compartida entre dos lugares**: funcional si asevera que ambos coinciden; plomería si compara la constante con su texto.
 - **Cableado**: funcional si observa el efecto (no se disparó nada); plomería si solo lee la bandera que lo decide.
 
-## 8 · Revisión semántica de CADA ítem
-Cada ítem que se cierra —cada fila del plan, cada prueba nueva o arreglada, cada hallazgo resuelto— lleva **su propia** revisión semántica, hecha por quien revisa (no por quien lo construyó) y escrita junto al ítem con su resultado. Un verde no cierra un ítem; esto sí. La revisión de la épica completa (§9) va aparte y encima de las de cada ítem, nunca en su lugar.
-- **Vuelve al porqué**: lee el origen del ítem y pregúntate si ese problema ya no podría repetirse. Úsalo en vivo sobre una copia como lo usaría quien lo pidió; si para entender la salida hay que excavar, no está resuelto aunque pase.
-- **Formas de fallar que la prueba no fija**: ¿se recupera?, ¿castiga de más?, ¿la variante parecida en palabras pero no en sentido? Cada una es un caso nuevo, no un comentario.
-- **Qué le hace al resto**: corre los recorridos vecinos que el cambio puede tocar y compara con antes.
-- **Diseño contra la arquitectura**: capa correcta, sin un segundo mecanismo para lo mismo, salida accionable, valores configurables.
-- **Si al relatar el cierre hay que matizar, todavía no está.**
+## 6 · Cómo se revisa una entrega (propia o de un agente)
+Quien revisa es el **master**, no quien construyó. La revisión de cada ítem va escrita **junto al ítem que cierra** (la fila del plan) y el PR la cita.
+- **La entrega de quien construyó no es evidencia.** Su reporte, sus «verificado ✓» y sus contrapruebas citadas son afirmaciones: quien revisa lee el diff y las pruebas, corre él mismo cada contraprueba y corrige lo que esté mal. Lo que no se ha revisado no se le entrega al usuario: primero se revisa.
+- **Revisar es corregir, no leer y reportar.** Un error confirmado lo arregla quien revisa, con su prueba, antes de entregar; la entrega lo menciona como hecho, no como «hallazgo», «riesgo» ni pregunta.
+- **La revisión también es un instrumento y también miente** (una pantalla leída antes de cargar, una suposición sobre una capa que no se leyó, un dato propio mal puesto en el escenario). Una sospecha se confirma en la fuente antes de existir; sin confirmar, no se menciona.
+- **El cierre se relata por lo que se revisó, no por el verde**: qué se leyó, qué se corrió y con qué salida, qué se vio en vivo. «Las pruebas pasan» no es un cierre.
+- Solo sube al usuario lo que pide una decisión suya, con la recomendación y lo medido; lo que salga **fuera del alcance** va como **pregunta abierta**, no como pendiente.
 
-## 9 · La pasada de limpieza
-Corre **en `cerrar-slice`** sobre lo que toca el slice y **al cierre de cada épica** sobre toda la épica. Tres fases, en orden, cada una con su doc de salida y un veredicto por ítem:
-1. **Re-verificar lo cerrado.** Por cada ítem ✅: qué prueba lo cerró, si mide lo que ve el usuario o un modelo, si su contraprueba falla contra el código viejo, si su revisión semántica (§8) existe y el cierre se relata sin matices. Veredicto: *sostiene* (repetido, con comando y salida) · *reabierto* (vuelve a ⬜ con lo que le falta) · *sin evidencia*.
-2. **Auditar prueba por prueba** con §7. Veredicto por prueba: conservar · arreglar · nueva · retirar.
-3. **Revisión semántica del código tocado**, pieza por pieza: contrato y qué hace al fallar, variantes que ninguna prueba fija, efecto sobre lo vecino, lo que solo funciona en un entorno, comentarios que dicen lo vigente. Cada hallazgo con severidad y su resolución medida.
+## 7 · Mecanismo del repo · batería · fallas silenciosas · comentarios
+- **Mecanismo del repo.** Cada repo documenta en su propio doc lo suyo: su comando de batería, la sonda sintáctica que corre en su suite (como mínimo R1 «se compara consigo mismo» y R2 «lee el fuente y lo grepea» o «solo verifica la llamada al mock») y sus casos reales. Una sonda sintáctica caza poco: acota el daño nuevo, no sustituye la lectura. Sondas útiles: R11 (un estado «igual/ok/pasa» cuya nota contenga «sin », «salvo», «falta», «pendiente» o «excepto» sale a revisión) y R10 (listar las clases que reciben entrada o dibujan salida y que ninguna prueba instancia ni recorre).
+- **Fallas silenciosas: el log como contrato.** Todo lo que el sistema descarta o degrada (filas, texturas, claves inválidas, reintentos, mensajes) deja un contador o un aviso, con un interruptor para provocarlo, y las pruebas de efecto fallan si el contador no está en 0. Así un verde no esconde una degradación.
+- **La batería y quien la espera.** Distingue «terminé» de «me morí»: un centinela (`trap EXIT`) que sale distinto de 0 si no llegó al final. Lo que monta algo real corre aislado (sandbox, copia, VM); lo que pueda tocar la máquina real va atrapado. Un vigilante espera la **línea de resultado** o un marcador que solo escribe el final feliz; nunca `pgrep -f` (se encuentra a sí mismo) ni «el proceso terminó» (una ayuda impresa también termina). **Cada entrega se integra con sus pruebas específicas; «verde» y «listo» solo cuentan con la batería COMPLETA al cerrar la tanda, en la máquina donde corre lo probado.**
+- **Comentarios en las pruebas.** Sirven para OPERAR la prueba: qué monta el escenario y por qué hace falta, qué contrato verifica, qué perilla la gobierna, dónde está el contrato vigente que replica. No llevan la historia del incidente, números de PR, fechas ni «antes/ahora»: eso va al commit y a la bitácora.
 
-Los hallazgos se resuelven **en la misma rebanada**, antes del merge; mandarlos «a un paso del plan» no es resolverlos, salvo que el usuario lo diga. Lo descubierto sin causa entra al plan como paso propio con criterio de cierre medible. Un paso futuro que la pasada obligue a tocar se avisa en el momento.
-
-## 10 · Comentarios en las pruebas
-Sirven para OPERAR la prueba: qué monta el escenario y por qué hace falta, qué contrato verifica, qué perilla la gobierna, dónde está el contrato vigente que replica. No llevan la historia del incidente, números de PR, fechas ni «antes/ahora»: eso va al commit y a la bitácora.
+## La revisión semántica de cada ítem y la pasada de limpieza → `cerrar-slice`
+Al cerrar un slice o una épica, cada ítem lleva su **revisión semántica** y corre la **pasada de limpieza** (re-verificar lo cerrado · prueba por prueba · revisión semántica del código tocado), con los hallazgos fuera del alcance como **preguntas abiertas**. El detalle vive en el skill `cerrar-slice`.
