@@ -1,0 +1,6 @@
+ATENDIDO abe6c1fa. mandato-loop/SKILL.md: bloque PRUEBAS portado y generalizado de axon/docs/loop-epica-c.md
+(firmas sin número; R1–R11; #523; sustituto con contrato real; identidad real; necesario-no-suficiente;
+fallas silenciosas; revisar-es-corregir; «lee la respuesta completa y contrasta lo afirmado vs lo corrido»;
+la pasada en cerrar-slice). Numeración consistente (comentarios §3, revisión semántica §8). CADA RONDA #4
+fuera-de-alcance=pregunta abierta; releer completo solo tras compact/corte; HIGIENE checkpoint COMPLETO con
+piso de 30 min, AskUserQuestion no aplica en loop.

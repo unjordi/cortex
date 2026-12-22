@@ -1,0 +1,5 @@
+ATENDIDO abe6c1fa (rama docs/estandar-pruebas-reestructura). estandar-pruebas/SKILL.md reescrito a
+la estructura propuesta (La regla · ejemplo MRP · R1–R11 con ejemplos sistema/API/pantalla · escribir
+nueva · revisar existente · revisar una entrega · mecanismo+batería+silenciosas+comentarios). §8/§9
+mudados a cerrar-slice §1. Absorbe 12-15, 12-13, 12-09(p2), 11-14(§9). Pendiente de mí: el parche
+de la sección 🧪 Pruebas de como-trabajar (lo dejo en plantilladotnet para que lo aplique claudio).

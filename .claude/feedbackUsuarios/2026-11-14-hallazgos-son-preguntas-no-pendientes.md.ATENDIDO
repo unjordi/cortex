@@ -1,0 +1,5 @@
+ATENDIDO abe6c1fa — la parte que toca el estándar: la pasada de limpieza (ahora en cerrar-slice) y
+mandato-loop mandan lo FUERA del alcance como PREGUNTA ABIERTA, no como pendiente/fila de roadmap.
+FUERA de este encargo (no tocado): la norma global «Ningún hallazgo…» del bloque de ~/.claude/CLAUDE.md,
+su copia en cerrar-slice §2 (Backlog COMPLETO) y en auditar-proceso-algoritmo — se dejan para la pasada
+del bloque de normas. Flageado a claudio.
