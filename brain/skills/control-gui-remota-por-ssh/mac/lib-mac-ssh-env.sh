@@ -52,14 +52,11 @@ mac_dispatch() {
         echo "SIN sesion de consola activa -> no hay escritorio que manejar" >&2
         return 1
     fi
-    if [ "$(whoami)" = "$cu" ] && [ -n "${SSH_TTY:-}${TERM_PROGRAM:-}" ] && [ -z "${SSH_CONNECTION:-}" ]; then
+    # Mismo usuario que la consola (en local o por SSH): directo. `launchctl asuser` exige root y por SSH
+    # sin root falla con "Could not switch to audit session"; solo sirve cuando quien invoca es otro usuario.
+    if [ "$(whoami)" = "$cu" ]; then
         "$@"
     else
-        local uid; uid=$(id -u "$cu")
-        if [ "$(whoami)" = "$cu" ]; then
-            launchctl asuser "$uid" "$@"
-        else
-            launchctl asuser "$uid" sudo -u "$cu" "$@"
-        fi
+        launchctl asuser "$(id -u "$cu")" sudo -u "$cu" "$@"
     fi
 }

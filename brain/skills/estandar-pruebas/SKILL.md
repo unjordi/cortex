@@ -1,6 +1,6 @@
 ---
 name: estandar-pruebas
-description: El estándar único de pruebas de todos los proyectos — la regla (una prueba defiende un caso de uso: entra por donde entra el usuario con su identidad real y lee donde él lee), un ejemplo trabajado, las firmas de rechazo, cómo se escribe una prueba nueva, cómo se revisa una existente, y cómo se revisa una entrega propia o de un agente. Úsalo al escribir o revisar cualquier prueba y al redactar las pruebas de aceptación de un mandato. La revisión semántica de cada ítem y la pasada de limpieza del cierre viven en cerrar-slice.
+description: El estándar único de pruebas de todos los proyectos — la regla (una prueba defiende un caso de uso: entra por donde entra el usuario con su identidad real y lee donde él lee), un ejemplo trabajado, las firmas de rechazo, cómo se escribe una prueba nueva, cómo se revisa una existente, y cómo se revisa una entrega propia o de un agente. Úsalo al escribir o revisar cualquier prueba, cuando el usuario encuentra un bug, y al redactar las pruebas de aceptación de un mandato. La revisión semántica de cada ítem y la pasada de limpieza del cierre viven en cerrar-slice.
 ---
 
 # Estándar de pruebas
