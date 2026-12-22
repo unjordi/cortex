@@ -1,6 +1,6 @@
-ATENDIDO abe6c1fa. mandato-loop/SKILL.md: bloque PRUEBAS portado y generalizado de axon/docs/loop-epica-c.md
-(firmas sin número; R1–R11; #523; sustituto con contrato real; identidad real; necesario-no-suficiente;
-fallas silenciosas; revisar-es-corregir; «lee la respuesta completa y contrasta lo afirmado vs lo corrido»;
-la pasada en cerrar-slice). Numeración consistente (comentarios §3, revisión semántica §8). CADA RONDA #4
-fuera-de-alcance=pregunta abierta; releer completo solo tras compact/corte; HIGIENE checkpoint COMPLETO con
-piso de 30 min, AskUserQuestion no aplica en loop.
+ATENDIDO 98129bd4 (PR #525). Decisión de unjordi (22-dic, vía claudio): mandato-loop INVOCA el estándar
+en vez de repetirlo. El bloque PRUEBAS de la plantilla ya no copia §1–§10; ordena leer los skills
+`estandar-pruebas` y `cerrar-slice` al arrancar el loop, antes de escribir/revisar una prueba y al retomar
+tras un compact; queda solo lo propio del loop/repo (aceptación antes de lanzar un agente, doc de pruebas
+del repo, criterio del mandato). Refs internas «PRUEBAS §3/§8» → al skill. Con esto el verificador que
+pedía esta nota ya no hace falta; la nota queda atendida por esta vía.
