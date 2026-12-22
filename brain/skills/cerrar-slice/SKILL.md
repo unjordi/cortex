@@ -70,7 +70,9 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
     accionable, valores configurables.
   - **Si al relatar el cierre hay que matizar, todavía no está.**
 - **Los hallazgos de la pasada:** un error confirmado **DENTRO** del alcance lo corrige quien revisa, con su
-  prueba, en la misma rebanada, antes del merge («a un paso del plan» no es resolver). Lo que cae **FUERA** del
+  prueba, en la misma rebanada, antes del merge («a un paso del plan» no es resolver). Un problema DENTRO del
+  alcance que **no se pudo diagnosticar** entra al plan como **paso propio con criterio de cierre medible**; si
+  arreglarlo obliga a **adelantar un ítem fuera del slice**, se avisa en el momento. Lo que cae **FUERA** del
   alcance o pide una decisión del usuario es **pregunta abierta** (sección propia de `estado-proyecto.md`, con
   severidad y de dónde salió) y **NO entra al backlog como pendiente** hasta que el usuario decida.
 - **El avance de una épica se reporta en RECORRIDOS del usuario** que funcionan de punta a punta, no en
@@ -91,10 +93,11 @@ para que no quede apuntando a un tema ya terminado.
   **DECISIONES**; lo descartado a propósito va en **FUERA POR DECISIÓN** (no en pendiente). **Estado
   BIDIRECCIONAL:** ni dejes "pendiente" algo que YA está hecho, ni marques "hecho" algo sin verificar —
   la doc miente en ambos sentidos y cuesta auditorías.
-- **Backlog COMPLETO, no solo lo elegido:** si este slice viene de una lista de hallazgos/opciones que
-  TÚ generaste (una auditoría, una revisión, un diagnóstico) y el usuario solo actuó sobre un
-  subconjunto, **los ítems restantes se escriben AHORA a PENDIENTE** con su severidad y origen — nunca
-  se quedan solo narrados en el chat. Y esa elección del usuario **NO es "el alcance que él acordó"**:
+- **Nada se queda solo narrado, pero son PREGUNTAS, no pendientes:** si este slice viene de una lista de
+  hallazgos/opciones que TÚ generaste (una auditoría, una revisión, un diagnóstico) y el usuario solo actuó
+  sobre un subconjunto, **los ítems restantes se escriben AHORA como PREGUNTA ABIERTA** (su sección propia de
+  `estado-proyecto.md`, con severidad y origen) — nunca se quedan solo narrados en el chat; **pasan al backlog
+  como pendiente solo cuando el usuario decide que entran**. Y esa elección del usuario **NO es "el alcance que él acordó"**:
   el corte lo pusiste tú al redactar las opciones; no lo cites como instrucción suya para justificar no
   tocar el resto (ver norma "Ningún hallazgo tuyo se queda solo narrado en el chat").
 - **Lo DELEGADO a un artefacto TAMBIÉN va al backlog (con severidad):** si al cerrar empujaste ítems

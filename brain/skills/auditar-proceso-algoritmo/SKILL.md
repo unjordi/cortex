@@ -90,9 +90,10 @@ Delega con `Task`/subagente. Persona y encargo (adáptalo al target, conserva la
   si necesitara reproducir algo que muta estado, lo aísla — pero por defecto solo LEE y razona.
 - **Consentimiento de costo.** Reclutar el agente pasa por el gate de delegación (`delegacion-gate`):
   pide el consentimiento window-aware antes de lanzarlo.
-- **Ningún hallazgo se queda solo en el chat.** Al volver, **persiste los hallazgos al backlog vivo**
-  (`estado-proyecto.md` / la nota del tema) con su severidad y de dónde salieron — aunque solo se
-  atienda un subconjunto. El chat no es la fuente de verdad; el backlog sí.
+- **Ningún hallazgo se queda solo en el chat, pero son PREGUNTAS, no pendientes.** Al volver, **persiste
+  los hallazgos como PREGUNTA ABIERTA** (sección propia de `estado-proyecto.md` / la nota del tema) con su
+  severidad y de dónde salieron — aunque solo se atienda un subconjunto; pasan al backlog como pendiente
+  solo cuando el usuario decide que entran. El chat no es la fuente de verdad; la memoria durable sí.
 - **El auditor NO declara LISTO.** Su dictamen es insumo; el cierre sigue exigiendo tu QA o tu
   autorización expresa (definición de LISTO). Un flujo "auditado sin hallazgos graves" es *verificado*,
   no *confirmado*.

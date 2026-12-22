@@ -9,9 +9,9 @@ Un mandato de loop vive versionado en `docs/loop-<tema>.md` del repo, con la fra
 
 ## Cómo se redacta
 - Sin trazabilidad: ni citas, ni fechas, ni «decidido el…», ni números de PR de referencia. Se releen en cada vuelta y no ayudan. Las citas del usuario sirven para REDACTAR bien cada instrucción, en sus términos; la procedencia vive en la memoria y en el commit.
-- Lo mismo vale para los comentarios del código que entregue el loop: la plantilla los acota en PRUEBAS §3.
+- Lo mismo vale para los comentarios del código que entregue el loop: van según el skill `estandar-pruebas`.
 - Sin «el LISTO lo da <usuario>»: el loop termina cuando el criterio se cumple medido, y lo que pide al usuario es revisar evidencia, no autorizar un cierre.
-- Lo que el loop debe hacer se escribe completo, no como puntero («§3 del doc», «según el estándar»): si es criterio, va el criterio.
+- Lo que el loop debe hacer se escribe completo, no como puntero («§3 del doc», «según el estándar»): si es criterio, va el criterio. ÚNICA excepción: el estándar de PRUEBAS, que es un skill y driftea si se copia, se INVOCA (ver PRUEBAS); los criterios de cada fila sí van escritos.
 - Solo el trabajo del plan: nada de colas ajenas (buzón, triage) en un loop de épica; eso es otro loop.
 
 ```text
@@ -19,13 +19,13 @@ Trabaja en <REPO> (<ruta>; un worktree por fila en .claude/worktrees/<fila> desd
 
 PUNTO DE PARTIDA (<commit>): <cuántas filas; cuáles cerradas, cuáles verificadas sin cerrar, cuáles abiertas>. Se actualiza en cada relanzamiento.
 
-FILAS (en este orden). Antes de tocar una, lee su detalle y escribe su caso de uso: qué hace el usuario y qué debe obtener. Cada fila tiene su CIERRA CUANDO, medido corriendo; el piso de todas es su prueba en rojo contra <base>, la contraprueba, <gates del repo> verdes, la revisión semántica (PRUEBAS §8) y su celda del roadmap en ✅.
+FILAS (en este orden). Antes de tocar una, lee su detalle y escribe su caso de uso: qué hace el usuario y qué debe obtener. Cada fila tiene su CIERRA CUANDO, medido corriendo; el piso de todas es su prueba en rojo contra <base>, la contraprueba, <gates del repo> verdes, la revisión semántica (skill `cerrar-slice`) y su celda del roadmap en ✅.
 1. <rebanada> #<fila> — <qué cambia: archivos, funciones, contrato>.
    CIERRA CUANDO: <lo que el usuario hace y obtiene, medido en el sistema corriendo; las dos direcciones: acepta lo válido y dice por qué no a lo inválido>.
 2. …
 Lo que necesita al usuario (root, un modelo a bajar, una decisión de producto) no detiene el loop ni se pregunta a media corrida: se deja armado (comando exacto, recomendación escrita), se junta para el reporte y se sigue con la fila siguiente.
 
-LA ÉPICA ESTÁ TERMINADA cuando todas las filas están ✅ y su propósito se cumple en el sistema corriendo, medido por procesos y no por código. Cada fila está ✅ cuando su propio criterio de cierre se cumple, pasa sus pruebas, su diff no agrega comentarios fuera de PRUEBAS §3, y TÚ ya realizaste la revisión semántica con los criterios de PRUEBAS §8, con calma y a detalle. El propósito de la épica —<propósito en una frase>— se mide con todo integrado y desplegado, porque ninguna fila lo mide sola: <el recorrido integrado, en cada perfil/escenario que importe, y qué pasa si falta una pieza>.
+LA ÉPICA ESTÁ TERMINADA cuando todas las filas están ✅ y su propósito se cumple en el sistema corriendo, medido por procesos y no por código. Cada fila está ✅ cuando su propio criterio de cierre se cumple, pasa sus pruebas, su diff no agrega comentarios fuera de lo que marca `estandar-pruebas`, y TÚ ya realizaste la revisión semántica con los criterios del skill `cerrar-slice`, con calma y a detalle. El propósito de la épica —<propósito en una frase>— se mide con todo integrado y desplegado, porque ninguna fila lo mide sola: <el recorrido integrado, en cada perfil/escenario que importe, y qué pasa si falta una pieza>.
 Al llegar ahí, haz una revisión semántica de la épica completa y luego pruébala como se usa: con todo lo integrado y desplegado, <el uso real: p. ej. abrir la copia de un master en el harness donde trabaja>. No se mide como código ni es un examen de tecnicismos: interésate por su proyecto y platica de verdad con él; trabaja con él, como colega, en lo que está haciendo, y mientras tanto revisa en vivo que todo funcione <qué mirar>. No le escarbes las memorias antes para armarle preguntas con respuesta conocida. Lo que se rompa se vuelve fila nueva y la épica sigue abierta; lo que te entregue se conserva como prueba de integración.
 Si todo sale limpio, detén el loop y reporta:
 - por fila: qué se corrió para medir su CIERRA CUANDO y qué salió, y lo que encontró su revisión semántica;
@@ -44,30 +44,11 @@ DELEGACIÓN: el diseño de cada fila, sus pruebas de aceptación, la revisión y
 
 MÁQUINAS (si aplica): qué corre dónde, cómo viajan los commits entre ellas; lo que no pueda correrse se anota «pendiente en <máquina>», nunca verde.
 
-PRUEBAS (el detalle vive en el skill `estandar-pruebas`; el repo agrega su mecanismo y sus casos en <doc de pruebas del repo>; la pasada de limpieza y la revisión semántica de cada ítem, en `cerrar-slice`). La pregunta que gobierna todo: ¿el código hace lo que DEBE hacer y se niega a hacer lo que NO debe? No «¿corre sin tronar?». Un verde que no significa nada es peor que no tener prueba, y la cobertura no es meta. Las de aceptación las construyes tú antes de lanzar un agente, junto con su mandato.
-- §1 Una prueba defiende un caso de uso: quién hace qué y qué obtiene, en una línea. Si no cabe, todavía no sabes qué probar.
-  · Entra por donde entra el usuario (el comando, el clic, la petición, el archivo, el job) con su identidad, su configuración y sus permisos reales, y con el armado de producción, nunca uno que no existe.
-  · Lee donde él lee: la respuesta, la pantalla ya cargada, el archivo, la fila guardada, el código de salida. No el estado interno ni «el mock recibió».
-  · Las dos direcciones, y el negativo medido por el efecto concreto que no debía ocurrir.
-  · Cada sustituto cumple el contrato real de lo que sustituye: si el real pide llave, tarda, se corta o falla, el falso también puede. Uno que contesta lo que sea esconde justo los bugs de la unión.
-  · Falla contra el código viejo, revertido y corrido, con la salida citada; si el cambio no debe alterar el comportamiento, contra un mutante de la parte tocada. Es necesario, no suficiente: casi cualquier aserto escrito junto con el cambio lo pasa. Sin caso de uso, se retira.
-- §2 Firmas de rechazo; la que calce se arregla o se retira. Antes de todas: ¿alguien lo notaría porque algo que necesita deja de funcionar, no porque se ve distinto? R1 no puede fallar · R2 mide el andamio (existe, se llamó, salió 0, el log trae X) · R3 el escenario no se montó · R4 mide el objeto equivocado, o su oráculo no mira lo que el cambio toca · R5 el esperado quedó viejo o se inventó · R6 depende del entorno: lo que no se puede correr dice SKIP, nunca OK · R7 una sola dirección · R8 repetida: misma rama del código, misma regla completa en varias capas, o contenida en otra · R9 fija una decisión de diseño propia (un orden, un texto, una posición): eso se mira (QA visual), no se asevera; lo copiado de una referencia externa sí se compara contra ella · R10 la pieza sin su unión: nadie comprueba que el producto la llama, con datos reales, y que el resultado llega a donde se ve · R11 verde con hueco anotado: «pasa, salvo X» es PARCIAL, se cuenta aparte y el hueco tiene dueño.
-- §3 Comentarios, en pruebas y en código: sirven para operar lo que está ahí. Qué monta o qué hace, su contrato y qué pasa al fallar, la perilla que lo gobierna, y el porqué no obvio en una o dos líneas apuntando a lo que lo frena. Sin historia, nombres, citas, fechas, números de fila o PR, ni «antes/ahora»: eso va al commit y a la bitácora. Un comentario de más de tres líneas se parte o se va al doc.
-- §4 La unión, para cada pieza: ¿quién la llama y cuándo, y si el dato cambia sin que nadie toque nada? ¿Con qué la llama, le llega todo lo que acepta o alguien filtra antes? ¿Quién se entera del resultado, llega a todo lo que lo muestra o lo guarda? ¿Qué rama no se ejercitó? Cada recorrido principal lleva al menos una prueba contra el producto corriendo, elegida por lo que cambia sin que el usuario toque nada.
-- §5 Al escribirla: comprueba que el escenario existe antes de aseverar sobre él; oráculo exacto y determinista; instrumento validado con una respuesta conocida; insumos capturados de la herramienta real; el caso que duele, no el benigno; esperado derivado y nombre honesto; regresiones ancladas a un SHA fijo; una contraprueba por interruptor. Sin pruebas de eventos raros de la vida del sistema ni respuestas que se adivinen desde la pregunta.
-- §6 Cuando aparece un bug, tuyo o del usuario, son dos fallas: la del código y la de las pruebas. Antes de arreglarlo, escribe qué prueba en verde debió cacharlo y qué clase de cosa no mira ninguna; luego busca esa clase en todo lo demás. El bug es una muestra.
-- §7 Fallas silenciosas: lo que se descarta o degrada deja un contador o aviso, con un interruptor para provocarlo, y las pruebas de efecto fallan si no está en 0.
-- §8 Revisión semántica de CADA fila, tuya (no de quien construyó), escrita en su detalle y citada en el PR. Un verde no cierra una fila; esto sí.
-  · Vuelve al porqué: ¿ese problema ya no podría repetirse? Úsalo en vivo sobre una copia como lo usaría quien lo pidió; si para entender la salida hay que excavar, no está resuelto aunque pase.
-  · Lee la respuesta COMPLETA del agente y el registro de lo que hizo, no el veredicto de la prueba, y contrasta lo que afirma con lo que de verdad corrió: que abriera una página no significa que la leyó.
-  · Formas de fallar que la prueba no fija: ¿se recupera?, ¿castiga de más?, ¿la variante parecida en palabras pero no en sentido? Cada una es un caso nuevo.
-  · Corre los recorridos vecinos y compara con antes.
-  · Diseño contra la arquitectura: capa correcta, sin segundo mecanismo para lo mismo, errores claros, valores configurables.
-  · Revisar es corregir: un error confirmado dentro del alcance lo arreglas tú, con su prueba, en la misma fila. La revisión también miente: una sospecha se confirma en la fuente antes de mencionarla.
-  · El cierre se relata por lo que leíste, corriste y viste, no por el verde. Si hay que matizar, todavía no está.
-- §9 Al revisar una prueba existente: sola y dentro de la suite; §1 y §2 por aserto; conservar, arreglar o retirar, y nombre corregido si promete más de lo que mide.
-- §10 La pasada de limpieza corre en `cerrar-slice` (en cada cierre de slice sobre lo que toca y al cerrar la épica sobre toda ella): re-verificar lo cerrado · prueba por prueba con §9 · releer el código tocado buscando lo que ninguna prueba fija. Lo de dentro del alcance se resuelve antes del merge; lo de fuera es pregunta abierta.
-- El avance de una épica se reporta en recorridos del usuario que funcionan de punta a punta, no en piezas. «Verde» y «listo» solo con la batería COMPLETA al cerrar la tanda, en la máquina donde corre lo probado.
+PRUEBAS. El est�ndar de pruebas no se copia en la plantilla, se INVOCA: si se repite, driftea. Lee los skills `estandar-pruebas` (la regla, las firmas de rechazo, la uni�n, c�mo se escribe y c�mo se revisa una prueba o una entrega) y `cerrar-slice` (la revisi�n sem�ntica de cada fila y la pasada de limpieza) AL ARRANCAR el loop, ANTES de escribir o revisar cualquier prueba, y al RETOMAR tras un compact. Lo propio del loop/repo que S� va aqu�:
+- Las pruebas de aceptaci�n de cada fila las construyes T� antes de lanzar un agente, junto con su mandato, por el caso de uso de la fila (las dos direcciones; por donde entra el usuario y donde lee).
+- El doc de pruebas del repo (<doc de pruebas del repo>) agrega el comando de bater�a, la sonda sint�ctica y los casos reales; �verde� y �listo� solo con la bater�a COMPLETA al cerrar la tanda, en la m�quina donde corre lo probado.
+- El avance se reporta en recorridos del usuario de punta a punta, no en piezas.
+- Lo que el mandato concreto agregue de su propio criterio de pruebas.
 
 HIGIENE MENTAL (el cerebro):
 - El compact es del loop: en este loop NO se le pide al usuario que compacte, NO se usa AskUserQuestion para eso ni se espera su respuesta (la regla de como-trabajar de preguntar antes de compactar no aplica en un loop, que se detendría a esperar en cada ciclo de contexto). Al aviso de contexto: checkpoint COMPLETO y se sigue trabajando; el autocompact llega solo.
@@ -75,5 +56,5 @@ HIGIENE MENTAL (el cerebro):
 - El hilo abre con la fila en curso, su rama, su worktree, su último commit, lo que está corriendo y el siguiente paso exacto; di ahí que hay un loop activo y que este archivo es su mandato. Si pasa de ~200 líneas, lo viejo va a hilo-mental-actual-overflow.md. La memoria viaja en el PR de la fila.
 - Lo aprendido del trato con el usuario va a su como-trabajar global (con el mismo parche en sus máquinas; su sección de Pruebas no se resume ni se mueve); lo del proyecto, a su memoria. HUD = esta cola de filas.
 
-REGLAS: <las duras del proyecto>. Código y commits utilitarios; los comentarios, según PRUEBAS §3 (la historia va al commit, nunca al código). Todo valor elegible configurable. Nada de --no-verify. Sin paliativos que apaguen piezas: causa raíz medida. Pruebas solo sobre copias. Matar solo por PID. De noche (22:00–08:00) sin avisos sonoros ni diálogos de root. No te detengas a preguntar si sigues; con varias opciones válidas, elige, asienta el porqué y sigue.
+REGLAS: <las duras del proyecto>. Código y commits utilitarios; los comentarios, según el skill `estandar-pruebas` (la historia va al commit, nunca al código). Todo valor elegible configurable. Nada de --no-verify. Sin paliativos que apaguen piezas: causa raíz medida. Pruebas solo sobre copias. Matar solo por PID. De noche (22:00–08:00) sin avisos sonoros ni diálogos de root. No te detengas a preguntar si sigues; con varias opciones válidas, elige, asienta el porqué y sigue.
 ```

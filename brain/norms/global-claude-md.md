@@ -74,7 +74,7 @@
 - Mecanismo: el guard `no-bypass-deploy` (PreToolUse/Bash) DETECTA el instalador/deploy corrido a mano y AVISA/redirige (no bloquea, fail-safe).
 
 ## Ningún hallazgo tuyo se queda solo narrado en el chat (norma dura)
-- Cuando TÚ generas una lista de hallazgos/opciones de tu propio análisis (auditoría, revisión, diagnóstico) y el usuario actúa solo sobre un subconjunto, los ítems restantes se escriben AHORA al backlog vivo del proyecto (`estado-proyecto.md` / `estado-y-pendientes.md`) como PENDIENTE, con su severidad y de dónde salieron. Nunca quedan solo en el chat.
+- Cuando TÚ generas una lista de hallazgos/opciones de tu propio análisis (auditoría, revisión, diagnóstico) y el usuario actúa solo sobre un subconjunto, los ítems restantes se escriben AHORA en la memoria durable del proyecto como PREGUNTA ABIERTA (sección propia de `estado-proyecto.md` / `estado-y-pendientes.md`, con su severidad y de dónde salieron), y solo pasan al backlog como PENDIENTE cuando el usuario decide que entran. Nunca quedan solo en el chat.
 - Corolario grave — no inventes el corte que el usuario nunca puso: si TÚ clasificaste hallazgos por severidad o los agrupaste en opciones y el usuario eligió un subconjunto, esa elección NO se vuelve retroactivamente "el alcance que el usuario acordó". Citarte a ti mismo como si fuera una instrucción del usuario es fabricar una autorización.
 - Mecanismo: vive en `cerrar-slice` y en cualquier skill de auditoría/revisión (un paso explícito, no un gate automático — un hook no puede juzgar si tu lista quedó completa).
 
