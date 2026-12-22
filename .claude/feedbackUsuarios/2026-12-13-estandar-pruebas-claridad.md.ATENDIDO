@@ -1,0 +1,3 @@
+ATENDIDO abe6c1fa. §1 «necesario, no suficiente»; R9 (fija una decisión de diseño propia → QA visual,
+sin prueba); pregunta base de §3 «¿deja de funcionar, no se ve distinto?»; «lo que sale en pantalla
+se mide en la pantalla» (R4/R9), no en coordenadas del modelo.

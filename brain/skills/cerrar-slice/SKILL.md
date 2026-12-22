@@ -35,17 +35,54 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
   ("esto borra X que costó Y") y pide su OK ANTES de ejecutarlo/cerrarlo.
 - **QA de NO-REGRESIÓN visual.** Tras tocar un layout/estilo COMPARTIDO, re-verifica los 2-3 ajustes
   previos del mismo componente: un fix de layout puede romper otro que ya estaba bien.
-- **Pasada de pruebas del slice** (skill `estandar-pruebas` §9, acotada a lo que toca el slice; al cerrar una
-  épica, sobre toda ella), con su doc de salida y un veredicto por ítem:
-  1. **Re-verifica lo que el slice declara cerrado**: qué prueba lo cierra y si mide lo que ve el usuario.
-  2. **Audita cada prueba nueva o tocada** (§7). Para cada prueba nueva, **cita su rojo contra la base**
-     con `contraprueba.sh --base origin/<base> --cmd '<comando de pruebas>' -- <archivos de prueba nuevos>`
+- **Pasada de pruebas del slice** (la base de la prueba es el skill `estandar-pruebas`; aquí vive el detalle
+  del cierre). Acotada a lo que toca el slice; al cerrar una **épica**, sobre toda ella. Con su doc de salida y
+  un veredicto por ítem. TRES fases, en orden:
+  1. **Re-verifica lo que el slice declara cerrado.** Por cada ítem ✅: qué prueba lo cierra y si mide lo que
+     ve el usuario o un modelo; si su contraprueba falla contra el código viejo; si su revisión semántica (abajo)
+     existe y el cierre se relata **sin matices**. Veredicto: *sostiene* (repetido, con comando y salida) ·
+     *reabierto* (vuelve a ⬜ con lo que le falta) · *sin evidencia*.
+  2. **Audita cada prueba nueva o tocada** (`estandar-pruebas` §5). Para cada prueba nueva, **cita su rojo
+     contra la base** con `contraprueba.sh --base origin/<base> --cmd '<comando de pruebas>' -- <archivos de prueba nuevos>`
      (junto a este SKILL.md): monta la base en un worktree temporal, le pone encima las pruebas nuevas y exige
      que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba.
      La cita va en el mensaje del squash, una línea `Contraprueba: <archivo> — FAIL en <aserto> contra develop`
-     por prueba: `cerrar-slice.sh` no integra un slice que agrega pruebas sin esa línea.
-  3. **Revisión semántica de CADA ítem** (§8): cada fila, prueba y hallazgo del slice con la suya, escrita
-     junto al ítem. Los hallazgos se resuelven aquí, antes del merge.
+     por prueba: `cerrar-slice.sh` no integra un slice que agrega pruebas sin esa línea. Veredicto por prueba:
+     *conservar · arreglar · nueva · retirar*.
+  3. **Revisión semántica del código tocado**, pieza por pieza: contrato y qué hace al fallar, variantes que
+     ninguna prueba fija, efecto sobre lo vecino, lo que solo funciona en un entorno, comentarios que dicen lo
+     vigente. Cada hallazgo con severidad y su resolución medida.
+- **Revisión semántica de CADA ítem** (dentro de la pasada, una por ítem; la de la épica completa va aparte,
+  encima, nunca en su lugar). La hace **quien revisa** (no quien construyó: el master), va escrita **junto al
+  ítem que cierra** (la fila del plan) y el PR la cita. Un verde no cierra un ítem; esto sí.
+  - **Vuelve al porqué**: lee el origen del ítem y pregúntate si ese problema ya no podría repetirse. Úsalo en
+    vivo sobre una copia como lo usaría quien lo pidió; si para entender la salida hay que excavar, no está
+    resuelto aunque pase.
+  - **Lee quién la llama, no solo la función** (la unión): ¿**cuándo** corre —al cambiar algo, en cada ciclo,
+    al abrir la pantalla— y qué pasa si el dato cambia y ese momento no llega? ¿**Con qué** corre, le llegan
+    todas las entradas que acepta o alguien filtra antes? ¿**Quién se entera**: si cambia el resultado, se
+    actualiza todo lo que lo muestra o lo guarda? ¿Qué **rama no se ejercitó**? (se escribe y se trata como R11).
+    Si se porta o reemplaza un sistema, las cuatro se contestan también para el original y se comparan.
+  - **Formas de fallar que la prueba no fija**: ¿se recupera?, ¿castiga de más?, ¿la variante parecida en
+    palabras pero no en sentido? Cada una es un caso nuevo, no un comentario.
+  - **Qué le hace al resto**: corre los recorridos vecinos que el cambio puede tocar y compara con antes.
+  - **Diseño contra la arquitectura**: capa correcta, sin un segundo mecanismo para lo mismo, salida
+    accionable, valores configurables.
+  - **Contra las decisiones previas del usuario**: el ítem puede funcionar y aun así contradecir algo que él
+    ya decidió sobre el tema; se contrasta con sus decisiones registradas, no solo con que la prueba pase.
+  - **Una medición que no dice nada no es evidencia**: «lo calculé leyendo el código» (dicho así) vale más
+    que «corrí 200 pruebas en verde» que no responden la pregunta. El cierre se relata por lo que se revisó.
+  - **Si al relatar el cierre hay que matizar, todavía no está.**
+- **Los hallazgos de la pasada:** un error confirmado **DENTRO** del alcance lo corrige quien revisa, con su
+  prueba, en la misma rebanada, antes del merge («a un paso del plan» no es resolver). Un problema DENTRO del
+  alcance que **no se pudo diagnosticar** entra al plan como **paso propio con criterio de cierre medible**; si
+  arreglarlo obliga a **adelantar un ítem fuera del slice**, se avisa en el momento. Lo que cae **FUERA** del
+  alcance o pide una decisión del usuario es **pregunta abierta** (sección propia de `estado-proyecto.md`, con
+  severidad y de dónde salió) y **NO entra al backlog como pendiente** hasta que el usuario decida.
+- **El avance de una épica se reporta en RECORRIDOS del usuario** que funcionan de punta a punta, no en
+  funciones, pruebas ni archivos (el conteo de piezas es un dato interno). Un recorrido cuenta cuando alguien
+  lo usó como el usuario, con sus variantes (las teclas, los estados raros, lo que se mueve solo), no cuando la
+  pantalla abrió.
 - Recuerda: **verde técnico ≠ LISTO.** Es *verificado técnicamente*: peldaño necesario, insuficiente
   para declarar LISTO (falta (1) confirmación funcional del usuario o (2) su autorización expresa).
 
@@ -60,10 +97,11 @@ para que no quede apuntando a un tema ya terminado.
   **DECISIONES**; lo descartado a propósito va en **FUERA POR DECISIÓN** (no en pendiente). **Estado
   BIDIRECCIONAL:** ni dejes "pendiente" algo que YA está hecho, ni marques "hecho" algo sin verificar —
   la doc miente en ambos sentidos y cuesta auditorías.
-- **Backlog COMPLETO, no solo lo elegido:** si este slice viene de una lista de hallazgos/opciones que
-  TÚ generaste (una auditoría, una revisión, un diagnóstico) y el usuario solo actuó sobre un
-  subconjunto, **los ítems restantes se escriben AHORA a PENDIENTE** con su severidad y origen — nunca
-  se quedan solo narrados en el chat. Y esa elección del usuario **NO es "el alcance que él acordó"**:
+- **Nada se queda solo narrado, pero son PREGUNTAS, no pendientes:** si este slice viene de una lista de
+  hallazgos/opciones que TÚ generaste (una auditoría, una revisión, un diagnóstico) y el usuario solo actuó
+  sobre un subconjunto, **los ítems restantes se escriben AHORA como PREGUNTA ABIERTA** (su sección propia de
+  `estado-proyecto.md`, con severidad y origen) — nunca se quedan solo narrados en el chat; **pasan al backlog
+  como pendiente solo cuando el usuario decide que entran**. Y esa elección del usuario **NO es "el alcance que él acordó"**:
   el corte lo pusiste tú al redactar las opciones; no lo cites como instrucción suya para justificar no
   tocar el resto (ver norma "Ningún hallazgo tuyo se queda solo narrado en el chat").
 - **Lo DELEGADO a un artefacto TAMBIÉN va al backlog (con severidad):** si al cerrar empujaste ítems
