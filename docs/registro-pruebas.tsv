@@ -1,0 +1,10 @@
+# Registro de auditoría de pruebas de cortex (estandar-pruebas §5/§7). Una fila por aserto de test-brain.
+# Columnas (TAB): huella  prueba  ids  veredicto  modo  fecha
+#   huella    = sha256 del BLOQUE que arma la prueba (lo da el adaptador .claude/estandar-pruebas-adaptador.sh)
+#   ids       = los IDs del estándar aplicados y pasados, p. ej. Q1-Q5,R1,R4,E6
+#   veredicto = CONSERVAR | ARREGLADA | RETIRADA
+#   modo      = corrido | leido | copia:<repo>
+#   fecha     = AAAA-MM-DD (informativa; la llave es la huella)
+# La sonda (sonda-registro.sh) FRENA cerrar-slice mientras falte CUALQUIER aserto sin su fila (todo desde el
+# primer día). Este registro se llena por LOTES (50-100 asertos/sesión) y entra a develop SOLO cuando esté
+# COMPLETO (2268 asertos). En construcción.
