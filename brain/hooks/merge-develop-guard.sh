@@ -713,8 +713,15 @@ else
     if [ -n "$_causa" ]; then
       r="FRENO (definición de LISTO): $_causa Repetir la autorización NO va a destrabar esto — es un problema de ENTORNO, no de permiso. Arréglalo (instala/expón la herramienta que falta, o corre desde el repo/dir correcto) y reintenta. Mientras tanto, sigue disponible iterar en tu mini/rama con 'git merge' LOCAL (no pasa por este candado)."
     else
-      r="FRENO (definición de LISTO): no pude confirmar el destino${_mr_cita} (la consulta de la base falló en el entorno del hook) y el juez no halló autorización clara para el destino que infirió del contexto.
-  · Si integras a develop: dilo claro (p. ej. 'mergea esto a develop').
+      # El MOTIVO real decide la 1ª frase: SIN-MRID (no extraje el id del PR/MR, sin el cual no puedo consultar la
+      # base) NO es "la consulta falló" — honestidad (claudio 2026-12-23). Cualquier otro motivo residual → genérico.
+      if [ "$_motivo" = "SIN-MRID" ]; then
+        _porque="no pude extraer el id del PR/MR de este comando (¿viene como \$variable en vez del número literal, o hay más de un número suelto y no distingo cuál es el id?), así que no pude consultar su rama destino"
+      else
+        _porque="la consulta de la rama destino de este MR no se pudo resolver en el entorno del hook"
+      fi
+      r="FRENO (definición de LISTO): no pude confirmar el destino${_mr_cita} ($_porque) y el juez no halló autorización clara para el destino que infirió del contexto.
+  · Si integras a develop: dilo claro (p. ej. 'mergea esto a develop'), o reintenta con el id LITERAL del PR (p. ej. gh pr merge 504 …).
   · Si es un RELEASE a main: usa lenguaje de release explícito (p. ej. 'libera / release a main esto').
   · O itera en tu mini/rama con 'git merge' LOCAL (no pasa por este candado)."
     fi
