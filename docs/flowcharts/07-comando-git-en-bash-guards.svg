@@ -209,7 +209,7 @@
 <text xml:space="preserve" text-anchor="start" x="541" y="-1519.25" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🧪 estandar&#45;pruebas</text>
 <polygon fill="#1b1712" stroke="none" points="1174.88,-1510.5 1174.88,-1536.25 3194.12,-1536.25 3194.12,-1510.5 1174.88,-1510.5"/>
 <polygon fill="none" stroke="#5fa89e" points="1174.88,-1510.5 1174.88,-1536.25 3194.12,-1536.25 3194.12,-1510.5 1174.88,-1510.5"/>
-<text xml:space="preserve" text-anchor="start" x="1888.25" y="-1520" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">estándar único de pruebas: firmas R1–R8, contraprueba, revisión semántica de CADA ítem, pasada de limpieza</text>
+<text xml:space="preserve" text-anchor="start" x="1734.5" y="-1520" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">estándar único de pruebas: el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro, revisión semántica de CADA ítem, pasada de limpieza</text>
 <polygon fill="#1b1712" stroke="none" points="15.88,-1484.75 15.88,-1510.5 1174.88,-1510.5 1174.88,-1484.75 15.88,-1484.75"/>
 <polygon fill="none" stroke="#5fa89e" points="15.88,-1484.75 15.88,-1510.5 1174.88,-1510.5 1174.88,-1484.75 15.88,-1484.75"/>
 <text xml:space="preserve" text-anchor="start" x="519.62" y="-1493.5" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🔬 auditar&#45;proceso&#45;algoritmo</text>
