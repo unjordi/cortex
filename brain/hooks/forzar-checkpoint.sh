@@ -4,10 +4,14 @@
 # usuario + sonido en la Mac. Convierte el aviso PASIVO de aviso-contexto (additionalContext, que un master metido en su tarea
 # ignora) en un FRENO del cierre del turno que el usuario SÍ ve.
 #
-# CONTRATO: al cruzar el 92% frena, y sigue frenando en cada Stop hasta que el transcript, DESPUÉS del primer
-# freno, muestre la skill checkpoint invocada (tool_use Skill con skill=checkpoint, o el /checkpoint tecleado) o
-# un /compact. Editar el hilo o appendear a la bitácora no cuenta. Tope: FORZAR_CHECKPOINT_MAX_FRENOS (3) frenos
-# seguidos sin eso → avisa sin frenar, para no encerrar la sesión. Debajo del 92% → nada y se re-arma.
+# DOS disparadores del MISMO freno, independientes:
+#  (1) CONTEXTO: al cruzar el 92% frena, y sigue frenando en cada Stop hasta que el transcript, DESPUÉS del primer
+#      freno, muestre la skill checkpoint invocada (tool_use Skill con skill=checkpoint, o el /checkpoint tecleado)
+#      o un /compact. Tope: FORZAR_CHECKPOINT_MAX_FRENOS (3) sin eso → avisa sin frenar. Debajo del 92% → re-arma.
+#  (2) /COMPACT SIN CHECKPOINT: si el ÚLTIMO mensaje del asistente trae una LÍNEA que empieza con "/compact" y no
+#      hubo checkpoint reciente (Skill checkpoint / tecleado en los últimos 5 turnos o 5 min + hilo fresco), frena
+#      para que se haga /checkpoint ANTES de que el usuario pegue el /compact. Independiente del contexto (va
+#      antes de la medición); stamp propio con el mismo tope. Editar el hilo o la bitácora a mano no cuenta.
 #
 # Mide con la MISMA lib que aviso-contexto (medir-contexto.sh) → las dos mediciones no pueden divergir. STAMP
 # PROPIO (si compartiera el de aviso-contexto, el PostToolUse cruzaría primero y el Stop creería «ya detonado»
@@ -39,6 +43,75 @@ if [ -n "$sid" ] && mkdir -p "$FCK_D" 2>/dev/null; then
   FCK_F="$FCK_D/$sid"
 fi
 
+MAX_FRENOS="${FORZAR_CHECKPOINT_MAX_FRENOS:-3}"
+case "$MAX_FRENOS" in ''|*[!0-9]*|0) MAX_FRENOS=3 ;; esac
+
+# ── Trigger 2 — se ENTREGA un /compact sin checkpoint reciente (INDEPENDIENTE del contexto) ──
+# Si el ÚLTIMO mensaje del asistente trae una LÍNEA que empieza con "/compact" (dentro o fuera de un fence; una
+# mención en medio de una frase NO cuenta) y NO hubo checkpoint reciente, frena el Stop para que el modelo haga
+# /checkpoint ANTES de que el usuario pegue el /compact (si se compacta sin volcar el hilo, se pierde). "Reciente"
+# = un tool_use de Skill checkpoint (o un /checkpoint tecleado) en los últimos 5 turnos de usuario O 5 min (lo que
+# cubra más) Y el hilo escrito en los últimos FRESCO_MIN. Un /compact se entrega a CUALQUIER nivel de contexto, por
+# eso va ANTES de la medición. Stamp propio con tope (no encerrar la sesión). Sesgo a NO frenar ante la duda.
+FCKC_F="$STATE/.forzar-checkpoint-compact"
+FCKC_D="$STATE/.forzar-checkpoint-compact.d"
+if [ -n "$sid" ] && mkdir -p "$FCKC_D" 2>/dev/null; then
+  find "$FCKC_D" -type f -mtime +14 -delete 2>/dev/null || true
+  FCKC_F="$FCKC_D/$sid"
+fi
+FRESCO_MIN="${FORZAR_CHECKPOINT_HILO_FRESCO_MIN:-15}"
+case "$FRESCO_MIN" in ''|*[!0-9]*) FRESCO_MIN=15 ;; esac
+now_epoch=$(date +%s 2>/dev/null); case "$now_epoch" in ''|*[!0-9]*) now_epoch=0 ;; esac
+
+read -r _hc _cr < <(jq -rs --argjson now "$now_epoch" --argjson maxturns 5 --argjson winsec 300 '
+  def ts: (.timestamp // "") as $t
+    | if $t == "" then null else ($t | sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null) end;
+  (map(select(.type == "assistant")) | last) as $la
+  | (if $la == null then false
+     else ([$la.message.content[]? | select(.type == "text") | .text] | join("\n")
+            | split("\n") | any(test("^[[:space:]]*/compact"))) end) as $hc
+  | if ($hc | not) then "0 0"
+    else
+      ([range(0; length) as $i | select(.[$i].type == "user") | $i]) as $u
+      | (if ($u | length) >= $maxturns then $u[-$maxturns] else 0 end) as $cut
+      | ([ range(0; length) as $i | .[$i]
+           | ( (.type == "assistant"
+                and ([.message.content[]? | select(.type == "tool_use" and .name == "Skill")
+                       | .input.skill // "" | select(. == "checkpoint" or endswith(":checkpoint"))] | length > 0))
+               or (.type == "user"
+                   and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
+                         | test("<command-name>/checkpoint</command-name>"))) )
+             and ($i >= $cut or ((ts) != null and ($now - ts) <= $winsec)) ] | any) as $cr
+      | "1 \(if $cr then 1 else 0 end)"
+    end' "$tp" 2>/dev/null)
+case "${_hc:-0}" in ''|*[!0-9]*) _hc=0 ;; esac
+case "${_cr:-0}" in ''|*[!0-9]*) _cr=0 ;; esac
+
+if [ "$_hc" = 1 ]; then
+  _hilo_fresh=0
+  _hilo="$MEM/hilo-mental-actual.md"
+  if [ -f "$_hilo" ] && [ "$now_epoch" -gt 0 ]; then
+    hmt=$(stat -f %m "$_hilo" 2>/dev/null || stat -c %Y "$_hilo" 2>/dev/null); case "${hmt:-}" in ''|*[!0-9]*) hmt=0 ;; esac
+    [ "$hmt" -gt 0 ] && [ $(( now_epoch - hmt )) -le $(( FRESCO_MIN * 60 )) ] && _hilo_fresh=1
+  fi
+  if [ "$_cr" = 1 ] && [ "$_hilo_fresh" = 1 ]; then
+    printf '0\n' > "$FCKC_F" 2>/dev/null || true        # checkpoint reciente + hilo fresco → pasa
+  else
+    read -r c2 < "$FCKC_F" 2>/dev/null || true; case "${c2:-}" in ''|*[!0-9]*) c2=0 ;; esac
+    if [ "$c2" -ge "$MAX_FRENOS" ]; then
+      printf '0\n' > "$FCKC_F" 2>/dev/null || true
+      jq -n --arg m "⚠️ forzar-checkpoint: entregaste /compact sin checkpoint ${c2} veces; dejo de frenar. Haz /checkpoint antes de que se compacte o se pierde el hilo." '{systemMessage:$m}'
+      exit 0
+    fi
+    printf '%s\n' "$((c2 + 1))" > "$FCKC_F" 2>/dev/null || true
+    r2="🚨 Entregaste el comando /compact pero no veo un /checkpoint reciente. ANTES de entregar el /compact, invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO) para volcar el hilo — si se compacta sin eso se pierde el contexto. Luego vuelve a entregar el /compact."
+    jq -n --arg r "$r2" '{decision:"block", reason:$r, systemMessage:$r}'
+    exit 0
+  fi
+else
+  printf '0\n' > "$FCKC_F" 2>/dev/null || true           # sin /compact en el último mensaje → resetea el contador
+fi
+
 # MEDICIÓN compartida (fuente ÚNICA con aviso-contexto). return 1 = fail-open (sin usage/ventana) → silencio.
 # shellcheck source=medir-contexto.sh
 . "$(dirname "$0")/medir-contexto.sh" 2>/dev/null
@@ -58,9 +131,6 @@ read -r last_band frenos linea < "$FCK_F" 2>/dev/null || true
 case "${last_band:-}" in ''|*[!0-9]*) last_band=0 ;; esac
 case "${frenos:-}" in ''|*[!0-9]*) frenos=0 ;; esac
 case "${linea:-}" in ''|*[!0-9]*) linea=0 ;; esac
-
-MAX_FRENOS="${FORZAR_CHECKPOINT_MAX_FRENOS:-3}"
-case "$MAX_FRENOS" in ''|*[!0-9]*|0) MAX_FRENOS=3 ;; esac
 
 if [ "$band" = 0 ]; then printf '0 0 0\n' > "$FCK_F" 2>/dev/null; exit 0; fi
 

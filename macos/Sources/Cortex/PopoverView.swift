@@ -1393,7 +1393,7 @@ struct PopoverView: View {
                     BrainItem("🛑", "limite-gasto", "reclutar agente con el gasto pasado del techo → denegado",
                               "PreToolUse · Task",
                               "Freno DURO (distinto del gate que pregunta): si el gasto real ya rebasó un techo configurable (sobreuso o ventana 5h), bloquea reclutar más agentes para que un workflow desbocado no siga quemando dinero. Techo por env (LIMITE_GASTO_OVERAGE_PCT / LIMITE_GASTO_5H_PCT)."),
-                    BrainItem("🧵", "forzar-checkpoint", "contexto al 92% → frena el cierre del turno hasta que se invoque la skill checkpoint",
+                    BrainItem("🧵", "forzar-checkpoint", "al 92% de contexto, o al entregar un /compact sin checkpoint reciente → frena el cierre del turno hasta invocar la skill checkpoint",
                               "Stop",
                               "Al cruzar el 92% del punto real de compact, el Stop frena el cierre del turno y ordena invocar la skill checkpoint (con aviso visible y sonoro en la Mac). Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta), con tope de 3 frenos (FORZAR_CHECKPOINT_MAX_FRENOS). Re-arma tras compactar."),
                 ]),
