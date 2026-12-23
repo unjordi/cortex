@@ -116,7 +116,9 @@ while [ $i -lt $len ]; do
         '#') flush_buf; mods="${mods}cmd "; i=$((i+1)) ;;
         '{')
             flush_buf
-            close=$(expr index "${Keys:$i}" '}')
+            # `expr index` es de GNU: el expr de macOS no lo tiene.
+            resto="${Keys:$i}"; antes="${resto%%\}*}"
+            if [ "$antes" = "$resto" ]; then close=0; else close=$(( ${#antes} + 1 )); fi
             if [ "$close" -eq 0 ]; then
                 buf="${buf}${c}"; i=$((i+1))
             else

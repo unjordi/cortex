@@ -1,0 +1,7 @@
+ATENDIDO 2026-12-23 (cortex-master). Aplicado el parche de axon-master a mac-ssh-send-keys.sh:
+`close=$(expr index …)` (GNU) → expansión de parámetros portable (`${resto%%\}*}` + `${#antes}+1`).
+Verificado el núcleo en aislamiento: `{ENTER}dos`→close=7 tok=ENTER · `{`→literal · `{c}`→tok=c ·
+`{TAB}x{ENTER}`→tok=TAB (primer token). bash -n OK. Buscada la misma clase (`expr index`) en los demás
+scripts mac: no hay otro uso (la clase quedó limpia). cortex no tiene test funcional de este skill (sus
+scripts se verifican en hardware; axon ya lo midió con el dispatch sustituido por un eco). Integrado por
+el flujo normal → develop. Con esto la copia de cortex iguala la de axon y su prueba c/116 vuelve a verde.
