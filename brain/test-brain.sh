@@ -6424,8 +6424,10 @@ echo "== (aw) auto-wake post-compact: el esperador despierta la sesión tras un 
 AWH="$(mktemp -d "${TMPDIR:-/tmp}/brain-aw.XXXXXX")"; AWCFG="$AWH/cfg"; AWREPO="$AWH/repo"
 mkdir -p "$AWCFG" "$AWREPO/.claude/memory"
 AWESP="$SCRIPT_DIR/skills/checkpoint/esperar-recompactacion.sh"
-aw_mark() { printf '%s/state/%s/.wake-postcompact/%s' "$AWCFG" "$(printf '%s' "$AWREPO" | cksum | awk '{print $1}')" "$1"; }
-aw_esp() { CLAUDE_CODE_SESSION_ID="$1" CLAUDE_PROJECT_DIR="$AWREPO" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" \
+aw_mark() { printf '%s/state/wake-postcompact/%s' "$AWCFG" "$1"; }   # keyed SOLO por session_id (NO por repo)
+# el esperador se lanza SIN CLAUDE_PROJECT_DIR (como el Bash tool real, que lo trae vacío) → el marcador no
+# depende del cwd/repo; así despierta aunque el master esté en un worktree u otro repo.
+aw_esp() { CLAUDE_CODE_SESSION_ID="$1" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" \
   ESPERAR_RECOMPACT_TOPE_S="${3:-20}" ESPERAR_RECOMPACT_POST_S=1 ESPERAR_RECOMPACT_PASO_S=1 bash "$AWESP" > "$2" 2>&1 & }
 aw_rehid() { printf '{"source":"%s","session_id":"%s","transcript_path":"/dev/null","cwd":"%s"}' "$1" "$2" "$AWREPO" \
   | CLAUDE_PROJECT_DIR="$AWREPO" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" bash "$HOOKS/rehidratar-hilo.sh" >/dev/null 2>&1; }
@@ -6438,9 +6440,9 @@ wait "$AWPID" 2>/dev/null
   || bad "aw (1): no despertó al tocarse el marcador; got: $(cat "$AWH/a.out")"
 # (2) tope vencido SIN compact → sale neutral (no finge un compact)
 aw_esp sidB "$AWH/b.out" 2; AWPID=$!; wait "$AWPID" 2>/dev/null
-{ ! grep -q 'COMPACTACIÓN TERMINADA' "$AWH/b.out" && grep -qi 'no ocurrió\|no hubo compactación' "$AWH/b.out"; } \
-  && ok "aw (2): tope vencido sin compact → sale neutral (no finge un compact)" \
-  || bad "aw (2): fingió un compact o no salió neutral; got: $(cat "$AWH/b.out")"
+{ ! grep -q 'COMPACTACIÓN TERMINADA' "$AWH/b.out" && grep -qi 'No hagas nada.*termina el turno' "$AWH/b.out"; } \
+  && ok "aw (2): tope vencido sin compact → ordena no hacer nada y terminar el turno (no finge un compact)" \
+  || bad "aw (2): fingió un compact o no ordenó terminar el turno; got: $(cat "$AWH/b.out")"
 # (3) CROSS-SESSION: un compact de OTRO sid (sidD) en el mismo repo NO despierta a sidC
 aw_esp sidC "$AWH/c.out" 3; AWPID=$!; sleep 1
 aw_rehid compact sidD
@@ -6460,6 +6462,17 @@ aw_rehid compact sidE;  [ -f "$(aw_mark sidE)" ] && AWS2=si || AWS2=no
 { [ "$AWS1" = no ] && [ "$AWS2" = si ]; } \
   && ok "aw (5): rehidratar-hilo toca el marcador SOLO en source=compact (startup=no · compact=sí)" \
   || bad "aw (5): el touch del marcador no está atado a source=compact; startup=$AWS1 compact=$AWS2"
+# (6) UNIÓN real (R10): el esperador corre SIN CLAUDE_PROJECT_DIR desde un cwd DISTINTO al repo que el hook ve
+# por CLAUDE_PROJECT_DIR (el caso worktree/otro repo: el ROOT difiere entre los dos lados). Como el marcador es
+# por session_id y NO por repo, despierta igual. Falla contra el marcador viejo por cksum(ROOT).
+( cd "$AWH" && env -u CLAUDE_PROJECT_DIR CLAUDE_CODE_SESSION_ID=sidF CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" \
+    ESPERAR_RECOMPACT_TOPE_S=20 ESPERAR_RECOMPACT_POST_S=1 ESPERAR_RECOMPACT_PASO_S=1 bash "$AWESP" > "$AWH/f.out" 2>&1 ) &
+AWPID=$!; sleep 2
+aw_rehid compact sidF     # el hook con CLAUDE_PROJECT_DIR=$AWREPO → ROOT distinto al cwd del esperador
+wait "$AWPID" 2>/dev/null
+grep -q 'COMPACTACIÓN TERMINADA' "$AWH/f.out" \
+  && ok "aw (6): esperador sin CLAUDE_PROJECT_DIR y cwd ≠ el repo del hook (worktree/otro repo) → despierta igual" \
+  || bad "aw (6): no despertó con ROOT distinto entre esperador y hook (regresión del bug del worktree); got: $(cat "$AWH/f.out")"
 rm -rf "$AWH"
 
 echo ""
