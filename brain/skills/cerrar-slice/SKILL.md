@@ -5,19 +5,16 @@ description: Ejecuta el ritual de CIERRE de un slice — verifica (build/tests/l
 
 # Cerrar un slice (definición de terminado + flujo)
 
-Encapsula la **"definición de terminado" con evidencia** y el **flujo de git**. Lo refuerzan los hooks
-**Stop** (`dod-verificar`, bloquea "listo" sin evidencia) y **merge-develop-guard** (candado ÚNICO de git:
-su PASO 0 bloquea el push/merge directo a develop/main —absorbió `git-branch-guard` el 2026-10-21—, y en el
-punto de merge exige `--squash` + el borrado de la rama + tu OK expreso antes de integrar (ya NO valida la
-sustancia del mensaje — solo la RECUERDA) — consolida los
-antiguos `merge-squash-guard` + `confirmar-merge-develop`). El dashboard + doc=realidad (Paso 2 de aquí) NO tiene hook que lo recuerde
-— es self-check tuyo antes
-de pushear. Sigue el orden — no te saltes pasos. Versión **genérica** (agnóstica de stack): sirve para
-cualquier proyecto que use este cerebro.
+Encapsula la **"definición de terminado" con evidencia** y el **flujo de git**. La "definición de LISTO" y
+el dashboard + doc=realidad (Paso 2) son **self-check** tuyo (contrato, no hook). La regla de git (ramita →
+MR → develop con squash + borrar rama; main release-only) la sostienen las **ramas protegidas del servidor**,
+el **clasificador de auto mode** (lee la marca `.claude/repo-compartido` + los grants) y la **receta
+`cerrar-slice.sh`**. Sigue el orden — no te saltes pasos. Versión **genérica** (agnóstica de stack): sirve
+para cualquier proyecto que use este cerebro.
 
 **La maquinaria del merge vive en el script `cerrar-slice.sh` (junto a este SKILL.md).** Este documento se
 queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el script arma el comando correcto
-(squash, INMEDIATO, sin `--auto`, con rastro, borrando la rama). Ver Paso 4.
+(squash, con rastro, borrando la rama; `--auto-merge` opcional). Ver Paso 4.
 
 ## 1. Verifica (evidencia real, no tu memoria del chat)
 - Corre la **verificación técnica que aplique a tu stack** y **CITA la salida real** (0 errores):
@@ -161,14 +158,14 @@ PREGÚNTALE al usuario si el slice queda cerrado.** El merge a develop no se hac
   de ramas es del ORQUESTADOR, no de quien hace el QA. (Lección real: se pidió QA en un entorno que corría
   una rama sin los fixes → clicks gastados revisando algo que ahí no estaba resuelto.)
 
-## 4. Flujo de git (tras el OK del usuario) — **integra con SQUASH, merge INMEDIATO (sin MWPS)**
-La ramita se colapsa a **UN commit limpio** en develop (lo exige `merge-develop-guard`). El merge a
-develop es **DELIBERADO e INMEDIATO**: espera a que el pipeline esté verde y mergea YA — nunca lo dejes
-ARMADO para que se dispare solo (ver el porqué abajo).
+## 4. Flujo de git (tras el OK del usuario) — **integra con SQUASH**
+La ramita se colapsa a **UN commit limpio** en develop (la regla del flujo de git). Con tu OK para integrar,
+puedes mergear al instante (espera el verde con `--wait-ci`) o encolar con `--auto-merge` para que entre solo
+al pasar el pipeline.
 
 **El comando de merge lo arma el script `cerrar-slice.sh`** (junto a este SKILL.md) — es la fuente única de
-la receta, para que no driftee copiada en el markdown y en los mensajes del guard. Tú te encargas del
-JUICIO (curar el `resumen.md`); el script hace cumplir squash + sin-`--auto` + rastro + borrar la rama, y
+la receta, para que no driftee copiada en el markdown. Tú te encargas del
+JUICIO (curar el `resumen.md`); el script arma squash + rastro + borrar la rama (+ `--auto-merge` si lo pasas), y
 mapea glab↔gh:
 
 ```bash
@@ -191,23 +188,18 @@ una vez instalado. Corre `cerrar-slice.sh --help` para las opciones.
 
 **Las dos recetas (glab/gh) son GEMELAS: `--delete-branch` de `gh` es `--remove-source-branch` de `glab`** —
 el script las mapea solo. Sin ese flag la rama queda colgando en el remoto tras el squash y nadie la vuelve
-a mirar — de ahí sale la acumulación de ramas viejas en `origin`. Lo exige `merge-develop-guard`.
+a mirar — de ahí sale la acumulación de ramas viejas en `origin`. Por eso la receta siempre lo incluye.
 
 **Para borrar la ramita LOCAL usa `limpiar.sh ramas`, NO `git branch -d`.** En un flujo que integra con
 SQUASH, `git branch -d` **rehúsa** ("not fully merged"): el squash crea un commit NUEVO, así que la rama
 original no queda de ancestro. Es el método que el mecanismo existe para suplir — ver la regla de abajo.
 
-### Por qué SIN `--auto-merge` / `--auto` (no es "GitHub auto-merge del PR")
-`--auto-merge` en `glab` arma **Merge When Pipeline Succeeds (MWPS)**: el merge **NO** ocurre al correr
-el comando, queda **ENCOLADO** para dispararse solo, sin testigo, cuando el pipeline termine — minutos
-después, en otro momento. `merge-develop-guard` exige tu OK **del instante del merge** (y `cerrar-slice.sh`
-RECHAZA `--auto`/`--auto-merge` de plano); encolarlo rompe esa garantía (el guard autoriza el comando, pero
-no controla el evento futuro que arma). Por eso
-la integración coordinada a develop/main **espera el pipeline verde primero y mergea de inmediato**, sin
-dejarlo armado — el "sin fricción de revisión" para 1–3 devs sigue aplicando (nadie más aprueba el MR),
-lo que cambia es que el ACTO de mergear pasa ya, deliberado, no en diferido. (Visto al mergear el !112 de
-cortex: quedó en MWPS pese al OK explícito.) El candado server-side definitivo sigue siendo proteger
-las ramas + `squash_option=always` (GitLab).
+### `--auto-merge` es OPCIONAL (ya no está prohibido)
+Con tu OK para integrar (quien corre `cerrar-slice` es quien integra), puedes encolar el merge con
+`--auto-merge` (glab) / `--auto` (gh): lanza el gate y el merge se dispara solo al pasar el pipeline, sin
+que vigiles el verde a mano. `cerrar-slice.sh --auto-merge` lo arma. Es cómodo cuando nadie más aprueba el
+MR (1–3 devs). Sin la flag, el script mergea al instante (espera el verde con `--wait-ci` si quieres). El
+candado server-side definitivo sigue siendo proteger las ramas + `squash_option=always` (GitLab).
 
 ### El mensaje-resumen (`--squash-message`) — redáctalo bien, es lo que queda en develop
 Los N commits granulares de la ramita **desaparecen** del histórico de develop; solo queda este mensaje.
@@ -218,8 +210,7 @@ Escríbelo como un **resumen curado en prosa**: título Conventional en español
 **Incluye la TRAZABILIDAD rama→commit (2a).** El squash BORRA el merge-commit de la plataforma (que traía
 el `#id` del MR/PR) → sin un rastro en el propio mensaje, un `git log develop` no dice de qué ramita salió
 cada commit. Por eso el cuerpo lleva una línea `Rama: <nombre-rama>` y una `MR/PR: !<id>` (o `#<id>`): si
-falta, `cerrar-slice.sh` la **AGREGA sola** (del `--branch`/el forge) y `merge-develop-guard` solo la RECUERDA
-— ninguno bloquea el merge por el mensaje.
+falta, `cerrar-slice.sh` la **AGREGA sola** (del `--branch`/el forge) — no se bloquea el merge por el mensaje.
 
 **Describe el CÓDIGO, no el PROCESO (sin editorializar).** El resumen dice *qué hace el código ahora* y
 *por qué*, **no** cómo llegaste a él. Nada de "se decidió / tras analizar / el asistente notó que / se
@@ -230,9 +221,7 @@ es la lista de commits que el squash debía RESUMIR, no un resumen.
 - ✅ *"El middleware ahora valida el claim `exp` contra el reloj del servidor en lugar del cliente,
   eliminando la ventana de replay de 30 s. Rama: fix/token-exp · MR: !123"* → habla del CÓDIGO, con traza.
 
-> Gotcha `glab`: si en algún caso SÍ necesitas encolar (excepción rara, no el default de aquí), la flag
-> es `--auto-merge`, no `--auto`. (`merge-develop-guard` ya IGNORA una MENCIÓN citada de `glab mr merge`
-> —dentro de un `printf`/`echo`/heredoc/`--body`— así que loguear el comando ya no dispara el candado.)
+> Gotcha `glab` vs `gh`: para encolar, la flag de `glab` es `--auto-merge` y la de `gh` es `--auto`.
 >
 > Gotchas de commit (gotchas): el mensaje largo va por **heredoc** (`git commit -F -`) o un
 > archivo ÚNICO en `/tmp` — **NUNCA dentro del repo** (se cuela al árbol) ni reutilizando uno viejo

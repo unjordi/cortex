@@ -1,6 +1,6 @@
 // 07 — Comando git en Bash: los guards que lo inspeccionan (cortex)  ·  FUENTE editable (.dot)
 // Render:  dot -Tsvg 07-comando-git-en-bash-guards.dot -o 07-comando-git-en-bash-guards.svg
-// ZOOM del fan-out de 4 hooks (raíz común en 03 · CONVENCIONES §6) sobre los dos que NO son de merge:
+// ZOOM del fan-out de 3 hooks (raíz común en 03 · CONVENCIONES §6) sobre los dos que NO son de merge:
 // 🔔 proteger-arbol (avisa). Reconstruido 2026-08-07 desde el CÓDIGO real (proteger-arbol.sh);
 // secret-scan se retiró 2026-10-19 (lo reemplaza gitleaks).
 // Re-canoniza el huérfano 04-comando-git-en-bash-guards-que-lo-inspec.svg (viejo «③», sin .dot ni leyenda).
@@ -18,7 +18,6 @@ digraph flujos {
     LEY_ARBOL [shape=none, margin=0, label=<
       <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#5fa89e" bgcolor="#1b1712">
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔒 Hooks Forzosos</b></font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔗 merge-develop-guard</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💸 delegacion-gate</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">delegar al llegar al 90% de tu ventana 5h → pide tu OK</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛑 limite-gasto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">sin ventana 5h Y sin overage (ambos agotados) → freno duro</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
@@ -84,12 +83,12 @@ digraph flujos {
 
   // ───────────────────────────────────── EL FLUJO ─────────────────────────────────────
   subgraph cluster_f0 {
-    label="07 · Comando git en Bash: guards que lo inspeccionan   (ZOOM del fan-out de 4 de 03 · 🔔 proteger-arbol avisa)";
+    label="07 · Comando git en Bash: guards que lo inspeccionan   (ZOOM del fan-out de 3 de 03 · 🔔 proteger-arbol avisa)";
     fontname="Times"; fontsize=14; fontcolor="#5fa89e";
     color="#5fa89e"; penwidth=1.6; style="rounded"; bgcolor="#1b1712";
 
     CMD [fillcolor="#232323", color="#8a8a8a", fontcolor="#cfc8c0",
-         label="comando Bash con git (PreToolUse/Bash)\nlos 4 hooks lo reciben EN PARALELO, sin despachador (ver 03 —3 inspeccionan git, no-bypass-deploy no-opea—).\nZOOM aquí: proteger-arbol (integridad del árbol)"];
+         label="comando Bash con git (PreToolUse/Bash)\nlos 3 hooks lo reciben EN PARALELO, sin despachador (ver 03 —2 inspeccionan git, no-bypass-deploy no-opea—).\nZOOM aquí: proteger-arbol (integridad del árbol)"];
 
     // ── proteger-arbol ──
     ARB [shape=diamond, fillcolor="#2b2622", color="#d97757",

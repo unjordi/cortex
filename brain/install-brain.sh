@@ -6,7 +6,6 @@
 # Instala GLOBAL (en ~/.claude, aplica a TODOS los repos de esta máquina):
 #   (a) HOOKS de tier {global} en ~/.claude/hooks/ — la LISTA se DERIVA de brain/hooks/MANIFEST
 #       (fuente única). Incluye
-#       merge-develop-guard,
 #       proteger-arbol (PreToolUse/Bash), delegacion-gate + limite-gasto (PreToolUse/Task),
 #       delegacion-registrar (PostToolUse/Task), rehidratar-hilo + aviso-contexto (SessionStart/
 #       PostToolUse) + libs `delegacion-comun.sh`, `analizar-comando-git.sh`
@@ -29,10 +28,6 @@
 #   · set_env_default  → PLANTA un valor fijo SOLO si la clave falta (defaults portables: Opus 4.8, 70%).
 #   · persist_env_active → CAPTURA el valor ACTIVO del entorno si la var está exportada al correr el
 #                          bootstrap (para las tunables que el dev elige). Ambos idempotentes.
-#
-# merge-develop-guard (candado del punto de merge a develop/main: squash + autorización con OK explícito;
-# es GLOBAL para que aplique en TODA sesión de esta máquina). Las lápidas del MANIFEST de merge-squash-guard
-# y confirmar-merge-develop los PODAN de máquinas donde quedaron instalados.
 #
 # OS-agnóstico: los hooks corren bajo bash en Mac/Linux/Windows(Git Bash). FAIL-SAFE sin jq (avisa;
 # los hooks fallan ABIERTO — no bloquean — hasta que instales jq).
@@ -225,7 +220,7 @@ fi
 echo "==> cortex: instalando cerebro global en $CLAUDE_DIR"
 mkdir -p "$HOOKS_DIR" "$SKILLS_DIR"
 
-# Dependencia de los hooks: jq. Sin jq, el merge-develop-guard y el gate de delegación fallan ABIERTO.
+# Dependencia de los hooks: jq. Sin jq, los guards y el gate de delegación fallan ABIERTO.
 if ! command -v jq >/dev/null 2>&1; then
   echo "ADVERTENCIA: 'jq' no está en el PATH. Los hooks del cerebro lo REQUIEREN (sin jq los guards"
   echo "  fallan abierto y no bloquean, y no puedo cablear el settings.json). Instálalo y re-corre:"
@@ -346,7 +341,7 @@ register_hook() {
 # de abajo AVISA y el drift-check de test-brain (e2) FALLA (no se cablea en silencio).
 ev_de() {
   case "$1" in
-    merge-develop-guard|entorno-maquina-guard|no-bypass-deploy|proteger-arbol) echo "PreToolUse|Bash" ;;
+    entorno-maquina-guard|no-bypass-deploy|proteger-arbol) echo "PreToolUse|Bash" ;;
     proteger-fuente-cerebro) echo "PreToolUse|Edit|Write|MultiEdit" ;;
     limite-gasto|delegacion-gate) echo "PreToolUse|Task|Agent" ;;   # Task|Agent: el tool se renombró Agent (antes Task); casar AMBOS o el gate nunca dispara
     delegacion-registrar) echo "PostToolUse|Task|Agent" ;;

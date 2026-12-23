@@ -1,6 +1,5 @@
 # analizar-comando-git.sh — LIB compartida (NO es un hook; se hace `source`). Razona sobre un comando
-# git/glab/gh para el git-guard merge-develop-guard (que absorbió el chequeo de push/merge-directo
-# del antiguo git-branch-guard, 2026-10-21) → UNA sola lógica, deja de divergir (antídoto al drift).
+# git/glab/gh para los hooks y scripts que la sourcean → UNA sola lógica, no diverge.
 # bash-3.2-safe. El consumidor verifica
 # jq/git si los necesita. Vive junto a los hooks (como delegacion-comun.sh) → viaja en el mismo copy.
 # shellcheck shell=bash

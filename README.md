@@ -78,7 +78,6 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 
 ```
 🔒 Hooks Forzosos — hooks que bloquean (deny) · no negociables
-├─ 🔗 merge-develop-guard      push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito
 ├─ 💸 delegacion-gate          delegar al llegar al 90% de tu ventana 5h → pide tu OK
 ├─ 🛑 limite-gasto             sin ventana 5h Y sin overage (ambos agotados) → freno duro
 └─ 🧵 forzar-checkpoint        Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)
@@ -143,8 +142,9 @@ bitácora, hilo, skills propias e identidad); eso viaja por git, los guards no. 
 avisa —warn-only— cuando la copia GLOBAL instalada quedó atrás de la fuente o se editó en vivo.
 
 La marca `.claude/repo-compartido` sobrevive pero con un **solo** rol: declara un repo COORDINADO para
-que `merge-develop-guard` pida tu OK al integrar a `develop` (un repo sin la marca es PERSONAL y mergea
-`develop` sin fricción). Ya no tiene que ver con el cerebro.
+que la regla de auto mode pida tu OK al integrar a `develop` —salvo que haya un grant permanente en su
+`autorizaciones-vigentes.local.md`— (un repo sin la marca es PERSONAL y mergea `develop` sin fricción).
+Ya no tiene que ver con el cerebro.
 
 Para migrar un repo que todavía trae copias viejas del cerebro (antes de "solo cerebro global"),
 `install-brain.sh --limpiar-repo [<root>] [--apply]` las retira de ESE repo: los hooks/libs del cerebro

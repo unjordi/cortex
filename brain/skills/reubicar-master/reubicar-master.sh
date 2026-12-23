@@ -241,7 +241,7 @@ _verificar_handoff(){
 #      ningún repo lleva guards por-repo — los candados del master
 #      salen del install GLOBAL. Un gate que exigiera `settings.json` por-repo empujaría a crear justo la
 #      copia que la norma prohíbe. Por eso T4 solo verifica que el install GLOBAL exista (de donde salen los
-#      candados); la marca `.claude/repo-compartido`, si está, solo gobierna el scoping de merge-develop-guard.
+#      candados); la marca `.claude/repo-compartido`, si está, solo gobierna el scoping de la autorización de merge (auto mode).
 #
 #  (b) Las filas de T2 solo son evaluables DESPUÉS de S5, que es quien deposita el bundle. Corrido antes
 #      —lo natural, porque el flujo lo pone tras S1/S2— reportaba «FALTA EN EL DESTINO» sobre archivos que
@@ -345,7 +345,7 @@ if [ "${1:-}" = paridad ]; then
     printf '  FALTA T4: no hay ~/.claude/settings.json => el master despertaria SIN candados.\n'
     printf '            => corre el bootstrap/install-brain del cerebro en esta maquina.\n'; _p_fail=1
   fi
-  # La marca `.claude/repo-compartido` (si existe) solo gobierna el scoping de merge-develop-guard, no el
+  # La marca `.claude/repo-compartido` (si existe) solo gobierna el scoping de la autorización de merge (auto mode), no el
   # cerebro; no se exige settings.json por-repo. Si el destino trae copias viejas de hooks del cerebro,
   # límpialas aparte con `install-brain --limpiar-repo` (no es parte de la mudanza del master).
   [ -f "$_p_dst/.claude/settings.local.json" ] \

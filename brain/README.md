@@ -61,7 +61,6 @@ Se dividen en **tiers** según su alcance (más el tier `retirado`, que no despl
 
 | Hook | Evento | Qué hace |
 |---|---|---|
-| `merge-develop-guard.sh` | PreToolUse/Bash | **Candado ÚNICO de git: el punto de merge a develop/main + el PUSH directo a base** (una sola resolución del destino para todos sus checks). Como PASO 0 bloquea el `git push`/merge directo a `develop`/`main` y redirige a ramita→MR→develop (absorbió a `git-branch-guard`, 2026-10-21, misma lib). Bloquea un `glab mr merge`/`gh pr merge` sin `--squash` **solo si el destino es `develop` CONFIRMADO** (la ramita colapsa a 1 commit limpio); `main` (release), ramas personales y destino indeterminado van libres de squash. Además exige confirmación EXPRESA antes de integrar a `develop` (en el contexto reciente O como autorización DURABLE en `.claude/memory/autorizaciones-vigentes.local.md` con vencimiento — la escribe `turno-nocturno`, sobrevive compactaciones, JAMÁS cubre `main`); autorización súper-explícita para un release a `main`. |
 | `proteger-arbol.sh` | PreToolUse/Bash | Protege el árbol de trabajo compartido: bloquea que un agente de fan-out corra `git reset`/`checkout`/`rebase` en el árbol principal (orfanaría commits del orquestador). |
 | `proteger-fuente-cerebro.sh` | PreToolUse/Edit\|Write\|MultiEdit | AVISA (no bloquea, fail-open) al editar la copia INSTALADA de un hook/skill del cerebro cuando existe su FUENTE en el clon canónico (`~/.cortex` o `$CLAUDE_BRAIN_DIR`): la edición a la instalada se perdería en el próximo `install`/sync y no viajaría por git. Redirige a editar la fuente. Escape: `CLAUDE_SKIP_PROTEGER_FUENTE=1`. Su gemelo de detección tardía es el drift-check de `verificar-cerebro`. |
 | `limite-gasto.sh` | PreToolUse/Task | FRENO DURO: bloquea reclutar agentes cuando el gasto real rebasa un techo (`LIMITE_GASTO_OVERAGE_PCT` def 90 / `LIMITE_GASTO_5H_PCT` def off). Complementa al gate (que pregunta). |
@@ -157,26 +156,12 @@ bash brain/test-brain.sh      # o: just test-brain
 `test-brain.sh` NO toca tu `~/.claude`: corre todo contra un `$HOME` FALSO aislado (`mktemp`, se borra
 al salir). Cubre: (a) `bash -n` de todos los hooks + `jq empty` de los JSON; (b) el gate de delegación
 (gratis/incluido/metered/desconocido, el ciclo gate→registrar→gate-silencioso y la transición
-dentro/fuera de la ventana, y el **coalescing de asks en fan-out** paralelo); (b1c) `merge-develop-guard`
-(checks de squash) develop-only con `glab` mockeado; (b3b)
+dentro/fuera de la ventana, y el **coalescing de asks en fan-out** paralelo); (b3b)
 `limpiar-worktrees` (base configurable + detección por `git cherry`); (b5) compactación: que `precompact` esté **RETIRADO** +
 `rehidratar-hilo` (inyección + gate de frescura); (b6) el watermark `aviso-contexto`; (b7) el dedupe del
 doble-cableado; (c) idempotencia de
 `install-brain.sh` corrido 2× (cada hook 1× en `settings.json`, 1 solo bloque de normas) y limpieza por
 `uninstall-brain.sh`.
-
-El **juez-Haiku** (`merge-develop-guard`) se prueba en **dos capas**: (1)
-**DETERMINISTA**, corre SIEMPRE — SIN perilla de mock en producción (MEDIO auditoría 2026-10-22: una env de
-mock que forzara el veredicto sería un bypass; un agente podía setearla en la sesión). Los tests inyectan la
-respuesta del juez por un **`curl` FALSO por PATH** (+ `CLAUDE_CODE_OAUTH_TOKEN` dummy) o redefiniendo
-`_juez_llamar_api` in-proc, de modo que el **parseo por centinela + el VETO de cita + el PISO de main** siguen
-siendo los REALES (un stub del veredicto final los saltaría). batería `piso-main` verifica el override sin red; (2)
-**LIVE opt-in** contra el Haiku real —el JUICIO de qué frase autoriza—, que **requiere `curl` + `jq` + el token
-OAuth de suscripción** (`$CLAUDE_CODE_OAUTH_TOKEN` → `~/.claude/.credentials.json` → keychain macOS):
-```sh
-CLAUDE_MERGE_JUEZ_LIVE=1 CLAUDE_DOD_JUEZ_LIVE=1 bash brain/test-brain.sh   # baterías LIVE de FP/FN (merge + dod)
-```
-Sin las env vars, las baterías LIVE se SALTAN (la suite queda verde sin gastar tokens).
 
 La **CI** (`.github/workflows/ci.yml`) repite en cada push/PR el `bash -n` de todos los `.sh`, el
 `jq empty` de los `.json` y `shellcheck --severity=error`. El cerebro se auto-valida antes de
