@@ -50,62 +50,82 @@ case "$MAX_FRENOS" in ''|*[!0-9]*|0) MAX_FRENOS=3 ;; esac
 # Si el ÚLTIMO mensaje del asistente trae una LÍNEA que empieza con "/compact" (dentro o fuera de un fence; una
 # mención en medio de una frase NO cuenta) y NO hubo checkpoint reciente, frena el Stop para que el modelo haga
 # /checkpoint ANTES de que el usuario pegue el /compact (si se compacta sin volcar el hilo, se pierde). "Reciente"
-# = un tool_use de Skill checkpoint (o un /checkpoint tecleado) en los últimos 5 turnos de usuario O 5 min (lo que
-# cubra más) Y el hilo escrito en los últimos FRESCO_MIN. Un /compact se entrega a CUALQUIER nivel de contexto, por
-# eso va ANTES de la medición. Stamp propio con tope (no encerrar la sesión). Sesgo a NO frenar ante la duda.
+# = un tool_use de Skill checkpoint (o un /checkpoint tecleado) en los últimos 5 TURNOS REALES de usuario O 5 min
+# (lo que cubra más) Y que el hilo se haya ESCRITO en/después de esa invocación (mtime(hilo) >= epoch del
+# checkpoint; NO un wall-clock que frene a un usuario que tarda en contestar una pregunta). Un /compact se entrega
+# a CUALQUIER nivel de contexto, por eso va ANTES de la medición. Stamp propio con tope (no encerrar la sesión).
+# Sesgo a NO frenar ante la duda. (FP corregido: los tool_result son líneas type:"user" y NO cuentan como turno.)
 FCKC_F="$STATE/.forzar-checkpoint-compact"
 FCKC_D="$STATE/.forzar-checkpoint-compact.d"
 if [ -n "$sid" ] && mkdir -p "$FCKC_D" 2>/dev/null; then
   find "$FCKC_D" -type f -mtime +14 -delete 2>/dev/null || true
   FCKC_F="$FCKC_D/$sid"
 fi
-FRESCO_MIN="${FORZAR_CHECKPOINT_HILO_FRESCO_MIN:-15}"
-case "$FRESCO_MIN" in ''|*[!0-9]*) FRESCO_MIN=15 ;; esac
 now_epoch=$(date +%s 2>/dev/null); case "$now_epoch" in ''|*[!0-9]*) now_epoch=0 ;; esac
 
-read -r _hc _cr < <(jq -rs --argjson now "$now_epoch" --argjson maxturns 5 --argjson winsec 300 '
+# El jq devuelve 3 campos: <hay_/compact> <hubo_checkpoint_reciente> <epoch_del_checkpoint_reciente_mas_nuevo>.
+# TURNOS REALES de usuario (no tool_result): en un transcript cada tool_result es una línea type:"user", así
+# que contar TODO type:"user" gastaría la ventana de "5 turnos" en 5 llamadas a herramienta (FP real: un
+# checkpoint + AskUserQuestion que el usuario tarde en contestar quedaría "fuera de 5 turnos"). is_real_user
+# excluye isMeta y el content que es SOLO tool_result. El epoch del checkpoint reciente lo usa el gate del hilo.
+read -r _hc _hasc _ckts < <(jq -rs --argjson now "$now_epoch" --argjson maxturns 5 --argjson winsec 300 '
   def ts: (.timestamp // "") as $t
     | if $t == "" then null else ($t | sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null) end;
+  def is_real_user: .type == "user" and (.isMeta != true)
+    and (.message.content | if type == "string" then (. != "")
+         else (any(.[]?; (.type // "text") != "tool_result")) end);
+  def is_ckpt: (.type == "assistant"
+       and ([.message.content[]? | select(.type == "tool_use" and .name == "Skill")
+              | .input.skill // "" | select(. == "checkpoint" or endswith(":checkpoint"))] | length > 0))
+    or (.type == "user"
+        and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
+              | test("<command-name>/checkpoint</command-name>")));
   (map(select(.type == "assistant")) | last) as $la
   | (if $la == null then false
      else ([$la.message.content[]? | select(.type == "text") | .text] | join("\n")
             | split("\n") | any(test("^[[:space:]]*/compact"))) end) as $hc
-  | if ($hc | not) then "0 0"
+  | if ($hc | not) then "0 0 0"
     else
-      ([range(0; length) as $i | select(.[$i].type == "user") | $i]) as $u
+      ([range(0; length) as $i | select(.[$i] | is_real_user) | $i]) as $u
       | (if ($u | length) >= $maxturns then $u[-$maxturns] else 0 end) as $cut
       | ([ range(0; length) as $i | .[$i]
-           | ( (.type == "assistant"
-                and ([.message.content[]? | select(.type == "tool_use" and .name == "Skill")
-                       | .input.skill // "" | select(. == "checkpoint" or endswith(":checkpoint"))] | length > 0))
-               or (.type == "user"
-                   and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
-                         | test("<command-name>/checkpoint</command-name>"))) )
-             and ($i >= $cut or ((ts) != null and ($now - ts) <= $winsec)) ] | any) as $cr
-      | "1 \(if $cr then 1 else 0 end)"
+           | select(is_ckpt and ($i >= $cut or ((ts) != null and ($now - ts) <= $winsec))) ]) as $recent
+      | "1 \(if ($recent | length) > 0 then 1 else 0 end) \((($recent | map(ts // 0) | max) // 0))"
     end' "$tp" 2>/dev/null)
-case "${_hc:-0}" in ''|*[!0-9]*) _hc=0 ;; esac
-case "${_cr:-0}" in ''|*[!0-9]*) _cr=0 ;; esac
+case "${_hc:-0}"   in ''|*[!0-9]*) _hc=0 ;;   esac
+case "${_hasc:-0}" in ''|*[!0-9]*) _hasc=0 ;; esac
+case "${_ckts:-0}" in ''|*[!0-9]*) _ckts=0 ;; esac
 
 if [ "$_hc" = 1 ]; then
-  _hilo_fresh=0
-  _hilo="$MEM/hilo-mental-actual.md"
-  if [ -f "$_hilo" ] && [ "$now_epoch" -gt 0 ]; then
-    hmt=$(stat -f %m "$_hilo" 2>/dev/null || stat -c %Y "$_hilo" 2>/dev/null); case "${hmt:-}" in ''|*[!0-9]*) hmt=0 ;; esac
-    [ "$hmt" -gt 0 ] && [ $(( now_epoch - hmt )) -le $(( FRESCO_MIN * 60 )) ] && _hilo_fresh=1
+  # PASA solo si hubo checkpoint reciente Y el hilo se ESCRIBIÓ en/después de esa invocación
+  # (mtime(hilo) >= epoch del checkpoint): prueba que el checkpoint volcó el hilo, SIN wall-clock que frene a
+  # un usuario lento (si tarda 20 min en contestar una pregunta, el checkpoint bien hecho NO se vuelve stale).
+  # checkpoint reciente SIN timestamp parseable → lenient pasa (sesgo a NO frenar ante la duda).
+  _ok=0
+  if [ "$_hasc" = 1 ]; then
+    if [ "$_ckts" -gt 0 ] 2>/dev/null; then
+      _hilo="$MEM/hilo-mental-actual.md"
+      if [ -f "$_hilo" ]; then
+        hmt=$(stat -f %m "$_hilo" 2>/dev/null || stat -c %Y "$_hilo" 2>/dev/null); case "${hmt:-}" in ''|*[!0-9]*) hmt=0 ;; esac
+        [ "$hmt" -ge "$_ckts" ] && _ok=1
+      fi
+    else
+      _ok=1
+    fi
   fi
-  if [ "$_cr" = 1 ] && [ "$_hilo_fresh" = 1 ]; then
-    printf '0\n' > "$FCKC_F" 2>/dev/null || true        # checkpoint reciente + hilo fresco → pasa
+  if [ "$_ok" = 1 ]; then
+    printf '0\n' > "$FCKC_F" 2>/dev/null || true        # checkpoint reciente que escribió el hilo → pasa
   else
-    read -r c2 < "$FCKC_F" 2>/dev/null || true; case "${c2:-}" in ''|*[!0-9]*) c2=0 ;; esac
+    c2=0; [ -f "$FCKC_F" ] && read -r c2 < "$FCKC_F" 2>/dev/null; case "${c2:-}" in ''|*[!0-9]*) c2=0 ;; esac
     if [ "$c2" -ge "$MAX_FRENOS" ]; then
       printf '0\n' > "$FCKC_F" 2>/dev/null || true
       jq -n --arg m "⚠️ forzar-checkpoint: entregaste /compact sin checkpoint ${c2} veces; dejo de frenar. Haz /checkpoint antes de que se compacte o se pierde el hilo." '{systemMessage:$m}'
       exit 0
     fi
     printf '%s\n' "$((c2 + 1))" > "$FCKC_F" 2>/dev/null || true
-    r2="🚨 Entregaste el comando /compact pero no veo un /checkpoint reciente. ANTES de entregar el /compact, invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO) para volcar el hilo — si se compacta sin eso se pierde el contexto. Luego vuelve a entregar el /compact."
-    jq -n --arg r "$r2" '{decision:"block", reason:$r, systemMessage:$r}'
+    r2="🚨 Entregaste el comando /compact pero no veo un /checkpoint reciente que haya escrito el hilo. ANTES de entregar el /compact, invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO) para volcar el hilo — si se compacta sin eso se pierde el contexto. Luego vuelve a entregar el /compact."
+    sm2="⏸️ No pegues ese /compact todavía: falta el checkpoint para no perder el hilo. Lo hago yo y te vuelvo a entregar el /compact al terminar."
+    jq -n --arg r "$r2" --arg s "$sm2" '{decision:"block", reason:$r, systemMessage:$s}'
     exit 0
   fi
 else
@@ -127,7 +147,8 @@ band=0
 
 # Estado por sesión: «banda frenos línea» (línea = largo del transcript en el primer freno de este cruce;
 # frenos = cuántos van; frenos=0 en banda 1 = cruce ya atendido).
-read -r last_band frenos linea < "$FCK_F" 2>/dev/null || true
+last_band=0; frenos=0; linea=0
+[ -f "$FCK_F" ] && read -r last_band frenos linea < "$FCK_F" 2>/dev/null
 case "${last_band:-}" in ''|*[!0-9]*) last_band=0 ;; esac
 case "${frenos:-}" in ''|*[!0-9]*) frenos=0 ;; esac
 case "${linea:-}" in ''|*[!0-9]*) linea=0 ;; esac
