@@ -59,3 +59,24 @@ Dos consecuencias de diseño (mías):
   a medias (sonda puesta + slices bloqueados sin un plan de backfill). El instalador de la sonda abre esa tanda.
 - **El mensaje del freno dice cuántas faltan y cuáles** (lista de las pruebas sin fila / con huella cambiada),
   para que el backfill sea accionable, no un «faltan N» ciego.
+
+## Adopción — cómo entra la sonda a un repo sin dejarlo a medias (decisión mía)
+- Un repo ADOPTA creando su `docs/registro-pruebas.tsv` (aunque sea solo el encabezado) + su
+  `.claude/estandar-pruebas-adaptador.sh`. `cerrar-slice.sh` corre la sonda `--frenar` **solo si existe el
+  `docs/registro-pruebas.tsv`** (`_sonda_registro_gate`); sin registro → sin gate (no adoptó).
+- Como «todo desde el primer día» frena con CUALQUIER prueba sin fila, **adoptar es su propio paso**: abre de
+  una la tanda de auditar y registrar TODAS las pruebas del repo, para no dejar el primer `cerrar-slice`
+  bloqueado sin plan. (Futuro helper de adopción: siembra el `.tsv`, enumera las pruebas y abre la tanda.)
+- **cortex SHIP el mecanismo** (los 2 scripts + el adaptador de referencia sobre `test-brain`) pero **NO crea
+  su registro en este PR** → la capacidad está, la activación de cortex es una tanda deliberada futura (hoy el
+  gate es inerte en cortex porque no hay `.tsv`).
+
+## Pruebas TRASLADADAS de otro repo (decisión mía — dato de claudio desde Heimdall)
+La huella es del CONTENIDO de la prueba, así que una prueba copiada verbatim tiene la MISMA huella en ambos
+repos; pero el registro es POR REPO, y el destino no tiene su fila hasta que alguien la agregue. Decisión:
+- **Se registra en el repo DESTINO** (ahí viven la prueba y el código que defiende; la fila autoritativa es la
+  del repo que corre la prueba).
+- La fila puede citar el origen como base —`modo=copia:<repo-origen>`, veredicto `CONSERVAR`— **solo si quien
+  audita confirma que la prueba Y el código que defiende son copia idéntica** (misma huella + mismo código). Si
+  solo se copió la prueba y el código difiere, es **auditoría FRESCA aquí**. Así el traslado es barato sin un
+  pase ciego, y nunca se hereda un verde sobre código distinto.
