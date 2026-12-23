@@ -1,0 +1,6 @@
+ATENDIDO 98129bd4 (PR #525). Decisión de unjordi (22-dic, vía claudio): mandato-loop INVOCA el estándar
+en vez de repetirlo. El bloque PRUEBAS de la plantilla ya no copia §1–§10; ordena leer los skills
+`estandar-pruebas` y `cerrar-slice` al arrancar el loop, antes de escribir/revisar una prueba y al retomar
+tras un compact; queda solo lo propio del loop/repo (aceptación antes de lanzar un agente, doc de pruebas
+del repo, criterio del mandato). Refs internas «PRUEBAS §3/§8» → al skill. Con esto el verificador que
+pedía esta nota ya no hace falta; la nota queda atendida por esta vía.

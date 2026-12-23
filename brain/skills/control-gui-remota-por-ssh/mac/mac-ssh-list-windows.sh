@@ -51,6 +51,8 @@ tell application "System Events"
     end repeat
     return out
 end tell' 2>/dev/null)
+rc=$?
+[ $rc -ne 0 ] && { echo "list-windows: System Events no respondio (codigo $rc); revisa el permiso de Automatizacion/Accesibilidad del proceso que corre este script" >&2; exit $rc; }
 
 [ "$Csv" -eq 1 ] && echo "App,Title,X,Y,W,H"
 printf '%s\n' "$raw" | while IFS=$'\t' read -r app title x y w h; do

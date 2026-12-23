@@ -26,6 +26,9 @@
 # (no existen en macOS) -- el equivalente es simplemente "logueado en consola o no" + el permiso TCC
 # (ver GOTCHA de Accesibilidad/Grabacion de pantalla en mac-ssh-screenshot.sh).
 
+# Una sesion de ssh no trae Homebrew en el PATH (ahi vive cliclick) ni UTF-8: el texto perderia espacios y acentos.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" LC_CTYPE=UTF-8
+
 mac_console_user() {
     stat -f%Su /dev/console 2>/dev/null
 }
@@ -52,14 +55,11 @@ mac_dispatch() {
         echo "SIN sesion de consola activa -> no hay escritorio que manejar" >&2
         return 1
     fi
-    if [ "$(whoami)" = "$cu" ] && [ -n "${SSH_TTY:-}${TERM_PROGRAM:-}" ] && [ -z "${SSH_CONNECTION:-}" ]; then
+    # Mismo usuario que la consola (en local o por SSH): directo. `launchctl asuser` exige root y por SSH
+    # sin root falla con "Could not switch to audit session"; solo sirve cuando quien invoca es otro usuario.
+    if [ "$(whoami)" = "$cu" ]; then
         "$@"
     else
-        local uid; uid=$(id -u "$cu")
-        if [ "$(whoami)" = "$cu" ]; then
-            launchctl asuser "$uid" "$@"
-        else
-            launchctl asuser "$uid" sudo -u "$cu" "$@"
-        fi
+        launchctl asuser "$(id -u "$cu")" sudo -u "$cu" "$@"
     fi
 }

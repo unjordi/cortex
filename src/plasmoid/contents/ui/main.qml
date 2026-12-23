@@ -1070,7 +1070,7 @@ PlasmoidItem {
                 { emoji: "🛑", name: "limite-gasto",           desc: "reclutar agente con el gasto pasado del techo → denegado",
                   event: "PreToolUse · Task",
                   detail: "Freno DURO (distinto del gate que pregunta): si el gasto real ya rebasó un techo configurable (sobreuso o ventana 5h), bloquea reclutar más agentes para que un workflow desbocado no siga quemando dinero. Techo por env (LIMITE_GASTO_OVERAGE_PCT / LIMITE_GASTO_5H_PCT)." },
-                { emoji: "🧵", name: "forzar-checkpoint",      desc: "contexto al 92% → frena el cierre del turno hasta que se invoque la skill checkpoint",
+                { emoji: "🧵", name: "forzar-checkpoint",      desc: "al 92% de contexto, o al entregar un /compact sin checkpoint reciente → frena el cierre del turno hasta invocar la skill checkpoint",
                   event: "Stop",
                   detail: "Al cruzar el 92% del punto real de compact, el Stop frena el cierre del turno y ordena invocar la skill checkpoint (con aviso visible y sonoro en la Mac). Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta), con tope de 3 frenos (FORZAR_CHECKPOINT_MAX_FRENOS). Re-arma tras compactar." }
             ]
@@ -1160,6 +1160,9 @@ PlasmoidItem {
                 { emoji: "📐", name: "diagramar", desc: "diagrama según su DESTINO: yEd editable (.dot→graphml) o Mermaid versionado",
                   event: "skill · opt-in",
                   detail: "Produce un diagrama eligiendo el flujo según su destino: para EDITAR a mano, modela en .dot (Graphviz) → .graphml de yEd; para VERSE en GitHub/docs, Mermaid en un .md versionado. Regla dura: un diagrama entregable nunca queda solo como artefacto local gitignorado ni widget efímero del chat." },
+                { emoji: "🧪", name: "estandar-pruebas", desc: "estándar único de pruebas: el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro, revisión semántica de CADA ítem y la pasada de limpieza",
+                  event: "skill · opt-in",
+                  detail: "El estándar de pruebas de todos los proyectos: qué cuenta como prueba (puede fallar y falla contra el código viejo), las firmas de rechazo R1–R8, cómo se escribe una prueba desde el caso de uso y cómo se revisa una existente (veredicto por aserto), la revisión semántica de CADA ítem y la pasada de limpieza que corre en cerrar-slice y al cierre de cada épica. Su mecanismo es contraprueba.sh." },
                 { emoji: "🔬", name: "auditar-proceso-algoritmo", desc: "auditor experto READ-ONLY: proceso industrial + algoritmo → hallazgos priorizados",
                   event: "skill · opt-in",
                   detail: "Manda un agente-auditor experto (procesos industriales/logísticos + análisis de algoritmos) a revisar a fondo un flujo de negocio o el propio cerebro, y entregar hallazgos priorizados SIN tocar nada. Aliméntalo con los flowcharts del proceso (skill diagramar, 'los zapatos') + la investigación de dominio + datos de estrés. Hermano de diagramar: primero el mapa, luego el auditor." },

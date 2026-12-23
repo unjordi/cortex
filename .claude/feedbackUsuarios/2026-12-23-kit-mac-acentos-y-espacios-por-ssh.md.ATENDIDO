@@ -1,0 +1,9 @@
+ATENDIDO 2026-12-23 (cortex-master). Aplicado el parche de axon-master (sigue a #527):
+- lib-mac-ssh-env.sh: `export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" LC_CTYPE=UTF-8` (una sesión
+  ssh no trae Homebrew —donde vive cliclick— ni UTF-8 → perdía espacios y acentos / rompía pbpaste/pbcopy).
+- mac-ssh-send-keys.sh: `send_unicode()` por JXA (CGEventKeyboardSetUnicodeString) para el texto con algo
+  fuera de ASCII (cliclick se salta las vocales acentuadas por tecla muerta); send_literal despacha ahí si
+  el texto trae `[^ -~]`. Sin instalar nada.
+Aplicado reproduciendo la estructura exacta de axon (para que su prueba de copias idénticas vuelva a verde).
+bash -n OK en ambos; suite de no-regresión corrida. axon ya lo midió en la Mac real (6/6). Integrado por
+el flujo normal → develop.

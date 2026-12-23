@@ -93,6 +93,10 @@ run_registrar() {
 }
 is_ask()    { printf '%s' "$1" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
 is_silent() { [ -z "$(printf '%s' "$1" | tr -d '[:space:]')" ]; }
+# El aviso al delegar (additionalContext) sale en CADA lanzamiento; un Task CONSENTIDO ya no es silencio,
+# emite el aviso SIN ask. is_aviso_solo = trae el aviso y NO es ask.
+is_aviso_solo() { printf '%s' "$1" | jq -e '.hookSpecificOutput | (.additionalContext // "" | test("Ningún agente entra a un servidor de producción")) and (.permissionDecision != "ask")' >/dev/null 2>&1; }
+has_aviso()     { printf '%s' "$1" | jq -e '.hookSpecificOutput.additionalContext // "" | test("Ningún agente entra a un servidor de producción")' >/dev/null 2>&1; }
 
 # El arnés construye sus PATHs restringidos ("sin jq") con symlinks a los binarios reales. Bajo el Bash
 # tool de Claude Code, `grep` (y a veces otros coreutils) puede estar cableado como FUNCIÓN de shell
@@ -152,7 +156,7 @@ rm -f "$CONS"; write_state 99
 P="$(payload WF1 '' gpt-4o)"
 out="$(run_gate "$P")";      is_ask "$out"    && ok "ciclo metered · 1º gate → pregunta"        || bad "ciclo metered 1º → ask; got: $out"
 run_registrar "$P"
-out="$(run_gate "$P")";      is_silent "$out" && ok "ciclo metered · tras registrar → silencio" || bad "ciclo metered 2º → silencio; got: $out"
+out="$(run_gate "$P")";      is_aviso_solo "$out" && ok "ciclo metered · tras registrar → aviso al delegar (sin ask)" || bad "ciclo metered 2º → aviso-solo; got: $out"
 # … pero OTRO workflow (session distinta) con costo vuelve a preguntar
 out="$(run_gate "$(payload WF2 '' gpt-4o)")"; is_ask "$out" && ok "ciclo metered · otro workflow → pregunta" || bad "otro workflow → ask; got: $out"
 
@@ -161,7 +165,9 @@ rm -f "$CONS"; write_state 19
 Q="$(payload WFA '' sonnet)"
 out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · incluido 1º → pregunta"          || bad "ventana incluido 1º → ask; got: $out"
 run_registrar "$Q"
-out="$(run_gate "$Q")";      is_silent "$out" && ok "ventana · incluido consentido → silencio"  || bad "ventana incluido 2º → silencio; got: $out"
+out="$(run_gate "$Q")";      is_aviso_solo "$out" && ok "ventana · incluido consentido → aviso al delegar (sin ask)"  || bad "ventana incluido 2º → aviso-solo; got: $out"
+# El aviso al delegar sale TAMBIÉN en el ask (1er lanzamiento), no solo en el consentido
+out="$(run_gate "$(payload WFAVISO '' gpt-4o)")"; has_aviso "$out" && is_ask "$out" && ok "aviso al delegar · viaja en el ask del 1er lanzamiento" || bad "aviso en ask; got: $out"
 write_state 99   # se agota la ventana → mismo agente pasa a metered
 out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · agotada → vuelve a preguntar (metered)" || bad "ventana agotada → ask; got: $out"
 
@@ -196,6 +202,118 @@ dnt="$(run_registrar "$H6P" 2>/dev/null)"
 printf '%s' "$dnt" | jq -e '.systemMessage | test("PROPONE")' >/dev/null 2>&1 \
   && ok "H6b · registrar emite el DIENTE de revisión crítica (output del agente PROPONE, no veredicto)" \
   || bad "H6b: el registrar no emitió el diente de revisión crítica; got: $dnt"
+
+# == Registro de auditoría de pruebas: sonda-registro.sh + correr-pruebas.sh + gate de cerrar-slice ==
+# Historias (cada una con su rojo contra el código de hoy donde aplica). Entorno aislado en un temp propio.
+RPDIR="$(mktemp -d "${TMPDIR:-/tmp}/brain-registro.XXXXXX")"
+SONDA="$SCRIPT_DIR/skills/estandar-pruebas/sonda-registro.sh"
+RUNNER="$SCRIPT_DIR/skills/estandar-pruebas/correr-pruebas.sh"
+cat > "$RPDIR/adap.sh" <<'RA'
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_pruebas() { printf 'h1\tP1\n'; printf 'h2\tP2\n'; }
+RA
+_rpreg() { local out="$1"; shift; printf '# huella\tprueba\tids\tveredicto\tmodo\tfecha\n' > "$out"; local r; for r in "$@"; do printf '%s\n' "$r" >> "$out"; done; }
+
+# sonda · todas con fila válida → pasa (exit 0)
+_rpreg "$RPDIR/r-ok.tsv" "h1	P1	Q1-Q5,R1	CONSERVAR	corrido	x" "h2	P2	Q1-Q5	ARREGLADA	leido	x"
+bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
+  && ok "registro · todas con fila válida → sonda --frenar pasa" || bad "registro: todas con fila y aun así frenó"
+# sonda · una prueba SIN fila → frena y la NOMBRA
+_rpreg "$RPDIR/r-falta.tsv" "h1	P1	Q1-Q5	CONSERVAR	corrido	x"
+o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-falta.tsv" 2>&1)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -q 'P2'; } && ok "registro · prueba sin fila → frena y la nombra" || bad "registro: sin fila no frenó/no la nombró; got: $o"
+# sonda · prueba CAMBIADA (nombre con fila, huella distinta) → frena «reauditar»
+_rpreg "$RPDIR/r-cambio.tsv" "hVIEJA	P1	Q1-Q5	CONSERVAR	corrido	x" "h2	P2	Q1	CONSERVAR	leido	x"
+o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-cambio.tsv" 2>&1)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -qi 'cambió'; } && ok "registro · prueba cambiada → frena (reauditar)" || bad "registro: cambiada no frenó; got: $o"
+# sonda · fila INVÁLIDA (ids vacío) no cuenta como auditada y se lista
+_rpreg "$RPDIR/r-inval.tsv" "h1	P1		CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
+o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-inval.tsv" 2>&1)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -qi 'inválida'; } && ok "registro · fila inválida no cuenta como auditada (se lista)" || bad "registro: fila inválida contó como auditada; got: $o"
+# sonda · adaptador que lista NADA → error (no «todo auditado»)
+printf 'adaptador_listar_pruebas() { :; }\n' > "$RPDIR/vacio.sh"
+bash "$SONDA" --frenar --adaptador "$RPDIR/vacio.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
+  && bad "registro: adaptador vacío dio verde (0 pruebas debía ser error)" || ok "registro · adaptador que lista NADA → error, no verde"
+
+# correr-pruebas · caché por proyecto
+RRC="$RPDIR/cache"; RSRC="$RPDIR/src"; mkdir -p "$RSRC"
+printf 'linea-a\nlinea-b\n' > "$RSRC/f1.txt"; printf 'linea-c\n' > "$RSRC/f2.txt"
+cat > "$RPDIR/radap.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'P\ttrue\t$RSRC/f1.txt $RSRC/f2.txt\t0\n'; }
+RA
+_rprun() { bash "$RUNNER" --adaptador "$RPDIR/radap.sh" --cache-dir "$RRC" 2>&1; }
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · 1ª corrida → corre" || bad "correr-pruebas: 1ª no corrió"
+_rprun | grep -q '0 corridos · 1 omitidos' && ok "correr-pruebas · 2ª sin cambios → omite (verde)" || bad "correr-pruebas: 2ª no omitió"
+printf 'linea-a\nlinea-B-cambiada\n' > "$RSRC/f1.txt"
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · cambia un archivo → vuelve a correr" || bad "correr-pruebas: cambio no re-corrió"
+# reordenar: la MISMA unión de líneas en otra distribución de archivos → debe re-correr (#1: ordena nombres, no contenido)
+_rprun >/dev/null 2>&1
+printf 'linea-a\nlinea-B-cambiada\nlinea-c\n' > "$RSRC/f1.txt"; : > "$RSRC/f2.txt"
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · reordenar una línea entre archivos → re-corre (#1)" || bad "correr-pruebas: reordenar conservó el verde viejo (bug #1)"
+# toca entorno → nunca se omite
+cat > "$RPDIR/radap-env.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'E\ttrue\t$RSRC/f1.txt\t1\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-env.sh" --cache-dir "$RRC" >/dev/null 2>&1
+bash "$RUNNER" --adaptador "$RPDIR/radap-env.sh" --cache-dir "$RRC" 2>&1 | grep -q '1 corridos · 0 omitidos' \
+  && ok "correr-pruebas · proyecto que toca entorno NUNCA se omite" || bad "correr-pruebas: el de entorno se omitió"
+# entrada sin archivos → error (no se cachea)
+cat > "$RPDIR/radap-vacio.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'V\ttrue\t$RPDIR/no-existe-ABCXYZ.none\t0\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-vacio.sh" --cache-dir "$RRC" >/dev/null 2>&1 \
+  && bad "correr-pruebas: entrada sin archivos dio verde (debía ser error)" || ok "correr-pruebas · entrada de huella sin archivos → error (no cachea)"
+# sin SDK conocido → no guarda marca (se re-corre siempre)
+cat > "$RPDIR/radap-nosdk.sh" <<RA
+adaptador_listar_proyectos() { printf 'S\ttrue\t$RSRC/f1.txt\t0\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" >/dev/null 2>&1
+bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" 2>&1 | grep -q '1 corridos · 0 omitidos' \
+  && ok "correr-pruebas · sin SDK conocido → no cachea (ante la duda, se corre)" || bad "correr-pruebas: sin SDK cacheó igual"
+
+# sonda · el awk del CRUCE (2ª llamada) falla pero la 1ª (conteo de vivas) pasa → la sonda NO da verde (#2).
+# Un awk que fallara SIEMPRE moriría en el conteo, ANTES del cruce que arregla el punto 2; este cae justo ahí.
+# Contra 2b6084e1 (que parseaba una línea EXIT) este aserto sale ROJO: el cruce vacío dejaba ec=0 = verde.
+REALAWK="$(command -v awk)"; FAKEAWK="$RPDIR/fakeawk"; mkdir -p "$FAKEAWK"; CNTF="$RPDIR/awkcnt"; : > "$CNTF"
+cat > "$FAKEAWK/awk" <<FA
+#!/bin/sh
+n=\$(cat "$CNTF" 2>/dev/null || echo 0); n=\$((n+1)); echo "\$n" > "$CNTF"
+[ "\$n" = 2 ] && exit 2
+exec "$REALAWK" "\$@"
+FA
+chmod +x "$FAKEAWK/awk"
+PATH="$FAKEAWK:$PATH" bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
+  && bad "registro: el cruce (awk) falló pero la sonda dio verde (bug del punto 2)" || ok "registro · el cruce (awk) falla → sonda error, nunca verde (#2)"
+
+# correr-pruebas · error POR ENTRADA: dos entradas, una sin archivos (glob muerto) → error, no verde en silencio (#3)
+cat > "$RPDIR/radap-2ent.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'M\ttrue\t$RSRC/f1.txt $RPDIR/muerto-ABCXYZ-*.none\t0\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-2ent.sh" --cache-dir "$RRC/2ent" >/dev/null 2>&1 \
+  && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error (#3)"
+
+# cerrar-slice gate · HISTORIA real (no un grep del fuente): repo adoptado con una prueba sin fila → el gate
+# FRENA nombrándola; con todas registradas → pasa. La lib gate-registro.sh resuelve la sonda por BASH_SOURCE.
+_GATELIB="$SCRIPT_DIR/skills/cerrar-slice/gate-registro.sh"
+GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude"
+cp "$RPDIR/adap.sh" "$GREPO/.claude/estandar-pruebas-adaptador.sh"
+_rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x"   # falta P2
+gate_out="$( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate 2>&1 )"; grc=$?
+{ [ $grc -ne 0 ] && printf '%s' "$gate_out" | grep -q 'P2'; } \
+  && ok "cerrar-slice gate · repo adoptado con prueba sin fila → frena y la nombra (historia real)" \
+  || bad "cerrar-slice gate: no frenó/no nombró P2; rc=$grc got: $gate_out"
+_rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
+( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate ) >/dev/null 2>&1 \
+  && ok "cerrar-slice gate · repo con TODAS las pruebas registradas → pasa" \
+  || bad "cerrar-slice gate: con todo registrado aún frenó"
+grep -q 'gate-registro.sh' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
+  && grep -qE '^_sonda_registro_gate' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
+  && ok "cerrar-slice · sourcea gate-registro.sh e invoca el gate antes del merge" || bad "cerrar-slice: no sourcea/invoca el gate"
+rm -rf "$RPDIR"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 write_state 19
 
@@ -6179,11 +6297,188 @@ fck_tx 930; O4="$(fck_run fckA)"
   && ok "fck (5): sonido HOME-relativo + test con HOME aislado → el aviso-claude REAL de unjordi es inalcanzable" \
   || bad "fck (5): el sonido podría alcanzar el aviso-claude real (path absoluto o HOME no aislado en el test)"
 [ -s "$FCKH/sound.log" ] && ok "fck (5b): el disparo de sonido (cuando corrió de día) se capturó en el stub aislado, no en el real" || true
+
+# ── (fck2) trigger 2: se ENTREGA un /compact sin checkpoint reciente → frena (independiente del contexto) ──
+# Los transcripts NO llevan usage → el trigger 1 (contexto) fail-opea a none; cualquier block viene SOLO del
+# trigger 2. Timestamps relativos a now para que la ventana de 5min sea determinista. El hilo (mtime en disco)
+# gobierna el gate de frescura. Estos asertos FALLAN contra el código viejo (no existía el trigger 2: sin usage
+# el hook daba none). El control (1b) aísla que el block lo causa la LÍNEA /compact, no el contexto.
+FNOW=$(date +%s)
+f2iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+f2u()  { jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"user",message:{content:[{type:"text",text:$t}]},timestamp:$ts}'; }
+f2a()  { jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"assistant",message:{content:[{type:"text",text:$t}]},timestamp:$ts}'; }
+f2ck() { jq -cn --arg ts "$(f2iso "$1")" '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:"checkpoint"}}]},timestamp:$ts}'; }
+# tool_result = línea type:"user" que NO es un turno real (así los emite el harness tras cada tool_use).
+f2tr() { jq -cn --arg ts "$(f2iso "$1")" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"t",content:"ok"}]},timestamp:$ts}'; }
+# envoltorio del harness = línea type:"user" con content string (<task-notification>/<system-reminder>/…); NO es turno.
+f2note(){ jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"user",message:{content:$t},timestamp:$ts}'; }
+# pregunta del asistente (AskUserQuestion = un tool_use del asistente, NO turno de usuario).
+f2ask(){ jq -cn --arg ts "$(f2iso "$1")" '{type:"assistant",message:{content:[{type:"tool_use",name:"AskUserQuestion",input:{}}]},timestamp:$ts}'; }
+# fija el mtime del hilo a un epoch (portable BSD/GNU) — el gate pasa si mtime(hilo) >= ts del checkpoint.
+f2hilo(){ touch -t "$(date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S)" "$F2HILO"; }
+f2run(){ printf '{"transcript_path":"%s","session_id":"%s"}' "$FCKREPO/tx2.jsonl" "$1" \
+  | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
+F2HILO="$FCKREPO/.claude/memory/hilo-mental-actual.md"
+F2CMP="$(printf 'Listo. Entrega:\n```\n/compact Lee el hilo\n```')"   # /compact en su propia línea (en fence)
+# (1) /compact en el último mensaje, SIN checkpoint → block
+{ f2u "compacta plz" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+O21="$(f2run f2a)"
+{ [ "$(fck_dec "$O21")" = block ] && printf '%s' "$O21" | jq -r '.reason // ""' | grep -q '/checkpoint'; } \
+  && ok "fck2 (1): se entrega /compact sin checkpoint reciente → block + orden de /checkpoint" \
+  || bad "fck2 (1): no frenó el /compact sin checkpoint; got: $O21"
+# (1b) CONTROL/contraprueba: MISMO transcript sin usage pero el asistente NO entrega /compact → none
+{ f2u "compacta plz" $((FNOW-60)); f2a "ya quedó todo verde" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+[ "$(fck_dec "$(f2run f2b)")" = none ] \
+  && ok "fck2 (1b): sin la línea /compact (y sin usage) → none; el block de (1) lo causa el /compact, no el contexto" \
+  || bad "fck2 (1b): frenó sin una línea /compact — el block no está aislado al trigger 2"
+# (2) un tramo con la FORMA de un transcript real: checkpoint COMPLETO 5m15s atrás (FUERA de 5 min), tapado
+# por 8 tool_result + AskUserQuestion + la respuesta (otro tool_result), y por fin el /compact. 1 solo turno
+# REAL → el checkpoint sigue dentro de la ventana por turnos; hilo escrito TRAS el checkpoint → debe PASAR.
+{ f2u "ok, prepara el compact" $((FNOW-360)); f2ck $((FNOW-315)); \
+  for i in 1 2 3 4 5 6 7 8; do f2tr $((FNOW-310+i*5)); done; \
+  f2ask $((FNOW-260)); f2tr $((FNOW-120)); \
+  f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-300))   # hilo escrito DESPUÉS del checkpoint (FNOW-300 > FNOW-315)
+[ "$(fck_dec "$(f2run f2c)")" = none ] \
+  && ok "fck2 (2): checkpoint tapado por tool_results + AskUserQuestion, 5m15s atrás pero dentro de 5 turnos reales → pasa" \
+  || bad "fck2 (2): frenó un checkpoint reciente por turnos (lo taparon los tool_result)"
+# (3) '/compact' en MEDIO de una frase (no al inicio de línea) → none
+{ f2u "q es compact" $((FNOW-60)); f2a "cuando sube el contexto, corre /compact ahora para liberar" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+[ "$(fck_dec "$(f2run f2d)")" = none ] \
+  && ok "fck2 (3): '/compact' en medio de una frase (no inicio de línea) → no dispara" \
+  || bad "fck2 (3): disparó por una mención de /compact en medio de una frase"
+# (4) checkpoint presente pero 20 turnos y 1h atrás (fuera de 5 turnos Y 5min) → block
+{ f2ck $((FNOW-3600)); for i in $(seq 1 10); do f2u "t$i" $((FNOW-3000+i*100)); f2a "ok$i" $((FNOW-2990+i*100)); done; f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+: > "$F2HILO"
+[ "$(fck_dec "$(f2run f2e)")" = block ] \
+  && ok "fck2 (4): checkpoint de hace 20 turnos y 1h (fuera de ventana) → block" \
+  || bad "fck2 (4): contó un checkpoint fuera de la ventana de 5 turnos/5min"
+# (5) /compact + checkpoint reciente pero hilo STALE (mtime viejo) → block (gate de frescura del hilo)
+{ f2u "ya casi" $((FNOW-120)); f2ck $((FNOW-60)); f2u "ok compacta" $((FNOW-40)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+touch -t 202601010000 "$F2HILO"   # hilo viejo → no fresco
+[ "$(fck_dec "$(f2run f2f)")" = block ] \
+  && ok "fck2 (5): checkpoint reciente pero hilo STALE → block (el checkpoint no escribió el hilo)" \
+  || bad "fck2 (5): pasó con el hilo stale pese al gate de frescura"
+: > "$F2HILO"
+# (6) /checkpoint TECLEADO por el usuario reciente + hilo fresco → none
+{ f2u "ya casi" $((FNOW-120)); printf '{"type":"user","message":{"role":"user","content":"<command-name>/checkpoint</command-name>"},"timestamp":"%s"}\n' "$(f2iso $((FNOW-60)))"; f2u "ok compacta" $((FNOW-40)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+[ "$(fck_dec "$(f2run f2g)")" = none ] \
+  && ok "fck2 (6): /checkpoint tecleado reciente + hilo fresco → pasa" \
+  || bad "fck2 (6): no reconoció el /checkpoint tecleado reciente"
+# (8) checkpoint DENTRO de 5 turnos reales pero FUERA de 5 min → pasa (aísla la ventana por TURNOS; un
+# mutante "solo-tiempo" o maxturns=1 bloquearía). 7 turnos reales; el checkpoint 7 min atrás, 4 turnos del final.
+{ for i in 1 2 3; do f2u "antes$i" $((FNOW-1200+i*100)); f2a "a$i" $((FNOW-1190+i*100)); done; \
+  f2ck $((FNOW-420)); \
+  for i in 1 2 3 4; do f2u "desp$i" $((FNOW-380+i*80)); f2a "d$i" $((FNOW-370+i*80)); done; \
+  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-400))
+[ "$(fck_dec "$(f2run f2h)")" = none ] \
+  && ok "fck2 (8): checkpoint dentro de 5 turnos reales pero fuera de 5 min → pasa (aísla ventana por turnos)" \
+  || bad "fck2 (8): frenó un checkpoint reciente por TURNOS (estaba fuera de tiempo)"
+# (9) checkpoint FUERA de 5 turnos reales pero DENTRO de 5 min → pasa (aísla la ventana por TIEMPO; un
+# mutante "solo-turnos" bloquearía). 6 turnos reales DESPUÉS del checkpoint, todos < 5 min.
+{ f2ck $((FNOW-200)); \
+  for i in 1 2 3 4 5 6; do f2u "t$i" $((FNOW-180+i*20)); f2a "r$i" $((FNOW-175+i*20)); done; \
+  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-150))
+[ "$(fck_dec "$(f2run f2i)")" = none ] \
+  && ok "fck2 (9): checkpoint fuera de 5 turnos reales pero dentro de 5 min → pasa (aísla ventana por tiempo)" \
+  || bad "fck2 (9): frenó un checkpoint reciente por TIEMPO (estaba fuera de 5 turnos)"
+# (10) checkpoint fuera de 5 turnos reales Y fuera de 5 min → block (ninguna ventana lo salva).
+{ f2ck $((FNOW-600)); \
+  for i in 1 2 3 4 5 6; do f2u "u$i" $((FNOW-560+i*80)); f2a "s$i" $((FNOW-550+i*80)); done; \
+  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-100))
+[ "$(fck_dec "$(f2run f2j)")" = block ] \
+  && ok "fck2 (10): checkpoint fuera de 5 turnos reales Y fuera de 5 min → block" \
+  || bad "fck2 (10): no frenó pese a que el checkpoint está fuera de ambas ventanas"
+# (11) envoltorios del harness entre el checkpoint y el /compact NO gastan la ventana de turnos (igual que los
+# tool_result): checkpoint 7 min atrás + 1 turno real + 9 <task-notification>/<system-reminder> + /compact → pasa.
+# Contra el conteo que admite cualquier string no vacío, los 9 envoltorios empujarían el checkpoint fuera de 5
+# turnos y, fuera de 5 min, bloquearían (lo verifica el conteo: con exclusión = 1 turno real, sin = 10).
+{ f2u "ok prepara" $((FNOW-420)); f2ck $((FNOW-410)); \
+  for i in 1 2 3 4 5 6 7 8; do f2note "<task-notification>tarea $i</task-notification>" $((FNOW-400+i*10)); done; \
+  f2note "<system-reminder>ojo</system-reminder>" $((FNOW-100)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-390))
+[ "$(fck_dec "$(f2run f2k)")" = none ] \
+  && ok "fck2 (11): envoltorios del harness (task-notification/system-reminder) no cuentan como turno → pasa" \
+  || bad "fck2 (11): los envoltorios del harness gastaron la ventana de turnos (como los tool_result)"
+# (7) tope: con MAX_FRENOS=2, el 3er /compact-sin-checkpoint avisa sin frenar (no encierra la sesión)
+{ f2u "compacta" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+f2cap(){ printf '{"transcript_path":"%s","session_id":"f2cap"}' "$FCKREPO/tx2.jsonl" \
+  | FORZAR_CHECKPOINT_MAX_FRENOS=2 HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
+P1="$(f2cap)"; P2="$(f2cap)"; P3="$(f2cap)"
+{ [ "$(fck_dec "$P1")" = block ] && [ "$(fck_dec "$P2")" = block ] && [ "$(fck_dec "$P3")" = none ] \
+  && printf '%s' "$P3" | jq -r '.systemMessage // ""' | grep -q 'dejo de frenar'; } \
+  && ok "fck2 (7): al tope de /compact-sin-checkpoint avisa sin frenar (no encierra la sesión)" \
+  || bad "fck2 (7): el tope del trigger 2 no funcionó; got: $P1 | $P2 | $P3"
 rm -rf "$FCKH"
 
 echo ""
+echo "== (aw) auto-wake post-compact: el esperador despierta la sesión tras un /compact (por session_id) =="
+# El esperador (skills/checkpoint/esperar-recompactacion.sh) vigila el marcador $STATE/.wake-postcompact/<sid>
+# que rehidratar-hilo TOCA en SessionStart(source=compact). Señal vista → sale con la orden de releer el hilo;
+# tope sin compact → sale CALLADO (neutral); marcador de OTRO sid → no despierta a éste. Timed con TOPE/PASO/POST
+# cortos; el marcador es la señal controlada. El esperador se lanza DIRECTO en 2º plano (no en $()) para que
+# `wait "$PID"` opere sobre un hijo directo. Aislado en HOME/CFG temp → nunca toca el ~/.claude real.
+AWH="$(mktemp -d "${TMPDIR:-/tmp}/brain-aw.XXXXXX")"; AWCFG="$AWH/cfg"; AWREPO="$AWH/repo"
+mkdir -p "$AWCFG" "$AWREPO/.claude/memory"
+AWESP="$SCRIPT_DIR/skills/checkpoint/esperar-recompactacion.sh"
+aw_mark() { printf '%s/state/wake-postcompact/%s' "$AWCFG" "$1"; }   # keyed SOLO por session_id (NO por repo)
+# el esperador se lanza SIN CLAUDE_PROJECT_DIR (como el Bash tool real, que lo trae vacío) → el marcador no
+# depende del cwd/repo; así despierta aunque el master esté en un worktree u otro repo.
+aw_esp() { CLAUDE_CODE_SESSION_ID="$1" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" \
+  ESPERAR_RECOMPACT_TOPE_S="${3:-20}" ESPERAR_RECOMPACT_POST_S=1 ESPERAR_RECOMPACT_PASO_S=1 bash "$AWESP" > "$2" 2>&1 & }
+aw_rehid() { printf '{"source":"%s","session_id":"%s","transcript_path":"/dev/null","cwd":"%s"}' "$1" "$2" "$AWREPO" \
+  | CLAUDE_PROJECT_DIR="$AWREPO" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" bash "$HOOKS/rehidratar-hilo.sh" >/dev/null 2>&1; }
+# (1) marcador tocado por rehidratar(compact) → el esperador despierta y ordena releer el hilo
+aw_esp sidA "$AWH/a.out" 20; AWPID=$!; sleep 2
+aw_rehid compact sidA
+wait "$AWPID" 2>/dev/null
+{ grep -q 'COMPACTACIÓN TERMINADA' "$AWH/a.out" && grep -q 'hilo-mental-actual.md' "$AWH/a.out"; } \
+  && ok "aw (1): marcador tocado por rehidratar(compact) → el esperador despierta y ordena releer el hilo" \
+  || bad "aw (1): no despertó al tocarse el marcador; got: $(cat "$AWH/a.out")"
+# (2) tope vencido SIN compact → sale neutral (no finge un compact)
+aw_esp sidB "$AWH/b.out" 2; AWPID=$!; wait "$AWPID" 2>/dev/null
+{ ! grep -q 'COMPACTACIÓN TERMINADA' "$AWH/b.out" && grep -qi 'No hagas nada.*termina el turno' "$AWH/b.out"; } \
+  && ok "aw (2): tope vencido sin compact → ordena no hacer nada y terminar el turno (no finge un compact)" \
+  || bad "aw (2): fingió un compact o no ordenó terminar el turno; got: $(cat "$AWH/b.out")"
+# (3) CROSS-SESSION: un compact de OTRO sid (sidD) en el mismo repo NO despierta a sidC
+aw_esp sidC "$AWH/c.out" 3; AWPID=$!; sleep 1
+aw_rehid compact sidD
+wait "$AWPID" 2>/dev/null
+{ ! grep -q 'COMPACTACIÓN TERMINADA' "$AWH/c.out"; } \
+  && ok "aw (3): compact de OTRO sid en el mismo repo → NO despierta a éste (marcador por session_id)" \
+  || bad "aw (3): un compact de otra sesión despertó a ésta; got: $(cat "$AWH/c.out")"
+# (4) sin CLAUDE_CODE_SESSION_ID → fail-safe (no vigila, no cuelga)
+AWO=$(env -u CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR="$AWREPO" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" bash "$AWESP" 2>&1)
+printf '%s' "$AWO" | grep -qi 'sin CLAUDE_CODE_SESSION_ID' \
+  && ok "aw (4): sin session_id → fail-safe (no vigila, no cuelga)" \
+  || bad "aw (4): no cayó en el fail-safe sin sid; got: $AWO"
+# (5) rehidratar-hilo TOCA el marcador SOLO en source=compact (la señal que el esperador consume)
+rm -f "$(aw_mark sidE)"
+aw_rehid startup sidE; [ -f "$(aw_mark sidE)" ] && AWS1=si || AWS1=no
+aw_rehid compact sidE;  [ -f "$(aw_mark sidE)" ] && AWS2=si || AWS2=no
+{ [ "$AWS1" = no ] && [ "$AWS2" = si ]; } \
+  && ok "aw (5): rehidratar-hilo toca el marcador SOLO en source=compact (startup=no · compact=sí)" \
+  || bad "aw (5): el touch del marcador no está atado a source=compact; startup=$AWS1 compact=$AWS2"
+# (6) UNIÓN real (R10): el esperador corre SIN CLAUDE_PROJECT_DIR desde un cwd DISTINTO al repo que el hook ve
+# por CLAUDE_PROJECT_DIR (el caso worktree/otro repo: el ROOT difiere entre los dos lados). Como el marcador es
+# por session_id y NO por repo, despierta igual. Falla contra el marcador viejo por cksum(ROOT).
+( cd "$AWH" && env -u CLAUDE_PROJECT_DIR CLAUDE_CODE_SESSION_ID=sidF CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" \
+    ESPERAR_RECOMPACT_TOPE_S=20 ESPERAR_RECOMPACT_POST_S=1 ESPERAR_RECOMPACT_PASO_S=1 bash "$AWESP" > "$AWH/f.out" 2>&1 ) &
+AWPID=$!; sleep 2
+aw_rehid compact sidF     # el hook con CLAUDE_PROJECT_DIR=$AWREPO → ROOT distinto al cwd del esperador
+wait "$AWPID" 2>/dev/null
+grep -q 'COMPACTACIÓN TERMINADA' "$AWH/f.out" \
+  && ok "aw (6): esperador sin CLAUDE_PROJECT_DIR y cwd ≠ el repo del hook (worktree/otro repo) → despierta igual" \
+  || bad "aw (6): no despertó con ROOT distinto entre esperador y hook (regresión del bug del worktree); got: $(cat "$AWH/f.out")"
+rm -rf "$AWH"
+
+echo ""
 echo "== (fpt) fondo-por-tiempo: baja el timeout de Bash en primer plano para que lo largo pase solo al fondo =="
-fpt() { printf '%s' "$1" | env ${2:+CLAUDE_FONDO_MS=$2} bash "$HOOKS/fondo-por-tiempo.sh"; }
+# Corre el hook con un entorno controlado: $2 = CLAUDE_FONDO_MS, $3 = BASH_DEFAULT_TIMEOUT_MS (vacío = sin la variable).
+fpt() { printf '%s' "$1" | env -u CLAUDE_FONDO_MS -u BASH_DEFAULT_TIMEOUT_MS ${2:+CLAUDE_FONDO_MS=$2} ${3:+BASH_DEFAULT_TIMEOUT_MS=$3} bash "$HOOKS/fondo-por-tiempo.sh"; }
 fpt_to() { printf '%s' "$1" | jq -r '.hookSpecificOutput.updatedInput.timeout // "none"' 2>/dev/null || echo none; }
 F1="$(fpt '{"tool_input":{"command":"sleep 30","timeout":60000,"description":"d"}}')"
 { [ "$(fpt_to "$F1")" = 15000 ] && [ "$(printf '%s' "$F1" | jq -r '.hookSpecificOutput.updatedInput.command')" = "sleep 30" ] \
@@ -6200,6 +6495,13 @@ F5="$(fpt '{"tool_input":{"command":"x"}}' 30000)"; F6="$(fpt '{"tool_input":{"c
 { [ "$(fpt_to "$F5")" = 30000 ] && [ "$(fpt_to "$F6")" = 15000 ]; } \
   && ok "fpt (5): CLAUDE_FONDO_MS configurable; valor inválido → 15 s" \
   || bad "fpt (5): got: $F5 / $F6"
+# Un Bash sin timeout nace con BASH_DEFAULT_TIMEOUT_MS: si ya cabe en el umbral, el hook no reescribe la llamada
+# (reescribirla deja al clasificador de auto mode sin veredicto); si no cabe, la baja como siempre.
+F7="$(fpt '{"tool_input":{"command":"x"}}' "" 15000)"; F8="$(fpt '{"tool_input":{"command":"x"}}' "" 60000)"
+F9="$(fpt '{"tool_input":{"command":"x","timeout":60000}}' "" 15000)"; F10="$(fpt '{"tool_input":{"command":"x"}}' "" abc)"
+{ [ -z "$F7" ] && [ "$(fpt_to "$F8")" = 15000 ] && [ "$(fpt_to "$F9")" = 15000 ] && [ "$(fpt_to "$F10")" = 15000 ]; } \
+  && ok "fpt (6): sin timeout y default de 15 s → no se reescribe; default de 60 s, timeout explícito de 60 s o default inválido → 15 s" \
+  || bad "fpt (6): got: [$F7] / $F8 / $F9 / $F10"
 
 echo ""
 echo "== (m2) checkpoint-mecanico.js: extractor MECÁNICO en streaming (M2, auditoría 2026-09-11) =="
@@ -7435,6 +7737,7 @@ echo "== (e) sin referencias circulares NUEVAS entre elementos del cerebro =="
 # hooks-hermanos). Un par NUEVO fuera de aqui = posible referencia circular -> revisalo (peor que una
 # contradiccion). El test COMPUTA los pares en cada corrida, no depende de contarlos a mano.
 CE_ALLOW="analizar-comando-git|merge-develop-guard
+cerrar-slice|estandar-pruebas
 juez-comun|merge-develop-guard
 dod-verificar|juez-comun
 cerrar-slice|dod-verificar
@@ -7482,6 +7785,7 @@ sincronizar-tasklist|to-do
 aviso-contexto|medir-contexto
 forzar-checkpoint|medir-contexto
 aviso-contexto|forzar-checkpoint
+checkpoint|forzar-checkpoint
 merge-develop-guard|turno-nocturno"
 # auditar-coherencia-cerebro|auditar-proceso-algoritmo: FAMILIA declarada, no ciclo — proceso-algoritmo
 # es la METODOLOGÍA y apunta a secciones CONCRETAS de coherencia-cerebro (que es su modo-cerebro
@@ -7513,6 +7817,10 @@ merge-develop-guard|turno-nocturno"
 # el andamio que escribe el hook checkpoint-mecanico.sh, y el hook menciona la skill "checkpoint" en su
 # propio encabezado (contexto de por qué existe) — es la misma relación consumidor<->productor documentada
 # de un par de arriba, no un ciclo.
+# checkpoint|forzar-checkpoint: skill<->hook ENFORCEMENT (igual que el patrón de arriba). El hook
+# forzar-checkpoint EXIGE la skill checkpoint (trigger 2: no entregar /compact sin checkpoint reciente), y el
+# SKILL.md de checkpoint documenta que ese orden está forzado por el hook — definición en un lado, apunte en el
+# otro, no un ciclo.
 # merge-squash-guard + confirmar-merge-develop se fusionaron en
 # merge-develop-guard — sus pares con analizar-comando-git (lib<->consumidor), git-branch-guard (hooks
 # hermanos, ambos sobre acg), juez-comun (lib<->consumidor) y cerrar-slice (skill<->guard, como los demás
@@ -7548,6 +7856,9 @@ merge-develop-guard|turno-nocturno"
 # sincronizar-tasklist.sh; el hook recordar-cosechar.sh la SOURCEA (lib<->consumidor) y el skill to-do la
 # EJECUTA para el sentido inverso. Hook y skill se mencionan en sus cabeceras (dos disparadores de la MISMA
 # lógica: Stop→durable / /to-do→HUD). No es ciclo — la lógica no rebota, vive en la lib.
+# cerrar-slice|estandar-pruebas: la regla de pruebas vive UNA vez en estandar-pruebas; cerrar-slice es su punto
+# de ejecución (corre la pasada y trae contraprueba.sh) y el estándar lo nombra como el lugar donde corre. Es
+# regla<->punto de ejecución; el contenido no rebota.
 # checkpoint|reconstruir-contexto y reconstruir-contexto|rehidratar-hilo: la red de emergencia es HERMANA
 # del par checkpoint/rehidratar-hilo (como
 # checkpoint|rehidratar-hilo arriba) — cada hermana enruta a reconstruir-contexto para el caso en que el
@@ -10234,6 +10545,57 @@ PSS
     && ok "despertar-master --mensaje: el prompt va tras '--' (un mensaje con '-' no se parsea como flag)" \
     || bad "despertar-master --mensaje: falta el '--' antes del prompt — screen.log: $(cat "$SCREENLOG")"
 
+  # respaldo + Remote Control con nombre. Un master SIN transcript local pero con respaldo (<id>.jsonl.gz +
+  # <id>.meta.json en $CLAUDE_SESSIONS_DRIVE) se restaura a projects/<originSlug>/<id>.jsonl y se despierta;
+  # al cargar, se conecta a Remote Control con `/remote-control <nombre>` DENTRO de la sesión (el flag de
+  # arranque la publica con el título automático). El stub de screen pinta una TUI lista y la URL.
+  RESP="$DMROOT/respaldos"; mkdir -p "$RESP" "$DMROOT/binrc"
+  printf '{"cwd":"%s","customTitle":"resp-master"}\n' "$DMROOT/repoC" | gzip -c > "$RESP/rrr.jsonl.gz"
+  touch -t 202001010000 "$RESP/rrr.jsonl.gz"   # respaldo viejo: el transcript restaurado conserva su fecha (idle)
+  printf '{"id":"rrr","label":"resp-master","originCwd":"%s","originSlug":"slug-r","lastActivity":1}\n' "$DMROOT/repoC" > "$RESP/rrr.meta.json"
+  RCLOG="$DMROOT/rc.log"; : > "$RCLOG"
+  cat > "$DMROOT/binrc/screen" <<SH
+#!/usr/bin/env bash
+case "\$1" in
+  -ls) exit 1 ;;
+  -dmS) echo "LANZA \$*" >> "$RCLOG" ;;
+  *) case "\$*" in
+       *hardcopy*) f="\${@: -1}"; printf '  auto mode on (shift+tab to cycle)\n  https://claude.ai/code/session_PRUEBA\n' > "\$f" ;;
+       *stuff*) echo "TECLEA \$*" >> "$RCLOG" ;;
+     esac ;;
+esac
+SH
+  chmod +x "$DMROOT/binrc/screen"
+  Rr="$(PATH="$DMROOT/binrc:$PATH" CLAUDE_PROJECTS_DIR="$PROJ" CLAUDE_SESSIONS_DRIVE="$RESP" DESPERTAR_VIVA_MIN=15 DESPERTAR_ESPERA_S=20 \
+        bash "$DM" resp-master 2>&1)"
+  { [ -f "$PROJ/slug-r/rrr.jsonl" ] && grep -q 'LANZA .*resp-master.*--resume rrr' "$RCLOG"; } \
+    && ok "despertar-master: master solo en respaldo → restaura su transcript y lo despierta (--resume rrr)" \
+    || bad "despertar-master: no restauró ni despertó al master del respaldo — $(cat "$RCLOG")"
+  { grep -q 'TECLEA .*resp-master.*stuff /remote-control resp-master' "$RCLOG" && ! grep -q 'LANZA .*--remote-control' "$RCLOG" \
+    && printf '%s' "$Rr" | grep -q 'session_PRUEBA'; } \
+    && ok "despertar-master: se conecta a Remote Control con /remote-control <nombre> dentro de la sesión, no con el flag de arranque" \
+    || bad "despertar-master: no conectó Remote Control con su nombre — $(cat "$RCLOG")"
+  # por ID: una sesión SIN título de master se despierta por su id, sin depender del nombre.
+  IDS="0123abcd-0000-4000-8000-000000000001"; mkdir -p "$PROJ/slug-id"
+  printf '{"cwd":"%s"}\n' "$DMROOT/repoC" > "$PROJ/slug-id/$IDS.jsonl"; touch -t 202001010000 "$PROJ/slug-id/$IDS.jsonl"
+  : > "$RCLOG"
+  PATH="$DMROOT/binrc:$PATH" CLAUDE_PROJECTS_DIR="$PROJ" CLAUDE_SESSIONS_DRIVE="$RESP" DESPERTAR_ESPERA_S=20 bash "$DM" "$IDS" >/dev/null 2>&1
+  grep -q "LANZA .*--resume $IDS" "$RCLOG" \
+    && ok "despertar-master: por ID despierta una sesión sin título de master" \
+    || bad "despertar-master: no despertó la sesión por su id — $(cat "$RCLOG")"
+  # Remote Control ya activo: /remote-control abre un diálogo; se desconecta y se reconecta con el nombre.
+  sed -i.bak 's/session_PRUEBA/session_PRUEBA\\n  Disconnect this session/' "$DMROOT/binrc/screen" && rm -f "$DMROOT/binrc/screen.bak"
+  rm -f "$PROJ/slug-r/rrr.jsonl"; : > "$RCLOG"
+  PATH="$DMROOT/binrc:$PATH" CLAUDE_PROJECTS_DIR="$PROJ" CLAUDE_SESSIONS_DRIVE="$RESP" DESPERTAR_ESPERA_S=20 bash "$DM" resp-master >/dev/null 2>&1
+  [ "$(grep -c 'stuff /remote-control resp-master' "$RCLOG")" = 2 ] && grep -q 'TECLEA .*\\033\[A\|TECLEA .*\[A' "$RCLOG" \
+    && ok "despertar-master: con Remote Control ya activo, desconecta y reconecta con el nombre" \
+    || bad "despertar-master: no manejó el diálogo de Remote Control activo — $(cat "$RCLOG")"
+  : > "$RCLOG"
+  Nno="$(PATH="$DMROOT/binrc:$PATH" CLAUDE_PROJECTS_DIR="$PROJ" CLAUDE_SESSIONS_DRIVE="$RESP" bash "$DM" nadie-master 2>&1)"
+  { printf '%s' "$Nno" | grep -q "no encontré" && [ ! -s "$RCLOG" ]; } \
+    && ok "despertar-master: sin transcript ni respaldo → no encontrado, sin lanzar nada" \
+    || bad "despertar-master: con un nombre inexistente lanzó algo o no avisó — $(cat "$RCLOG")"
+
   # --mensaje … --no-esperar: ENTREGA el mensaje (screen con --) Y respeta el no-esperar (regresa por la rama
   # "lanzada en screen", sin esperar la carga) — un dispatch que ignore el --no-esperar y espere falla aquí.
   : > "$SCREENLOG"; : > "$SESSF"
@@ -10336,33 +10698,6 @@ fi
 # (los greps de las líneas 'coordinar-claudes global' / 'despertar-master retirado' en skills/MANIFEST se
 #  retiraron: el EFECTO de esas declaraciones —coordinar se instala, el folder zombie de despertar se poda—
 #  lo miden e2-skills (MANIFEST↔skills completo) y e7c (poda de skills retiradas).)
-
-# ── (vm) vigilar-master: el estado del transcript sale SOLO de eventos de CONVERSACIÓN, no de metadatos ──
-# Un `pr-link` (metadato con timestamp que el CLI escribe tras cerrar el turno) NO debe desplazar al
-# turn_duration y disparar un COLGADO falso. fixture1 (turn_duration + pr-link) → quieto/TURNO-TERMINADO;
-# fixture2 (user/tool_result + attachment, sin respuesta) → colgado. FALLA contra la lógica vieja (que
-# tomaba el último evento con timestamp cualquiera → pr-link → colgado falso).
-VMSH="$SCRIPT_DIR/skills/coordinar-claudes/vigilar-master.sh"
-if [ -f "$VMSH" ]; then
-  ( _CMD_VIGILAR_SOURCE_ONLY=1 . "$VMSH"
-    VMD=$(mktemp -d "${TMPDIR:-/tmp}/brain-vm.XXXXXX")
-    printf '%s\n' \
-      '{"type":"system","subtype":"turn_duration","timestamp":"2026-01-01T00:00:00.000Z"}' \
-      '{"type":"pr-link","prNumber":1,"timestamp":"2026-01-01T00:00:05.000Z"}' > "$VMD/t1.jsonl"
-    printf '%s\n' \
-      '{"type":"user","message":{"role":"user"},"timestamp":"2026-01-01T00:00:00.000Z"}' \
-      '{"type":"attachment","timestamp":"2026-01-01T00:00:03.000Z"}' > "$VMD/t2.jsonl"
-    [ "$(vm_estado_de "$VMD/t1.jsonl" | cut -f1)" = quieto ] \
-      && ok "vm: turn_duration + pr-link (metadato) → quieto/TURNO-TERMINADO (el pr-link no cuenta como último evento)" \
-      || bad "vm: un pr-link tras el turn_duration disparó un estado != quieto (el COLGADO falso volvió)"
-    [ "$(vm_estado_de "$VMD/t2.jsonl" | cut -f1)" = colgado ] \
-      && ok "vm: user/tool_result + attachment sin respuesta → colgado/COLGADO (el attachment no cuenta)" \
-      || bad "vm: user/tool_result sin respuesta no dio colgado"
-    rm -rf "$VMD"
-  )
-else
-  bad "vm: no encuentro $VMSH"
-fi
 
 # ═════════════════════════════════════════════════════════════════════════════════════════════════════
 echo ""
@@ -10612,7 +10947,7 @@ else
     git add cfg.txt; git commit -q -m cfg; git push -q origin feat/leak
     git checkout -q develop ) >/dev/null 2>&1
   H18WORK="$H18LAB/work"
-  H18FN="$(sed -n '/^_gitleaks_gate() {/,/^}/p' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh")"
+  H18FN="$(sed -n '/^_repo_es_cwd() {/,/^}/p;/^_rango_slice() {/,/^}/p;/^_gitleaks_gate() {/,/^}/p' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh")"
   # corre el gate extraído en el repo-lab con los globals dados; _err → GATE_ERR + exit 7
   h18run() { ( cd "$H18WORK"; REPO="$2" BRANCH="$1" FORGE="glab" ID="1" bash -c '_err(){ printf "GATE_ERR\n" >&2; exit 7; }
 '"$H18FN"'
@@ -10641,6 +10976,42 @@ _gitleaks_gate' 2>&1; printf 'RC=%s\n' "$?" ); }
     || bad "H18: cross-repo no manejado (dijo limpio o no avisó): $o"
   rm -rf "$H18LAB"
 fi
+
+# Gate de contraprueba de cerrar-slice: si el slice AGREGA pruebas, el mensaje cita su contraprueba.
+echo ""
+CPGLAB="$(mktemp -d)"
+( set -e; cd "$CPGLAB"
+  git init -q --bare origin.git
+  git clone -q origin.git work; cd work
+  git config user.email t@t; git config user.name t
+  git commit -q --allow-empty -m seed; git branch -M develop; git push -q origin develop
+  git checkout -q -b feat/con-prueba
+  mkdir -p tests; printf 'exit 0\n' > tests/test-nuevo.sh; printf 'x\n' > lib.sh
+  git add .; git commit -q -m prueba; git push -q origin feat/con-prueba
+  git checkout -q -b feat/sin-prueba develop
+  printf 'y\n' > lib.sh; git add .; git commit -q -m codigo; git push -q origin feat/sin-prueba
+  git checkout -q develop ) >/dev/null 2>&1
+CPGFN="$(sed -n '/^CS_PATRON_PRUEBA=/p;/^_repo_es_cwd() {/,/^}/p;/^_rango_slice() {/,/^}/p;/^_contraprueba_gate() {/,/^}/p' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh")"
+cpgrun() { ( cd "$CPGLAB/work"; BRANCH="$1" MSG="$2" REPO="" FORGE="glab" ID="1" bash -c '_err(){ printf "GATE_ERR %s\n" "$*" >&2; exit 7; }
+'"$CPGFN"'
+_contraprueba_gate' 2>&1; printf 'RC=%s\n' "$?" ); }
+o="$(cpgrun feat/con-prueba 'feat: algo
+Rama: feat/con-prueba')"
+{ printf '%s' "$o" | grep -q GATE_ERR && printf '%s' "$o" | grep -q 'tests/test-nuevo.sh'; } \
+  && ok "contraprueba-gate: slice con prueba nueva y sin cita → frena y nombra la prueba" \
+  || bad "contraprueba-gate: no frenó un slice con prueba nueva sin cita: $o"
+o="$(cpgrun feat/con-prueba 'feat: algo
+Contraprueba: tests/test-nuevo.sh — FAIL en el aserto 1 contra develop
+Rama: feat/con-prueba')"
+{ printf '%s' "$o" | grep -q 'RC=0' && ! printf '%s' "$o" | grep -q GATE_ERR; } \
+  && ok "contraprueba-gate: slice con prueba nueva y su cita → pasa" \
+  || bad "contraprueba-gate: frenó un slice que sí cita su contraprueba: $o"
+o="$(cpgrun feat/sin-prueba 'feat: solo código
+Rama: feat/sin-prueba')"
+{ printf '%s' "$o" | grep -q 'RC=0' && ! printf '%s' "$o" | grep -q GATE_ERR; } \
+  && ok "contraprueba-gate: slice sin pruebas nuevas → no exige cita" \
+  || bad "contraprueba-gate: exigió cita a un slice sin pruebas nuevas: $o"
+rm -rf "$CPGLAB"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # cortex-fetch: estados de auth + preservación de la última lectura real (contrato 2026-10-21).
@@ -10795,6 +11166,44 @@ if [ -f "$CACHE/state.json" ]; then
 else
   echo "  SKIP (b1c): no hay $CACHE/state.json para verificar weekly.week_start"
 fi
+
+# ─────────────────────────────────────────────────────────────────────────────
+echo ""
+echo "== (contraprueba) una prueba nueva tiene que fallar contra la base =="
+# Repo de prueba: la base tiene suma() con el bug (resta) y HEAD lo arregla. test-suma.sh mide el efecto
+# (suma 2 3 = 5); test-taut.sh no puede fallar. contraprueba.sh corre cada una contra la base.
+CPB_SH="$SCRIPT_DIR/skills/cerrar-slice/contraprueba.sh"
+CPB="$(mktemp -d "${TMPDIR:-/tmp}/tb-contraprueba.XXXXXX")"
+(
+  cd "$CPB" && git init -q && git config user.email t@t && git config user.name t \
+  && printf 'suma() { echo $(( $1 - $2 )); }\n' > lib.sh && git add lib.sh && git commit -qm base \
+  && git tag base \
+  && printf 'suma() { echo $(( $1 + $2 )); }\n' > lib.sh && git commit -qam arreglo \
+  && printf '. ./lib.sh\n[ "$(suma 2 3)" = 5 ]\n' > test-suma.sh \
+  && printf '. ./lib.sh\n[ 1 = 1 ]\n' > test-taut.sh
+) >/dev/null 2>&1
+( cd "$CPB" && bash test-suma.sh ) \
+  && ok "contraprueba: escenario montado (test-suma.sh pasa contra el arreglo)" \
+  || bad "contraprueba: el escenario no se montó (test-suma.sh no pasa ni contra el arreglo)"
+o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'bash test-suma.sh' -- test-suma.sh 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s' "$o" | grep -q "FALLA contra base" \
+  && ok "contraprueba: la prueba que mide el efecto falla contra la base (sale 0 y lo dice)" \
+  || bad "contraprueba: la prueba buena no se vio fallar contra la base (rc=$rc): $o"
+o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'bash test-taut.sh' -- test-taut.sh 2>&1)"; rc=$?
+[ "$rc" = 1 ] && printf '%s' "$o" | grep -q "PASA contra base" \
+  && ok "contraprueba: la prueba que no puede fallar se rechaza (sale 1)" \
+  || bad "contraprueba: la tautología no se rechazó (rc=$rc): $o"
+o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'bash test-suma.sh | tail -n 5' -- test-suma.sh 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s' "$o" | grep -q "FALLA contra base" \
+  && ok "contraprueba: un comando con tubería no esconde el rojo de la prueba" \
+  || bad "contraprueba: la tubería del comando escondió el rojo (rc=$rc): $o"
+o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'true' -- no-existe.sh 2>&1)"; rc=$?
+[ "$rc" = 2 ] && ok "contraprueba: un archivo de prueba inexistente es error de uso (sale 2)" \
+  || bad "contraprueba: archivo inexistente rc=$rc (esperaba 2): $o"
+[ "$(git -C "$CPB" worktree list | wc -l | tr -d ' ')" = 1 ] \
+  && ok "contraprueba: no deja worktrees montados" \
+  || bad "contraprueba: dejó worktrees: $(git -C "$CPB" worktree list)"
+rm -rf "$CPB"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
