@@ -86,13 +86,38 @@ acg_segmentos_ejecutables() {   # $1=cmd → texto con heredocs resueltos + comi
   printf '%s\n' "$t"
 }
 
+# Colapsa un salto de línea DENTRO de comillas ' o " a un ESPACIO (fuera de comillas, intacto). Sin esto, el sed
+# LINE-BASED de acg_despoja_comillas/acg_comillas_a_marca NO elimina un VALOR entrecomillado MULTILÍNEA (un
+# --body/--squash-message curado con sus líneas `PR: #…`/`Rama: …`): su `"` de apertura y cierre viven en líneas
+# distintas, así `s/"[^"]*"//g` (una línea a la vez) no casa el span y su CONTENIDO se filtra como tokens reales.
+# Un `#504` de trazabilidad que quede en la 1ª línea física del body envenenaba el conteo de posicionales
+# (acg_mrid veía DOS candidatos de id → irresoluble → destino DESCONOCIDO:SIN-MRID → freno de un merge LEGÍTIMO).
+# PORTABLE: convierte \n→\001 (sentinela) ANTES del awk — el BWK awk de macOS interpreta RS="\0" como RS=""
+# (modo PÁRRAFO, parte en líneas en blanco), así que NO se puede confiar en "un solo registro" vía RS; con el
+# sentinela el awk lee UNA sola línea, rastrea comillas char-a-char (escape-aware como acg_partir_subcomandos) y
+# restaura \001→\n SOLO fuera de comillas. Un \n dentro de comillas → espacio (contenido literal, luego lo borra
+# el sed de abajo). (\001 es seguro: un comando no trae ese byte de control.)
+acg__nl_citado_a_espacio() {
+  printf '%s' "$1" | tr '\n' '\001' | awk '{
+    out=""; q=""; n=length($0);
+    for(i=1;i<=n;i++){ c=substr($0,i,1);
+      if(c=="\\" && q!="s"){ out=out c substr($0,i+1,1); i++; continue }
+      if(q==""){
+        if(c=="\001"){ out=out "\n" }
+        else { if(c=="\047"){q="s"} else if(c=="\""){q="d"}; out=out c }
+      } else if(q=="s"){ if(c=="\001") out=out " "; else { out=out c; if(c=="\047") q="" } }
+      else { if(c=="\001") out=out " "; else { out=out c; if(c=="\"") q="" } } }
+    print out }'
+}
+
 # Quita literales entre comillas simples o dobles → un "git push a develop" dentro de un mensaje de
 # commit / dato de un grep / doc NO dispara los guards (Fix #2 · H13), PERO ya no a ciegas: primero pasa
-# por acg_segmentos_ejecutables (arriba), que resuelve heredocs y reinyecta lo que un ejecutor SÍ corre.
-acg_despoja_comillas() { printf '%s' "$(acg_segmentos_ejecutables "$1")" | sed "s/'[^']*'//g; s/\"[^\"]*\"//g"; }
+# por acg_segmentos_ejecutables (arriba), que resuelve heredocs y reinyecta lo que un ejecutor SÍ corre, y
+# por acg__nl_citado_a_espacio, que vuelve monolínea los valores entrecomillados multilínea para que el sed sí los quite.
+acg_despoja_comillas() { printf '%s' "$(acg__nl_citado_a_espacio "$(acg_segmentos_ejecutables "$1")")" | sed "s/'[^']*'//g; s/\"[^\"]*\"//g"; }
 # Como acg_despoja_comillas, pero deja la marca _Q_ en lugar del texto entrecomillado: para contar posicionales,
 # un `-o 'a;b'` o un `origin "feat/x"` conserva su token (vaciarlo hacía que `-o` se comiera el remoto).
-acg_comillas_a_marca() { printf '%s' "$(acg_segmentos_ejecutables "$1")" | sed "s/'[^']*'/_Q_/g; s/\"[^\"]*\"/_Q_/g"; }
+acg_comillas_a_marca() { printf '%s' "$(acg__nl_citado_a_espacio "$(acg_segmentos_ejecutables "$1")")" | sed "s/'[^']*'/_Q_/g; s/\"[^\"]*\"/_Q_/g"; }
 
 # Parte un comando en SUBCOMANDOS por ; && || & | — QUOTE-AWARE (R5-4, auditoría 2026-10-23, claudio): un
 # ;/&/| DENTRO de comillas ' o " NO parte. Antes un `awk '{gsub(/[;&|]/,"\n")}'` partía a ciegas →

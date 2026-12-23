@@ -1026,6 +1026,29 @@ rm -rf "$B4G"
     && ok "acg_mrid A4: dos posicionales numéricos (8 9) → vacío (irresoluble, fail-safe)" || bad "acg_mrid A4: con 2 candidatos numéricos no cayó a fail-safe"
   [ "$(acg_mrid 'gh pr merge 7 --squash --delete-branch -t titulo')" = 7 ] \
     && ok "acg_mrid A4: control 'gh pr merge 7 … -t titulo' → 7 (sigue resolviendo)" || bad "acg_mrid A4: regresión — el control con -t no resolvió 7"
+  # A4b (claudio 2026-12-23, reproducido): un --body/--squash-message MULTILÍNEA con su línea de trazabilidad
+  # `PR: #<id>` envenenaba la extracción — el sed LINE-BASED de acg_despoja_comillas no quitaba el span citado
+  # (su `"` abre y cierra en líneas distintas), así el `#504` de la 1ª línea física del body quedaba como SEGUNDO
+  # posicional numérico → 2 candidatos → vacío → destino DESCONOCIDO:SIN-MRID → freno de un merge LEGÍTIMO con
+  # grant. (Era el PR #504 de PowerScripts bloqueado tras el release #534.) Estos FALLAN contra el hook de hoy
+  # (acg__nl_citado_a_espacio aún no existe; el body multilínea se filtra). El caller real despoja antes de acg_mrid.
+  C_BODY=$'gh pr merge 504 --repo unjordi/PowerScripts --squash --delete-branch --subject "chore(inicio): legible" --body "Hace legible el arranque del script.\nPR: #504\nRama: fix/inicio-legible"'
+  [ "$(acg_mrid "$(acg_despoja_comillas "$C_BODY")")" = 504 ] \
+    && ok "acg_mrid A4b: --body MULTILÍNEA con 'PR: #504' → 504 (no lo envenena el id de trazabilidad)" || bad "acg_mrid A4b: el body multilínea filtró '#504' como 2º candidato → irresoluble (bug del release #534)"
+  # glab: un número SUELTO en el mensaje (p. ej. 'arregla 42 casos') es el que envenena ('MR: !12' no, el '!' lo descalifica).
+  C_SQ=$'glab mr merge 12 --squash --squash-message "arregla 42 casos del parser\nMR: !12\nRama: feat/x" --remove-source-branch --yes'
+  [ "$(acg_mrid "$(acg_despoja_comillas "$C_SQ")")" = 12 ] \
+    && ok "acg_mrid A4b: --squash-message MULTILÍNEA (glab) con un número suelto → 12 (no lo envenena)" || bad "acg_mrid A4b: el número suelto del squash-message multilínea envenenó la extracción del id"
+  # El despoja AHORA sí deja monolínea y borra el span: un 'git push origin develop' citado DENTRO de un body
+  # multilínea NO debe sobrevivir (si sobreviviera, un guard de push podría dispararse en falso por él).
+  C_PUSH=$'gh pr merge 9 --body "fix\n\nver: git push origin develop\nRama: x"'
+  case "$(acg_despoja_comillas "$C_PUSH")" in
+    *"push origin develop"*) bad "acg_despoja_comillas: el 'git push origin develop' del body multilínea SOBREVIVIÓ al despoje" ;;
+    *) ok "acg_despoja_comillas: un body MULTILÍNEA con 'git push origin develop' citado queda despojado (sin fuga)" ;;
+  esac
+  # Control sin regresión: el MISMO body en UNA sola línea sigue resolviendo igual.
+  [ "$(acg_mrid "$(acg_despoja_comillas 'gh pr merge 504 --body "PR: #504 Rama: fix/x"')")" = 504 ] \
+    && ok "acg_mrid A4b control: body MONOLÍNEA con 'PR: #504' → 504 (sin regresión)" || bad "acg_mrid A4b control: el body monolínea se rompió"
 )
 
 # ── (b1d-lib) acg_destino_de_mr consulta la base EN EL DIR OBJETIVO ──
