@@ -48,7 +48,11 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
      que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba.
      La cita va en el mensaje del squash, una línea `Contraprueba: <archivo> — FAIL en <aserto> contra develop`
      por prueba: `cerrar-slice.sh` no integra un slice que agrega pruebas sin esa línea. Veredicto por prueba:
-     *conservar · arreglar · nueva · retirar*.
+     *conservar · arreglar · nueva · retirar*. Cada auditoría deja su **fila en el registro de pruebas del repo**
+     (huella · IDs Q/R/E aplicados y pasados · veredicto · leído/corrido, §7): la **sonda** del registro frena el
+     cierre si queda una prueba nueva o cambiada sin su fila. Y el **paso final de §5**: lista los recorridos del
+     caso de uso que toca el slice y marca el que no tenga ninguna prueba que lo defienda (ese hueco no lo
+     encuentra auditar prueba por prueba).
   3. **Revisión semántica del código tocado**, pieza por pieza: contrato y qué hace al fallar, variantes que
      ninguna prueba fija, efecto sobre lo vecino, lo que solo funciona en un entorno, comentarios que dicen lo
      vigente. Cada hallazgo con severidad y su resolución medida.
