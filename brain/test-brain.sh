@@ -6308,6 +6308,12 @@ f2iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%
 f2u()  { jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"user",message:{content:[{type:"text",text:$t}]},timestamp:$ts}'; }
 f2a()  { jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"assistant",message:{content:[{type:"text",text:$t}]},timestamp:$ts}'; }
 f2ck() { jq -cn --arg ts "$(f2iso "$1")" '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:"checkpoint"}}]},timestamp:$ts}'; }
+# tool_result = línea type:"user" que NO es un turno real (así los emite el harness tras cada tool_use).
+f2tr() { jq -cn --arg ts "$(f2iso "$1")" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"t",content:"ok"}]},timestamp:$ts}'; }
+# pregunta del asistente (AskUserQuestion = un tool_use del asistente, NO turno de usuario).
+f2ask(){ jq -cn --arg ts "$(f2iso "$1")" '{type:"assistant",message:{content:[{type:"tool_use",name:"AskUserQuestion",input:{}}]},timestamp:$ts}'; }
+# fija el mtime del hilo a un epoch (portable BSD/GNU) — el gate pasa si mtime(hilo) >= ts del checkpoint.
+f2hilo(){ touch -t "$(date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S)" "$F2HILO"; }
 f2run(){ printf '{"transcript_path":"%s","session_id":"%s"}' "$FCKREPO/tx2.jsonl" "$1" \
   | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
 F2HILO="$FCKREPO/.claude/memory/hilo-mental-actual.md"
@@ -6323,12 +6329,19 @@ O21="$(f2run f2a)"
 [ "$(fck_dec "$(f2run f2b)")" = none ] \
   && ok "fck2 (1b): sin la línea /compact (y sin usage) → none; el block de (1) lo causa el /compact, no el contexto" \
   || bad "fck2 (1b): frenó sin una línea /compact — el block no está aislado al trigger 2"
-# (2) /compact + Skill checkpoint reciente (último turno) + hilo fresco → none
-{ f2u "ya casi" $((FNOW-120)); f2ck $((FNOW-60)); f2u "ok compacta" $((FNOW-40)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
-: > "$F2HILO"   # hilo fresco (mtime = ahora)
+# (2) REALISTA (E4/R5: tramo capturado real) — el flujo que fallaba antes del fix del FP: checkpoint
+# COMPLETO 5m15s atrás (FUERA de 5 min), tapado por 8 tool_result + AskUserQuestion + la respuesta del
+# usuario (otro tool_result), y por fin el /compact. 1 solo turno REAL → el checkpoint sigue dentro de la
+# ventana por turnos; hilo escrito TRAS el checkpoint → debe PASAR. (Contra el hook viejo: los 9 tool_result
+# empujaban el checkpoint fuera de "5 turnos" → block. Es el FALSO POSITIVO.)
+{ f2u "ok, prepara el compact" $((FNOW-360)); f2ck $((FNOW-315)); \
+  for i in 1 2 3 4 5 6 7 8; do f2tr $((FNOW-310+i*5)); done; \
+  f2ask $((FNOW-260)); f2tr $((FNOW-120)); \
+  f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-300))   # hilo escrito DESPUÉS del checkpoint (FNOW-300 > FNOW-315)
 [ "$(fck_dec "$(f2run f2c)")" = none ] \
-  && ok "fck2 (2): /compact con Skill checkpoint reciente + hilo fresco → pasa" \
-  || bad "fck2 (2): frenó pese al checkpoint reciente con hilo fresco"
+  && ok "fck2 (2): flujo real (checkpoint 5m15s atrás + tool_results + AskUserQuestion + /compact) → pasa (FP corregido)" \
+  || bad "fck2 (2): FALSO POSITIVO — frenó el flujo normal (checkpoint tapado por tool_results)"
 # (3) '/compact' en MEDIO de una frase (no al inicio de línea) → none
 { f2u "q es compact" $((FNOW-60)); f2a "cuando sube el contexto, corre /compact ahora para liberar" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
 [ "$(fck_dec "$(f2run f2d)")" = none ] \
@@ -6352,6 +6365,33 @@ touch -t 202601010000 "$F2HILO"   # hilo viejo → no fresco
 [ "$(fck_dec "$(f2run f2g)")" = none ] \
   && ok "fck2 (6): /checkpoint tecleado reciente + hilo fresco → pasa" \
   || bad "fck2 (6): no reconoció el /checkpoint tecleado reciente"
+# (8) checkpoint DENTRO de 5 turnos reales pero FUERA de 5 min → pasa (aísla la ventana por TURNOS; un
+# mutante "solo-tiempo" o maxturns=1 bloquearía). 7 turnos reales; el checkpoint 7 min atrás, 4 turnos del final.
+{ for i in 1 2 3; do f2u "antes$i" $((FNOW-1200+i*100)); f2a "a$i" $((FNOW-1190+i*100)); done; \
+  f2ck $((FNOW-420)); \
+  for i in 1 2 3 4; do f2u "desp$i" $((FNOW-380+i*80)); f2a "d$i" $((FNOW-370+i*80)); done; \
+  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-400))
+[ "$(fck_dec "$(f2run f2h)")" = none ] \
+  && ok "fck2 (8): checkpoint dentro de 5 turnos reales pero fuera de 5 min → pasa (aísla ventana por turnos)" \
+  || bad "fck2 (8): frenó un checkpoint reciente por TURNOS (estaba fuera de tiempo)"
+# (9) checkpoint FUERA de 5 turnos reales pero DENTRO de 5 min → pasa (aísla la ventana por TIEMPO; un
+# mutante "solo-turnos" bloquearía). 6 turnos reales DESPUÉS del checkpoint, todos < 5 min.
+{ f2ck $((FNOW-200)); \
+  for i in 1 2 3 4 5 6; do f2u "t$i" $((FNOW-180+i*20)); f2a "r$i" $((FNOW-175+i*20)); done; \
+  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-150))
+[ "$(fck_dec "$(f2run f2i)")" = none ] \
+  && ok "fck2 (9): checkpoint fuera de 5 turnos reales pero dentro de 5 min → pasa (aísla ventana por tiempo)" \
+  || bad "fck2 (9): frenó un checkpoint reciente por TIEMPO (estaba fuera de 5 turnos)"
+# (10) checkpoint fuera de 5 turnos reales Y fuera de 5 min → block (ninguna ventana lo salva).
+{ f2ck $((FNOW-600)); \
+  for i in 1 2 3 4 5 6; do f2u "u$i" $((FNOW-560+i*80)); f2a "s$i" $((FNOW-550+i*80)); done; \
+  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-100))
+[ "$(fck_dec "$(f2run f2j)")" = block ] \
+  && ok "fck2 (10): checkpoint fuera de 5 turnos reales Y fuera de 5 min → block" \
+  || bad "fck2 (10): no frenó pese a que el checkpoint está fuera de ambas ventanas"
 # (7) tope: con MAX_FRENOS=2, el 3er /compact-sin-checkpoint avisa sin frenar (no encierra la sesión)
 { f2u "compacta" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
 f2cap(){ printf '{"transcript_path":"%s","session_id":"f2cap"}' "$FCKREPO/tx2.jsonl" \
