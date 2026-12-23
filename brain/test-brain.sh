@@ -6297,6 +6297,70 @@ fck_tx 930; O4="$(fck_run fckA)"
   && ok "fck (5): sonido HOME-relativo + test con HOME aislado → el aviso-claude REAL de unjordi es inalcanzable" \
   || bad "fck (5): el sonido podría alcanzar el aviso-claude real (path absoluto o HOME no aislado en el test)"
 [ -s "$FCKH/sound.log" ] && ok "fck (5b): el disparo de sonido (cuando corrió de día) se capturó en el stub aislado, no en el real" || true
+
+# ── (fck2) trigger 2: se ENTREGA un /compact sin checkpoint reciente → frena (independiente del contexto) ──
+# Los transcripts NO llevan usage → el trigger 1 (contexto) fail-opea a none; cualquier block viene SOLO del
+# trigger 2. Timestamps relativos a now para que la ventana de 5min sea determinista. El hilo (mtime en disco)
+# gobierna el gate de frescura. Estos asertos FALLAN contra el código viejo (no existía el trigger 2: sin usage
+# el hook daba none). El control (1b) aísla que el block lo causa la LÍNEA /compact, no el contexto.
+FNOW=$(date +%s)
+f2iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+f2u()  { jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"user",message:{content:[{type:"text",text:$t}]},timestamp:$ts}'; }
+f2a()  { jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"assistant",message:{content:[{type:"text",text:$t}]},timestamp:$ts}'; }
+f2ck() { jq -cn --arg ts "$(f2iso "$1")" '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:"checkpoint"}}]},timestamp:$ts}'; }
+f2run(){ printf '{"transcript_path":"%s","session_id":"%s"}' "$FCKREPO/tx2.jsonl" "$1" \
+  | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
+F2HILO="$FCKREPO/.claude/memory/hilo-mental-actual.md"
+F2CMP="$(printf 'Listo. Entrega:\n```\n/compact Lee el hilo\n```')"   # /compact en su propia línea (en fence)
+# (1) /compact en el último mensaje, SIN checkpoint → block
+{ f2u "compacta plz" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+O21="$(f2run f2a)"
+{ [ "$(fck_dec "$O21")" = block ] && printf '%s' "$O21" | jq -r '.reason // ""' | grep -q '/checkpoint'; } \
+  && ok "fck2 (1): se entrega /compact sin checkpoint reciente → block + orden de /checkpoint" \
+  || bad "fck2 (1): no frenó el /compact sin checkpoint; got: $O21"
+# (1b) CONTROL/contraprueba: MISMO transcript sin usage pero el asistente NO entrega /compact → none
+{ f2u "compacta plz" $((FNOW-60)); f2a "ya quedó todo verde" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+[ "$(fck_dec "$(f2run f2b)")" = none ] \
+  && ok "fck2 (1b): sin la línea /compact (y sin usage) → none; el block de (1) lo causa el /compact, no el contexto" \
+  || bad "fck2 (1b): frenó sin una línea /compact — el block no está aislado al trigger 2"
+# (2) /compact + Skill checkpoint reciente (último turno) + hilo fresco → none
+{ f2u "ya casi" $((FNOW-120)); f2ck $((FNOW-60)); f2u "ok compacta" $((FNOW-40)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+: > "$F2HILO"   # hilo fresco (mtime = ahora)
+[ "$(fck_dec "$(f2run f2c)")" = none ] \
+  && ok "fck2 (2): /compact con Skill checkpoint reciente + hilo fresco → pasa" \
+  || bad "fck2 (2): frenó pese al checkpoint reciente con hilo fresco"
+# (3) '/compact' en MEDIO de una frase (no al inicio de línea) → none
+{ f2u "q es compact" $((FNOW-60)); f2a "cuando sube el contexto, corre /compact ahora para liberar" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+[ "$(fck_dec "$(f2run f2d)")" = none ] \
+  && ok "fck2 (3): '/compact' en medio de una frase (no inicio de línea) → no dispara" \
+  || bad "fck2 (3): disparó por una mención de /compact en medio de una frase"
+# (4) checkpoint presente pero 20 turnos y 1h atrás (fuera de 5 turnos Y 5min) → block
+{ f2ck $((FNOW-3600)); for i in $(seq 1 10); do f2u "t$i" $((FNOW-3000+i*100)); f2a "ok$i" $((FNOW-2990+i*100)); done; f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
+: > "$F2HILO"
+[ "$(fck_dec "$(f2run f2e)")" = block ] \
+  && ok "fck2 (4): checkpoint de hace 20 turnos y 1h (fuera de ventana) → block" \
+  || bad "fck2 (4): contó un checkpoint fuera de la ventana de 5 turnos/5min"
+# (5) /compact + checkpoint reciente pero hilo STALE (mtime viejo) → block (gate de frescura del hilo)
+{ f2u "ya casi" $((FNOW-120)); f2ck $((FNOW-60)); f2u "ok compacta" $((FNOW-40)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+touch -t 202601010000 "$F2HILO"   # hilo viejo → no fresco
+[ "$(fck_dec "$(f2run f2f)")" = block ] \
+  && ok "fck2 (5): checkpoint reciente pero hilo STALE → block (el checkpoint no escribió el hilo)" \
+  || bad "fck2 (5): pasó con el hilo stale pese al gate de frescura"
+: > "$F2HILO"
+# (6) /checkpoint TECLEADO por el usuario reciente + hilo fresco → none
+{ f2u "ya casi" $((FNOW-120)); printf '{"type":"user","message":{"role":"user","content":"<command-name>/checkpoint</command-name>"},"timestamp":"%s"}\n' "$(f2iso $((FNOW-60)))"; f2u "ok compacta" $((FNOW-40)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+[ "$(fck_dec "$(f2run f2g)")" = none ] \
+  && ok "fck2 (6): /checkpoint tecleado reciente + hilo fresco → pasa" \
+  || bad "fck2 (6): no reconoció el /checkpoint tecleado reciente"
+# (7) tope: con MAX_FRENOS=2, el 3er /compact-sin-checkpoint avisa sin frenar (no encierra la sesión)
+{ f2u "compacta" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+f2cap(){ printf '{"transcript_path":"%s","session_id":"f2cap"}' "$FCKREPO/tx2.jsonl" \
+  | FORZAR_CHECKPOINT_MAX_FRENOS=2 HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
+P1="$(f2cap)"; P2="$(f2cap)"; P3="$(f2cap)"
+{ [ "$(fck_dec "$P1")" = block ] && [ "$(fck_dec "$P2")" = block ] && [ "$(fck_dec "$P3")" = none ] \
+  && printf '%s' "$P3" | jq -r '.systemMessage // ""' | grep -q 'dejo de frenar'; } \
+  && ok "fck2 (7): al tope de /compact-sin-checkpoint avisa sin frenar (no encierra la sesión)" \
+  || bad "fck2 (7): el tope del trigger 2 no funcionó; got: $P1 | $P2 | $P3"
 rm -rf "$FCKH"
 
 echo ""
@@ -7609,6 +7673,7 @@ sincronizar-tasklist|to-do
 aviso-contexto|medir-contexto
 forzar-checkpoint|medir-contexto
 aviso-contexto|forzar-checkpoint
+checkpoint|forzar-checkpoint
 merge-develop-guard|turno-nocturno"
 # auditar-coherencia-cerebro|auditar-proceso-algoritmo: FAMILIA declarada, no ciclo — proceso-algoritmo
 # es la METODOLOGÍA y apunta a secciones CONCRETAS de coherencia-cerebro (que es su modo-cerebro
@@ -7640,6 +7705,10 @@ merge-develop-guard|turno-nocturno"
 # el andamio que escribe el hook checkpoint-mecanico.sh, y el hook menciona la skill "checkpoint" en su
 # propio encabezado (contexto de por qué existe) — es la misma relación consumidor<->productor documentada
 # de un par de arriba, no un ciclo.
+# checkpoint|forzar-checkpoint: skill<->hook ENFORCEMENT (igual que el patrón de arriba). El hook
+# forzar-checkpoint EXIGE la skill checkpoint (trigger 2: no entregar /compact sin checkpoint reciente), y el
+# SKILL.md de checkpoint documenta que ese orden está forzado por el hook — definición en un lado, apunte en el
+# otro, no un ciclo.
 # merge-squash-guard + confirmar-merge-develop se fusionaron en
 # merge-develop-guard — sus pares con analizar-comando-git (lib<->consumidor), git-branch-guard (hooks
 # hermanos, ambos sobre acg), juez-comun (lib<->consumidor) y cerrar-slice (skill<->guard, como los demás
