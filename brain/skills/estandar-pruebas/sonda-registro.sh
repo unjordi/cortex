@@ -4,11 +4,13 @@
 # El estándar (skill estandar-pruebas §5/§7): cada prueba se audita una por una y deja una FILA en el
 # registro del repo (docs/registro-pruebas.tsv) con su HUELLA. Esta sonda enumera las pruebas vivas (vía el
 # adaptador del repo) y las cruza con el registro:
-#   · huella viva SIN fila            → «sin auditar»
-#   · nombre con fila pero huella ≠   → «cambió, reauditar»
-#   · fila cuya huella no está viva   → «fila huérfana» (candidata a borrar)
+#   · huella viva SIN fila válida     → «sin auditar»
+#   · nombre con fila válida, huella ≠ → «cambió, reauditar»
+#   · fila válida cuya huella no vive  → «fila huérfana» (candidata a borrar)
+#   · fila con ids/veredicto/modo mal  → INVÁLIDA: no cuenta como auditada (se lista)
 # Rollout «todo desde el primer día» (decisión de unjordi): --frenar sale ≠0 mientras haya CUALQUIER prueba
-# sin auditar o cambiada (no solo las nuevas), y dice CUÁNTAS y CUÁLES. --informar solo cuenta (sale 0).
+# sin auditar, cambiada o con fila inválida, y dice CUÁNTAS y CUÁLES. --informar solo cuenta (sale 0).
+# CERO pruebas vivas (regex roto, archivo movido) es un ERROR, no «todo auditado».
 #
 # Uso: sonda-registro.sh [--informar|--frenar] [--adaptador <ruta>] [--registro <ruta>]
 #   El adaptador define `adaptador_listar_pruebas` → una línea `<huella>\t<nombre>` por prueba viva.
@@ -32,62 +34,61 @@ REGISTRO="${REGISTRO:-./docs/registro-pruebas.tsv}"
 . "$ADAPTADOR"
 command -v adaptador_listar_pruebas >/dev/null 2>&1 || { echo "[sonda-registro] el adaptador no define adaptador_listar_pruebas" >&2; exit 2; }
 
-# Pruebas vivas: huella<TAB>nombre. Se ordenan para comparar determinista.
 VIVAS="$(adaptador_listar_pruebas)" || { echo "[sonda-registro] el adaptador falló al listar pruebas" >&2; exit 2; }
+# #5: CERO pruebas vivas = ERROR, no verde.
+nviv="$(printf '%s\n' "$VIVAS" | awk -F'\t' 'NF>=2 && $1!=""{n++} END{print n+0}')"
+[ "$nviv" -gt 0 ] || { echo "[sonda-registro] el adaptador listó CERO pruebas (regex roto, archivo movido, suite vacía). Es un ERROR, no «todo auditado». Revisa $ADAPTADOR." >&2; exit 2; }
 
-# Registro: líneas huella<TAB>prueba<TAB>ids<TAB>veredicto<TAB>modo<TAB>fecha. Se ignora encabezado (#) y RETIRADA.
-reg_huellas() { [ -f "$REGISTRO" ] && awk -F'\t' 'NF>=4 && $1!~/^#/ && $4!="RETIRADA"{print $1}' "$REGISTRO"; }
-reg_nombre_de_huella() { [ -f "$REGISTRO" ] && awk -F'\t' -v h="$1" '$1==h{print $2; exit}' "$REGISTRO"; }
-reg_huella_de_nombre() { [ -f "$REGISTRO" ] && awk -F'\t' -v n="$1" 'NF>=4 && $4!="RETIRADA" && $2==n{print $1; exit}' "$REGISTRO"; }
+REG="$REGISTRO"; [ -f "$REG" ] || REG=/dev/null
 
-sin_auditar=0 cambiadas=0 auditadas=0
-lista_sin=""; lista_cambio=""
-while IFS=$'\t' read -r huella nombre; do
-  [ -n "${huella:-}" ] || continue
-  if reg_huellas | grep -qxF "$huella"; then
-    auditadas=$((auditadas+1))
-  else
-    # ¿existe una fila con ese NOMBRE pero otra huella? → cambió. Si no hay fila con el nombre → sin auditar.
-    if [ -n "$(reg_huella_de_nombre "$nombre")" ]; then
-      cambiadas=$((cambiadas+1)); lista_cambio="${lista_cambio}  · $nombre (cambió desde la última auditoría)"$'\n'
-    else
-      sin_auditar=$((sin_auditar+1)); lista_sin="${lista_sin}  · $nombre"$'\n'
-    fi
-  fi
-done <<EOF
-$VIVAS
-EOF
+# Todo el cruce en UN solo awk: carga el registro una vez (valida cada fila) y clasifica las vivas.
+out="$(printf '%s\n' "$VIVAS" | awk -F'\t' -v regfile="$REG" -v modo="$MODO" -v reg="$REGISTRO" '
+  BEGIN {
+    while ((getline line < regfile) > 0) {
+      n=split(line, f, "\t")
+      if (n==0 || f[1]=="" || f[1] ~ /^#/) continue
+      if (n < 5) { invalida[++ni]=(f[2]!="" ? f[2] : f[1]); continue }
+      huella=f[1]; nombre=f[2]; ids=f[3]; ver=f[4]; modof=f[5]
+      if (ver=="RETIRADA") { continue }               # lápida: no cubre ni es huérfana
+      okfila=1
+      if (ids=="" || ids ~ /[^QRE0-9, -]/ || ids !~ /[QRE][0-9]/) okfila=0
+      if (ver!="CONSERVAR" && ver!="ARREGLADA") okfila=0
+      if (modof!="leido" && modof!="corrido" && modof !~ /^copia:/) okfila=0
+      if (!okfila) { invalida[++ni]=nombre; continue }
+      auditada[huella]=1; nombre_valido[nombre]=1; regnom[huella]=nombre
+    }
+    close(regfile)
+  }
+  NF>=2 && $1!="" {
+    vive[$1]=1
+    if ($1 in auditada) naud++
+    else if ($2 in nombre_valido) { ncambio++; lcambio = lcambio "  · " $2 " (cambió desde la última auditoría)\n" }
+    else { nsin++; lsin = lsin "  · " $2 "\n" }
+  }
+  END {
+    for (h in auditada) if (!(h in vive)) { nhuerf++; lhuerf = lhuerf "  · " regnom[h] " [borrar su fila]\n" }
+    for (i=1;i<=ni;i++) linv = linv "  · " invalida[i] " (fila inválida: ids/veredicto/modo mal formados)\n"
+    tot = naud+nsin+ncambio
+    printf "[registro] %d pruebas vivas · %d auditadas · %d sin auditar · %d cambiadas · %d huérfanas · %d filas inválidas\n", tot, naud+0, nsin+0, ncambio+0, nhuerf+0, ni+0
+    bloquea = (nsin>0 || ncambio>0 || ni>0)
+    if (modo=="--frenar") {
+      if (bloquea) {
+        print "FRENO (todo desde el primer día): no se cierra hasta auditar y registrar TODAS las pruebas."
+        if (nsin>0)    { printf "Sin auditar (%d):\n%s", nsin, lsin }
+        if (ncambio>0) { printf "Cambiadas, reauditar (%d):\n%s", ncambio, lcambio }
+        if (ni>0)      { printf "Filas inválidas en el registro (%d) — cuentan como sin auditar:\n%s", ni, linv }
+        if (nhuerf>0)  { printf "Filas huérfanas a borrar (%d):\n%s", nhuerf, lhuerf }
+        print "Audita cada una (estandar-pruebas §5) y registra su fila en " reg "."
+        print "EXIT:1"
+      } else { print "todo auditado ✓"; print "EXIT:0" }
+    } else {
+      if (bloquea) print "  (pendiente de auditar; corre con --frenar en cerrar-slice para el detalle)"
+      print "EXIT:0"
+    }
+  }
+')"
 
-# Filas huérfanas: huella en el registro que ninguna prueba viva tiene.
-huerfanas=0; lista_huerfana=""
-vivas_huellas="$(printf '%s\n' "$VIVAS" | awk -F'\t' '{print $1}')"
-while IFS= read -r h; do
-  [ -n "${h:-}" ] || continue
-  printf '%s\n' "$vivas_huellas" | grep -qxF "$h" || { huerfanas=$((huerfanas+1)); lista_huerfana="${lista_huerfana}  · $(reg_nombre_de_huella "$h") [borrar su fila]"$'\n'; }
-done <<EOF
-$(reg_huellas)
-EOF
-
-total_vivas=$((auditadas+sin_auditar+cambiadas))
-resumen="[registro] $total_vivas pruebas vivas · $auditadas auditadas · $sin_auditar sin auditar · $cambiadas cambiadas · $huerfanas filas huérfanas"
-
-if [ "$MODO" = "--frenar" ]; then
-  if [ "$sin_auditar" -gt 0 ] || [ "$cambiadas" -gt 0 ]; then
-    {
-      echo "$resumen"
-      echo "FRENO (todo desde el primer día): no se cierra hasta auditar y registrar TODAS las pruebas."
-      [ "$sin_auditar" -gt 0 ] && { echo "Sin auditar ($sin_auditar):"; printf '%s' "$lista_sin"; }
-      [ "$cambiadas" -gt 0 ]   && { echo "Cambiadas, reauditar ($cambiadas):"; printf '%s' "$lista_cambio"; }
-      [ "$huerfanas" -gt 0 ]   && { echo "Filas huérfanas a borrar ($huerfanas):"; printf '%s' "$lista_huerfana"; }
-      echo "Audita cada una (estandar-pruebas §5) y registra su fila en $REGISTRO."
-    } >&2
-    exit 1
-  fi
-  echo "$resumen · todo auditado ✓"
-  exit 0
-fi
-
-# --informar: solo cuenta, nunca frena.
-echo "$resumen"
-[ "$sin_auditar" -gt 0 ] || [ "$cambiadas" -gt 0 ] && echo "  (pendiente de auditar; corre con --frenar en cerrar-slice para el detalle)"
-exit 0
+ec="$(printf '%s\n' "$out" | awk -F: '/^EXIT:/{e=$2} END{print e+0}')"
+body="$(printf '%s\n' "$out" | grep -v '^EXIT:')"
+if [ "$MODO" = "--frenar" ] && [ "$ec" -ne 0 ]; then printf '%s\n' "$body" >&2; else printf '%s\n' "$body"; fi
+exit "$ec"

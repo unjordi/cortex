@@ -17,7 +17,7 @@ AVISO="🤝 Al DELEGAR a un agente, lo que rige HOY:
 1. ANTES de lanzar: lee el código que el agente va a tocar y compáralo con lo que ya existe (la plantilla, otro módulo) y con lo que el usuario ya decidió. El mandato NO lleva tus suposiciones de qué es cada cosa ni permiso abierto para «corregir lo demás con el mismo criterio».
 2. El mandato trae las decisiones TEXTUALES del usuario sobre el tema y el criterio de pruebas concreto: el caso de uso de una PERSONA (su recorrido), no del cambio de código.
 3. Al RECIBIR: su entrega NO es evidencia — lee su respuesta COMPLETA (abrir no es leer), corre TÚ las pruebas y recorre el caso de uso en el producto antes de relatarle nada al usuario.
-4. Ningún agente entra a loki, pantitlán ni chabacano."
+4. Ningún agente entra a un servidor de producción sin autorización expresa del usuario."
 
 ask() { jq -n --arg r "$1" --arg a "$AVISO" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r,additionalContext:$a}}'; exit 0; }
 solo_aviso() { jq -n --arg a "$AVISO" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$a}}'; exit 0; }

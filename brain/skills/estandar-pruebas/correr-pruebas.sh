@@ -3,10 +3,12 @@
 #
 # UN solo script, igual en local y en CI (skill estandar-pruebas §7, decisión de unjordi: granularidad POR
 # PROYECTO DE PRUEBAS). Por cada proyecto el adaptador da su comando, sus ENTRADAS de huella y si TOCA EL
-# ENTORNO. La llave de caché = sha256(entradas-en-disco) + SDK + OS; se calcula sobre los archivos EN DISCO
-# (lo sin commitear invalida el verde). La caché vive SIN versionar, una por máquina/CI.
+# ENTORNO. La llave de caché = sha256(nombres de archivo ordenados + su contenido en ese orden + comando +
+# adaptador + SDK + OS), sobre los archivos EN DISCO (lo sin commitear invalida el verde). La caché vive SIN
+# versionar, una por máquina/CI.
 #   NUNCA se omite: un proyecto que toca el entorno (contenedores, red real, sudo, BD), ni NADA con --completa
-#   (cierre de épica / antes de un release). Ante la duda, se corre (una omisión equivocada es un verde falso).
+#   (cierre de épica / antes de un release). Ante la duda, se corre (una omisión equivocada es un verde falso):
+#   una entrada que no expande a ningún archivo, o un SDK desconocido, NO guardan marca (se re-corre siempre).
 #
 # Uso: correr-pruebas.sh [--completa] [--adaptador <ruta>] [--cache-dir <ruta>]
 #   Adaptador: `adaptador_listar_proyectos` → `<nombre>\t<cmd>\t<entradas>\t<toca_entorno 0|1>` por proyecto;
@@ -31,18 +33,23 @@ CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/cortex/verde}"
 command -v adaptador_listar_proyectos >/dev/null 2>&1 || { echo "[correr-pruebas] el adaptador no define adaptador_listar_proyectos" >&2; exit 2; }
 
 sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 | awk '{print $1}'; else sha256sum | awk '{print $1}'; fi; }
+# Resolución ABSOLUTA del adaptador para la llave (dos adaptadores con el mismo basename no comparten caché).
+ADAP_ABS="$(cd "$(dirname "$ADAPTADOR")" 2>/dev/null && printf '%s/%s' "$(pwd)" "$(basename "$ADAPTADOR")")"
 REPO_ID="$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
-SDK="$(command -v adaptador_sdk >/dev/null 2>&1 && adaptador_sdk || echo desconocido)"
+SDK=""; command -v adaptador_sdk >/dev/null 2>&1 && SDK="$(adaptador_sdk 2>/dev/null)"   # vacío si no se conoce
 OS="$(uname -sm)"
 
-# Huella de un proyecto: el contenido de sus entradas en disco (globs expandidos, orden determinista) + SDK + OS.
+# Huella de un proyecto. Devuelve la llave por stdout; sale ≠0 si las entradas no expanden a ningún archivo
+# (#2: no se cachea). Ordena los NOMBRES de archivo y concatena su contenido EN ESE ORDEN (#1: reordenar una
+# línea entre/dentro de archivos SÍ cambia la llave). Incluye comando y adaptador (#3). El SDK (#4) va aparte:
+# si está vacío, el llamador NO guarda marca.
 huella_proyecto() {
-  local entradas="$1" f e
+  local entradas="$1" cmd="$2" e f files
+  files="$(for e in $entradas; do for f in $e; do [ -f "$f" ] && printf '%s\n' "$f"; done; done | LC_ALL=C sort -u)"
+  [ -n "$files" ] || return 3   # cero archivos → el llamador lo trata como error
   {
-    for e in $entradas; do
-      for f in $e; do [ -f "$f" ] && { printf '== %s ==\n' "$f"; cat "$f"; }; done
-    done | LC_ALL=C sort
-    printf 'SDK:%s\nOS:%s\n' "$SDK" "$OS"
+    printf '%s\n' "$files" | while IFS= read -r f; do printf '== %s ==\n' "$f"; cat "$f"; done
+    printf 'CMD:%s\nADAP:%s\nSDK:%s\nOS:%s\n' "$cmd" "$ADAP_ABS" "$SDK" "$OS"
   } | sha256
 }
 
@@ -50,7 +57,10 @@ corridos=0 omitidos=0 fallidos=0
 detalle_omit=""; detalle_fail=""
 while IFS=$'\t' read -r nombre cmd entradas toca; do
   [ -n "${nombre:-}" ] || continue
-  llave="$(huella_proyecto "$entradas")"
+  if ! llave="$(huella_proyecto "$entradas" "$cmd")"; then
+    fallidos=$((fallidos+1)); detalle_fail="${detalle_fail}  · $nombre (entrada de huella sin archivos en disco: no se puede fingerprint ni cachear)"$'\n'
+    continue
+  fi
   marca="$CACHE_DIR/$REPO_ID/$nombre/$llave"
   if [ "$COMPLETA" = 0 ] && [ "${toca:-0}" != 1 ] && [ -f "$marca" ]; then
     omitidos=$((omitidos+1)); detalle_omit="${detalle_omit}  · $nombre (ya en verde, sin cambios)"$'\n'
@@ -60,7 +70,8 @@ while IFS=$'\t' read -r nombre cmd entradas toca; do
   echo "[correr-pruebas] corriendo: $nombre$etiqueta" >&2
   if ( eval "$cmd" ); then
     corridos=$((corridos+1))
-    mkdir -p "$(dirname "$marca")" && : > "$marca"   # verde → se recuerda (solo si no toca entorno tiene sentido, pero se guarda igual; --completa/toca lo re-corre)
+    # Solo se guarda marca si el verde es OMITIBLE con confianza: SDK conocido (#4) y NO toca entorno.
+    if [ -n "$SDK" ] && [ "${toca:-0}" != 1 ]; then mkdir -p "$(dirname "$marca")" && : > "$marca"; fi
   else
     fallidos=$((fallidos+1)); detalle_fail="${detalle_fail}  · $nombre"$'\n'
   fi
@@ -69,8 +80,9 @@ $(adaptador_listar_proyectos)
 EOF
 
 {
-  echo "[correr-pruebas] $corridos corridos · $omitidos omitidos (ya en verde) · $fallidos fallidos  [$REPO_ID · $OS]"
+  echo "[correr-pruebas] $corridos corridos · $omitidos omitidos (ya en verde) · $fallidos fallidos  [$REPO_ID · $OS · SDK:${SDK:-desconocido}]"
   [ "$omitidos" -gt 0 ] && { echo "Omitidos (huella sin cambios; NUNCA se omiten los que tocan el entorno ni con --completa):"; printf '%s' "$detalle_omit"; }
   [ "$fallidos" -gt 0 ] && { echo "FALLIDOS:"; printf '%s' "$detalle_fail"; }
+  [ -z "$SDK" ] && echo "(SDK desconocido: no se guardó ninguna marca de verde — ante la duda, se corre)"
 } >&2
 [ "$fallidos" -eq 0 ]

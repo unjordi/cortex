@@ -18,7 +18,7 @@ El estándar es UNIVERSAL pero cada repo tiene un stack de pruebas distinto (bas
 ## 1 · Registro de auditoría (versionado, por repo)
 - Archivo: **`docs/registro-pruebas.tsv`** (TSV = parseo determinista, diff legible). Una fila por prueba:
   `huella \t prueba \t ids \t veredicto \t modo \t fecha`
-  - **huella**: `sha256` (12 hex) del CONTENIDO normalizado de la prueba (su cuerpo; el adaptador lo extrae —
+  - **huella**: `sha256` COMPLETO (64 hex) del CONTENIDO normalizado de la prueba (su cuerpo; el adaptador lo extrae —
     la función en bash, el método `[Fact]`/`[Test]` en .NET —, con whitespace de borde recortado). La llave real.
   - **prueba**: nombre/id estable de la prueba.
   - **ids**: lista de los IDs del estándar aplicados **y pasados**, p. ej. `Q1-Q5,R1,R4,E1,E6,E12`.
@@ -67,6 +67,12 @@ Dos consecuencias de diseño (mías):
 - Como «todo desde el primer día» frena con CUALQUIER prueba sin fila, **adoptar es su propio paso**: abre de
   una la tanda de auditar y registrar TODAS las pruebas del repo, para no dejar el primer `cerrar-slice`
   bloqueado sin plan. (Futuro helper de adopción: siembra el `.tsv`, enumera las pruebas y abre la tanda.)
+- ⚠️ **REQUISITO ANTES de que cortex adopte:** el adaptador de referencia toma como huella solo la LÍNEA del
+  `ok`/`bad`, no el bloque que arma el escenario de la prueba. Así, cambiar el setup (las líneas de arriba que
+  montan el caso) NO caduca la fila de esa prueba — un hueco real. Antes de que cortex cree su
+  `docs/registro-pruebas.tsv`, el adaptador debe calcular la huella sobre el **bloque COMPLETO de la prueba**
+  (del setup al aserto), no solo su línea. (Una suite estructurada —xUnit— ya da esa frontera por método; en
+  `test-brain` hay que delimitar el bloque, p. ej. por los `==`/líneas en blanco entre asertos.)
 - **cortex SHIP el mecanismo** (los 2 scripts + el adaptador de referencia sobre `test-brain`) pero **NO crea
   su registro en este PR** → la capacidad está, la activación de cortex es una tanda deliberada futura (hoy el
   gate es inerte en cortex porque no hay `.tsv`).

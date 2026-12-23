@@ -368,8 +368,10 @@ _ci_veredicto() {
 _sonda_registro_gate() {
   local reg="docs/registro-pruebas.tsv" adap=".claude/estandar-pruebas-adaptador.sh" sonda
   sonda="$(dirname "$0")/../estandar-pruebas/sonda-registro.sh"
-  [ -f "$reg" ] || return 0
-  [ -x "$sonda" ] || { echo "cerrar-slice: hay registro de pruebas pero no encuentro la sonda ($sonda)." >&2; return 0; }
+  [ -f "$reg" ] || return 0            # no adoptado → sin gate (la adopción es su propio paso)
+  # Con el registro PRESENTE el candado NO se apaga solo: sonda o adaptador ausentes = ERROR, no return 0.
+  # Se chequea -f (no -x) y se corre con `bash`: si install-brain no conservó el bit de ejecución, igual corre.
+  [ -f "$sonda" ] || _err "hay registro de pruebas ($reg) pero no encuentro la sonda ($sonda): el candado del registro no puede correr. Reinstala el cerebro (install-brain) o revisa la ruta — NO integro a ciegas."
   [ -f "$adap" ] || _err "hay registro de pruebas ($reg) pero falta su adaptador ($adap): la sonda no puede enumerar las pruebas."
   bash "$sonda" --frenar --adaptador "$adap" --registro "$reg" \
     || _err "el registro de auditoría FRENA el cierre: hay pruebas sin auditar o cambiadas (lista arriba). Audítalas (estandar-pruebas §5) y registra su fila antes de integrar."

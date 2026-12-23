@@ -95,8 +95,8 @@ is_ask()    { printf '%s' "$1" | jq -e '.hookSpecificOutput.permissionDecision =
 is_silent() { [ -z "$(printf '%s' "$1" | tr -d '[:space:]')" ]; }
 # El aviso al delegar (additionalContext) sale en CADA lanzamiento; un Task CONSENTIDO ya no es silencio,
 # emite el aviso SIN ask. is_aviso_solo = trae el aviso y NO es ask.
-is_aviso_solo() { printf '%s' "$1" | jq -e '.hookSpecificOutput | (.additionalContext // "" | test("Ningún agente entra a loki")) and (.permissionDecision != "ask")' >/dev/null 2>&1; }
-has_aviso()     { printf '%s' "$1" | jq -e '.hookSpecificOutput.additionalContext // "" | test("Ningún agente entra a loki")' >/dev/null 2>&1; }
+is_aviso_solo() { printf '%s' "$1" | jq -e '.hookSpecificOutput | (.additionalContext // "" | test("Ningún agente entra a un servidor de producción")) and (.permissionDecision != "ask")' >/dev/null 2>&1; }
+has_aviso()     { printf '%s' "$1" | jq -e '.hookSpecificOutput.additionalContext // "" | test("Ningún agente entra a un servidor de producción")' >/dev/null 2>&1; }
 
 # El arnés construye sus PATHs restringidos ("sin jq") con symlinks a los binarios reales. Bajo el Bash
 # tool de Claude Code, `grep` (y a veces otros coreutils) puede estar cableado como FUNCIÓN de shell
@@ -202,6 +202,86 @@ dnt="$(run_registrar "$H6P" 2>/dev/null)"
 printf '%s' "$dnt" | jq -e '.systemMessage | test("PROPONE")' >/dev/null 2>&1 \
   && ok "H6b · registrar emite el DIENTE de revisión crítica (output del agente PROPONE, no veredicto)" \
   || bad "H6b: el registrar no emitió el diente de revisión crítica; got: $dnt"
+
+# == Registro de auditoría de pruebas: sonda-registro.sh + correr-pruebas.sh + gate de cerrar-slice ==
+# Historias (cada una con su rojo contra el código de hoy donde aplica). Entorno aislado en un temp propio.
+RPDIR="$(mktemp -d "${TMPDIR:-/tmp}/brain-registro.XXXXXX")"
+SONDA="$SCRIPT_DIR/skills/estandar-pruebas/sonda-registro.sh"
+RUNNER="$SCRIPT_DIR/skills/estandar-pruebas/correr-pruebas.sh"
+cat > "$RPDIR/adap.sh" <<'RA'
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_pruebas() { printf 'h1\tP1\n'; printf 'h2\tP2\n'; }
+RA
+_rpreg() { local out="$1"; shift; printf '# huella\tprueba\tids\tveredicto\tmodo\tfecha\n' > "$out"; local r; for r in "$@"; do printf '%s\n' "$r" >> "$out"; done; }
+
+# sonda · todas con fila válida → pasa (exit 0)
+_rpreg "$RPDIR/r-ok.tsv" "h1	P1	Q1-Q5,R1	CONSERVAR	corrido	x" "h2	P2	Q1-Q5	ARREGLADA	leido	x"
+bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
+  && ok "registro · todas con fila válida → sonda --frenar pasa" || bad "registro: todas con fila y aun así frenó"
+# sonda · una prueba SIN fila → frena y la NOMBRA
+_rpreg "$RPDIR/r-falta.tsv" "h1	P1	Q1-Q5	CONSERVAR	corrido	x"
+o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-falta.tsv" 2>&1)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -q 'P2'; } && ok "registro · prueba sin fila → frena y la nombra" || bad "registro: sin fila no frenó/no la nombró; got: $o"
+# sonda · prueba CAMBIADA (nombre con fila, huella distinta) → frena «reauditar»
+_rpreg "$RPDIR/r-cambio.tsv" "hVIEJA	P1	Q1-Q5	CONSERVAR	corrido	x" "h2	P2	Q1	CONSERVAR	leido	x"
+o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-cambio.tsv" 2>&1)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -qi 'cambió'; } && ok "registro · prueba cambiada → frena (reauditar)" || bad "registro: cambiada no frenó; got: $o"
+# sonda · fila INVÁLIDA (ids vacío) no cuenta como auditada y se lista
+_rpreg "$RPDIR/r-inval.tsv" "h1	P1		CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
+o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-inval.tsv" 2>&1)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -qi 'inválida'; } && ok "registro · fila inválida no cuenta como auditada (se lista)" || bad "registro: fila inválida contó como auditada; got: $o"
+# sonda · adaptador que lista NADA → error (no «todo auditado»)
+printf 'adaptador_listar_pruebas() { :; }\n' > "$RPDIR/vacio.sh"
+bash "$SONDA" --frenar --adaptador "$RPDIR/vacio.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
+  && bad "registro: adaptador vacío dio verde (0 pruebas debía ser error)" || ok "registro · adaptador que lista NADA → error, no verde"
+
+# correr-pruebas · caché por proyecto
+RRC="$RPDIR/cache"; RSRC="$RPDIR/src"; mkdir -p "$RSRC"
+printf 'linea-a\nlinea-b\n' > "$RSRC/f1.txt"; printf 'linea-c\n' > "$RSRC/f2.txt"
+cat > "$RPDIR/radap.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'P\ttrue\t$RSRC/f1.txt $RSRC/f2.txt\t0\n'; }
+RA
+_rprun() { bash "$RUNNER" --adaptador "$RPDIR/radap.sh" --cache-dir "$RRC" 2>&1; }
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · 1ª corrida → corre" || bad "correr-pruebas: 1ª no corrió"
+_rprun | grep -q '0 corridos · 1 omitidos' && ok "correr-pruebas · 2ª sin cambios → omite (verde)" || bad "correr-pruebas: 2ª no omitió"
+printf 'linea-a\nlinea-B-cambiada\n' > "$RSRC/f1.txt"
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · cambia un archivo → vuelve a correr" || bad "correr-pruebas: cambio no re-corrió"
+# reordenar: la MISMA unión de líneas en otra distribución de archivos → debe re-correr (#1: ordena nombres, no contenido)
+_rprun >/dev/null 2>&1
+printf 'linea-a\nlinea-B-cambiada\nlinea-c\n' > "$RSRC/f1.txt"; : > "$RSRC/f2.txt"
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · reordenar una línea entre archivos → re-corre (#1)" || bad "correr-pruebas: reordenar conservó el verde viejo (bug #1)"
+# toca entorno → nunca se omite
+cat > "$RPDIR/radap-env.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'E\ttrue\t$RSRC/f1.txt\t1\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-env.sh" --cache-dir "$RRC" >/dev/null 2>&1
+bash "$RUNNER" --adaptador "$RPDIR/radap-env.sh" --cache-dir "$RRC" 2>&1 | grep -q '1 corridos · 0 omitidos' \
+  && ok "correr-pruebas · proyecto que toca entorno NUNCA se omite" || bad "correr-pruebas: el de entorno se omitió"
+# entrada sin archivos → error (no se cachea)
+cat > "$RPDIR/radap-vacio.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'V\ttrue\t$RPDIR/no-existe-ABCXYZ.none\t0\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-vacio.sh" --cache-dir "$RRC" >/dev/null 2>&1 \
+  && bad "correr-pruebas: entrada sin archivos dio verde (debía ser error)" || ok "correr-pruebas · entrada de huella sin archivos → error (no cachea)"
+# sin SDK conocido → no guarda marca (se re-corre siempre)
+cat > "$RPDIR/radap-nosdk.sh" <<RA
+adaptador_listar_proyectos() { printf 'S\ttrue\t$RSRC/f1.txt\t0\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" >/dev/null 2>&1
+bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" 2>&1 | grep -q '1 corridos · 0 omitidos' \
+  && ok "correr-pruebas · sin SDK conocido → no cachea (ante la duda, se corre)" || bad "correr-pruebas: sin SDK cacheó igual"
+
+# cerrar-slice · la sonda está CABLEADA: el gate se INVOCA, corre la sonda --frenar y _err al fallar (frena antes del merge)
+_CS="$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh"
+{ grep -qE '^_sonda_registro_gate[[:space:]]*#|^_sonda_registro_gate$' "$_CS" \
+  && awk '/^_sonda_registro_gate\(\)/{f=1} f{print} f&&/^}/{exit}' "$_CS" | grep -q -- '--frenar' \
+  && awk '/^_sonda_registro_gate\(\)/{f=1} f{print} f&&/^}/{exit}' "$_CS" | grep -q '_err'; } \
+  && ok "cerrar-slice · gate del registro cableado (invoca sonda --frenar, _err al fallar, antes del merge)" \
+  || bad "cerrar-slice: el gate del registro no está cableado/no frena"
+rm -rf "$RPDIR"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 write_state 19
 
