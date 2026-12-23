@@ -274,10 +274,19 @@ bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" >/de
 bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" 2>&1 | grep -q '1 corridos · 0 omitidos' \
   && ok "correr-pruebas · sin SDK conocido → no cachea (ante la duda, se corre)" || bad "correr-pruebas: sin SDK cacheó igual"
 
-# sonda · si el awk FALLA (binario roto / cruce a medias) la sonda NO da verde — error (#2)
-FAKEAWK="$RPDIR/fakeawk"; mkdir -p "$FAKEAWK"; printf '#!/bin/sh\nexit 2\n' > "$FAKEAWK/awk"; chmod +x "$FAKEAWK/awk"
+# sonda · el awk del CRUCE (2ª llamada) falla pero la 1ª (conteo de vivas) pasa → la sonda NO da verde (#2).
+# Un awk que fallara SIEMPRE moriría en el conteo, ANTES del cruce que arregla el punto 2; este cae justo ahí.
+# Contra 2b6084e1 (que parseaba una línea EXIT) este aserto sale ROJO: el cruce vacío dejaba ec=0 = verde.
+REALAWK="$(command -v awk)"; FAKEAWK="$RPDIR/fakeawk"; mkdir -p "$FAKEAWK"; CNTF="$RPDIR/awkcnt"; : > "$CNTF"
+cat > "$FAKEAWK/awk" <<FA
+#!/bin/sh
+n=\$(cat "$CNTF" 2>/dev/null || echo 0); n=\$((n+1)); echo "\$n" > "$CNTF"
+[ "\$n" = 2 ] && exit 2
+exec "$REALAWK" "\$@"
+FA
+chmod +x "$FAKEAWK/awk"
 PATH="$FAKEAWK:$PATH" bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
-  && bad "registro: con awk roto la sonda dio verde (debía ser error)" || ok "registro · awk roto (cruce falla) → sonda error, nunca verde (#2)"
+  && bad "registro: el cruce (awk) falló pero la sonda dio verde (bug del punto 2)" || ok "registro · el cruce (awk) falla → sonda error, nunca verde (#2)"
 
 # correr-pruebas · error POR ENTRADA: dos entradas, una sin archivos (glob muerto) → error, no verde en silencio (#3)
 cat > "$RPDIR/radap-2ent.sh" <<RA
