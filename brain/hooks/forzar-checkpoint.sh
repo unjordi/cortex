@@ -54,7 +54,7 @@ case "$MAX_FRENOS" in ''|*[!0-9]*|0) MAX_FRENOS=3 ;; esac
 # (lo que cubra más) Y que el hilo se haya ESCRITO en/después de esa invocación (mtime(hilo) >= epoch del
 # checkpoint; NO un wall-clock que frene a un usuario que tarda en contestar una pregunta). Un /compact se entrega
 # a CUALQUIER nivel de contexto, por eso va ANTES de la medición. Stamp propio con tope (no encerrar la sesión).
-# Sesgo a NO frenar ante la duda. (FP corregido: los tool_result son líneas type:"user" y NO cuentan como turno.)
+# Sesgo a NO frenar ante la duda.
 FCKC_F="$STATE/.forzar-checkpoint-compact"
 FCKC_D="$STATE/.forzar-checkpoint-compact.d"
 if [ -n "$sid" ] && mkdir -p "$FCKC_D" 2>/dev/null; then
@@ -64,16 +64,18 @@ fi
 now_epoch=$(date +%s 2>/dev/null); case "$now_epoch" in ''|*[!0-9]*) now_epoch=0 ;; esac
 
 # El jq devuelve 3 campos: <hay_/compact> <hubo_checkpoint_reciente> <epoch_del_checkpoint_reciente_mas_nuevo>.
-# TURNOS REALES de usuario (no tool_result): en un transcript cada tool_result es una línea type:"user", así
-# que contar TODO type:"user" gastaría la ventana de "5 turnos" en 5 llamadas a herramienta (FP real: un
-# checkpoint + AskUserQuestion que el usuario tarde en contestar quedaría "fuera de 5 turnos"). is_real_user
-# excluye isMeta y el content que es SOLO tool_result. El epoch del checkpoint reciente lo usa el gate del hilo.
+# is_real_user cuenta solo los TURNOS REALES de usuario, para que la ventana de "5 turnos" NO se gaste en el
+# tráfico de máquina: un tool_result, una <task-notification>, un <command-name>/<local-command-*> o un
+# <system-reminder> también llegan como líneas type:"user" y NO son turnos (excluye isMeta, el content que es
+# solo tool_result, y el texto que es un envoltorio del harness). El epoch del checkpoint reciente lo usa el gate del hilo.
 read -r _hc _hasc _ckts < <(jq -rs --argjson now "$now_epoch" --argjson maxturns 5 --argjson winsec 300 '
   def ts: (.timestamp // "") as $t
     | if $t == "" then null else ($t | sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null) end;
   def is_real_user: .type == "user" and (.isMeta != true)
-    and (.message.content | if type == "string" then (. != "")
-         else (any(.[]?; (.type // "text") != "tool_result")) end);
+    and ((.message.content
+          | if type == "string" then . else ([.[]? | select(.type == "text") | .text // ""] | join("\n")) end) as $txt
+         | ($txt | gsub("\\s"; "") != "")                                                           # hay texto real (tool_result → vacío)
+           and ($txt | test("<local-command-|<task-notification|<command-name>|<system-reminder|<command-message") | not));  # no un envoltorio del harness
   def is_ckpt: (.type == "assistant"
        and ([.message.content[]? | select(.type == "tool_use" and .name == "Skill")
               | .input.skill // "" | select(. == "checkpoint" or endswith(":checkpoint"))] | length > 0))

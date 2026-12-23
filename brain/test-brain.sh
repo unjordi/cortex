@@ -6310,6 +6310,8 @@ f2a()  { jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"assistant",message
 f2ck() { jq -cn --arg ts "$(f2iso "$1")" '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:"checkpoint"}}]},timestamp:$ts}'; }
 # tool_result = línea type:"user" que NO es un turno real (así los emite el harness tras cada tool_use).
 f2tr() { jq -cn --arg ts "$(f2iso "$1")" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"t",content:"ok"}]},timestamp:$ts}'; }
+# envoltorio del harness = línea type:"user" con content string (<task-notification>/<system-reminder>/…); NO es turno.
+f2note(){ jq -cn --arg t "$1" --arg ts "$(f2iso "$2")" '{type:"user",message:{content:$t},timestamp:$ts}'; }
 # pregunta del asistente (AskUserQuestion = un tool_use del asistente, NO turno de usuario).
 f2ask(){ jq -cn --arg ts "$(f2iso "$1")" '{type:"assistant",message:{content:[{type:"tool_use",name:"AskUserQuestion",input:{}}]},timestamp:$ts}'; }
 # fija el mtime del hilo a un epoch (portable BSD/GNU) — el gate pasa si mtime(hilo) >= ts del checkpoint.
@@ -6329,19 +6331,17 @@ O21="$(f2run f2a)"
 [ "$(fck_dec "$(f2run f2b)")" = none ] \
   && ok "fck2 (1b): sin la línea /compact (y sin usage) → none; el block de (1) lo causa el /compact, no el contexto" \
   || bad "fck2 (1b): frenó sin una línea /compact — el block no está aislado al trigger 2"
-# (2) REALISTA (E4/R5: tramo capturado real) — el flujo que fallaba antes del fix del FP: checkpoint
-# COMPLETO 5m15s atrás (FUERA de 5 min), tapado por 8 tool_result + AskUserQuestion + la respuesta del
-# usuario (otro tool_result), y por fin el /compact. 1 solo turno REAL → el checkpoint sigue dentro de la
-# ventana por turnos; hilo escrito TRAS el checkpoint → debe PASAR. (Contra el hook viejo: los 9 tool_result
-# empujaban el checkpoint fuera de "5 turnos" → block. Es el FALSO POSITIVO.)
+# (2) un tramo con la FORMA de un transcript real: checkpoint COMPLETO 5m15s atrás (FUERA de 5 min), tapado
+# por 8 tool_result + AskUserQuestion + la respuesta (otro tool_result), y por fin el /compact. 1 solo turno
+# REAL → el checkpoint sigue dentro de la ventana por turnos; hilo escrito TRAS el checkpoint → debe PASAR.
 { f2u "ok, prepara el compact" $((FNOW-360)); f2ck $((FNOW-315)); \
   for i in 1 2 3 4 5 6 7 8; do f2tr $((FNOW-310+i*5)); done; \
   f2ask $((FNOW-260)); f2tr $((FNOW-120)); \
   f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
 f2hilo $((FNOW-300))   # hilo escrito DESPUÉS del checkpoint (FNOW-300 > FNOW-315)
 [ "$(fck_dec "$(f2run f2c)")" = none ] \
-  && ok "fck2 (2): flujo real (checkpoint 5m15s atrás + tool_results + AskUserQuestion + /compact) → pasa (FP corregido)" \
-  || bad "fck2 (2): FALSO POSITIVO — frenó el flujo normal (checkpoint tapado por tool_results)"
+  && ok "fck2 (2): checkpoint tapado por tool_results + AskUserQuestion, 5m15s atrás pero dentro de 5 turnos reales → pasa" \
+  || bad "fck2 (2): frenó un checkpoint reciente por turnos (lo taparon los tool_result)"
 # (3) '/compact' en MEDIO de una frase (no al inicio de línea) → none
 { f2u "q es compact" $((FNOW-60)); f2a "cuando sube el contexto, corre /compact ahora para liberar" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
 [ "$(fck_dec "$(f2run f2d)")" = none ] \
@@ -6392,6 +6392,17 @@ f2hilo $((FNOW-100))
 [ "$(fck_dec "$(f2run f2j)")" = block ] \
   && ok "fck2 (10): checkpoint fuera de 5 turnos reales Y fuera de 5 min → block" \
   || bad "fck2 (10): no frenó pese a que el checkpoint está fuera de ambas ventanas"
+# (11) envoltorios del harness entre el checkpoint y el /compact NO gastan la ventana de turnos (igual que los
+# tool_result): checkpoint 7 min atrás + 1 turno real + 9 <task-notification>/<system-reminder> + /compact → pasa.
+# Contra el conteo que admite cualquier string no vacío, los 9 envoltorios empujarían el checkpoint fuera de 5
+# turnos y, fuera de 5 min, bloquearían (lo verifica el conteo: con exclusión = 1 turno real, sin = 10).
+{ f2u "ok prepara" $((FNOW-420)); f2ck $((FNOW-410)); \
+  for i in 1 2 3 4 5 6 7 8; do f2note "<task-notification>tarea $i</task-notification>" $((FNOW-400+i*10)); done; \
+  f2note "<system-reminder>ojo</system-reminder>" $((FNOW-100)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
+f2hilo $((FNOW-390))
+[ "$(fck_dec "$(f2run f2k)")" = none ] \
+  && ok "fck2 (11): envoltorios del harness (task-notification/system-reminder) no cuentan como turno → pasa" \
+  || bad "fck2 (11): los envoltorios del harness gastaron la ventana de turnos (como los tool_result)"
 # (7) tope: con MAX_FRENOS=2, el 3er /compact-sin-checkpoint avisa sin frenar (no encierra la sesión)
 { f2u "compacta" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx2.jsonl"
 f2cap(){ printf '{"transcript_path":"%s","session_id":"f2cap"}' "$FCKREPO/tx2.jsonl" \
@@ -6402,6 +6413,54 @@ P1="$(f2cap)"; P2="$(f2cap)"; P3="$(f2cap)"
   && ok "fck2 (7): al tope de /compact-sin-checkpoint avisa sin frenar (no encierra la sesión)" \
   || bad "fck2 (7): el tope del trigger 2 no funcionó; got: $P1 | $P2 | $P3"
 rm -rf "$FCKH"
+
+echo ""
+echo "== (aw) auto-wake post-compact: el esperador despierta la sesión tras un /compact (por session_id) =="
+# El esperador (skills/checkpoint/esperar-recompactacion.sh) vigila el marcador $STATE/.wake-postcompact/<sid>
+# que rehidratar-hilo TOCA en SessionStart(source=compact). Señal vista → sale con la orden de releer el hilo;
+# tope sin compact → sale CALLADO (neutral); marcador de OTRO sid → no despierta a éste. Timed con TOPE/PASO/POST
+# cortos; el marcador es la señal controlada. El esperador se lanza DIRECTO en 2º plano (no en $()) para que
+# `wait "$PID"` opere sobre un hijo directo. Aislado en HOME/CFG temp → nunca toca el ~/.claude real.
+AWH="$(mktemp -d "${TMPDIR:-/tmp}/brain-aw.XXXXXX")"; AWCFG="$AWH/cfg"; AWREPO="$AWH/repo"
+mkdir -p "$AWCFG" "$AWREPO/.claude/memory"
+AWESP="$SCRIPT_DIR/skills/checkpoint/esperar-recompactacion.sh"
+aw_mark() { printf '%s/state/%s/.wake-postcompact/%s' "$AWCFG" "$(printf '%s' "$AWREPO" | cksum | awk '{print $1}')" "$1"; }
+aw_esp() { CLAUDE_CODE_SESSION_ID="$1" CLAUDE_PROJECT_DIR="$AWREPO" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" \
+  ESPERAR_RECOMPACT_TOPE_S="${3:-20}" ESPERAR_RECOMPACT_POST_S=1 ESPERAR_RECOMPACT_PASO_S=1 bash "$AWESP" > "$2" 2>&1 & }
+aw_rehid() { printf '{"source":"%s","session_id":"%s","transcript_path":"/dev/null","cwd":"%s"}' "$1" "$2" "$AWREPO" \
+  | CLAUDE_PROJECT_DIR="$AWREPO" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" bash "$HOOKS/rehidratar-hilo.sh" >/dev/null 2>&1; }
+# (1) marcador tocado por rehidratar(compact) → el esperador despierta y ordena releer el hilo
+aw_esp sidA "$AWH/a.out" 20; AWPID=$!; sleep 2
+aw_rehid compact sidA
+wait "$AWPID" 2>/dev/null
+{ grep -q 'COMPACTACIÓN TERMINADA' "$AWH/a.out" && grep -q 'hilo-mental-actual.md' "$AWH/a.out"; } \
+  && ok "aw (1): marcador tocado por rehidratar(compact) → el esperador despierta y ordena releer el hilo" \
+  || bad "aw (1): no despertó al tocarse el marcador; got: $(cat "$AWH/a.out")"
+# (2) tope vencido SIN compact → sale neutral (no finge un compact)
+aw_esp sidB "$AWH/b.out" 2; AWPID=$!; wait "$AWPID" 2>/dev/null
+{ ! grep -q 'COMPACTACIÓN TERMINADA' "$AWH/b.out" && grep -qi 'no ocurrió\|no hubo compactación' "$AWH/b.out"; } \
+  && ok "aw (2): tope vencido sin compact → sale neutral (no finge un compact)" \
+  || bad "aw (2): fingió un compact o no salió neutral; got: $(cat "$AWH/b.out")"
+# (3) CROSS-SESSION: un compact de OTRO sid (sidD) en el mismo repo NO despierta a sidC
+aw_esp sidC "$AWH/c.out" 3; AWPID=$!; sleep 1
+aw_rehid compact sidD
+wait "$AWPID" 2>/dev/null
+{ ! grep -q 'COMPACTACIÓN TERMINADA' "$AWH/c.out"; } \
+  && ok "aw (3): compact de OTRO sid en el mismo repo → NO despierta a éste (marcador por session_id)" \
+  || bad "aw (3): un compact de otra sesión despertó a ésta; got: $(cat "$AWH/c.out")"
+# (4) sin CLAUDE_CODE_SESSION_ID → fail-safe (no vigila, no cuelga)
+AWO=$(env -u CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR="$AWREPO" CLAUDE_CONFIG_DIR="$AWCFG" HOME="$AWH" bash "$AWESP" 2>&1)
+printf '%s' "$AWO" | grep -qi 'sin CLAUDE_CODE_SESSION_ID' \
+  && ok "aw (4): sin session_id → fail-safe (no vigila, no cuelga)" \
+  || bad "aw (4): no cayó en el fail-safe sin sid; got: $AWO"
+# (5) rehidratar-hilo TOCA el marcador SOLO en source=compact (la señal que el esperador consume)
+rm -f "$(aw_mark sidE)"
+aw_rehid startup sidE; [ -f "$(aw_mark sidE)" ] && AWS1=si || AWS1=no
+aw_rehid compact sidE;  [ -f "$(aw_mark sidE)" ] && AWS2=si || AWS2=no
+{ [ "$AWS1" = no ] && [ "$AWS2" = si ]; } \
+  && ok "aw (5): rehidratar-hilo toca el marcador SOLO en source=compact (startup=no · compact=sí)" \
+  || bad "aw (5): el touch del marcador no está atado a source=compact; startup=$AWS1 compact=$AWS2"
+rm -rf "$AWH"
 
 echo ""
 echo "== (fpt) fondo-por-tiempo: baja el timeout de Bash en primer plano para que lo largo pase solo al fondo =="
