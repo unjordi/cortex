@@ -142,14 +142,15 @@ input=$(cat 2>/dev/null || true)
 source=$(printf '%s' "$input" | { jq -r '.source // "startup"' 2>/dev/null || echo startup; })
 sid_actual=$(printf '%s' "$input" | { jq -r '.session_id // ""' 2>/dev/null || echo ""; })
 
-# AUTO-WAKE (encargo unjordi 2026-12-23): tras un compact, TOCA el marcador por session_id que el esperador
-# `esperar-recompactacion.sh` (lanzado por el skill checkpoint ANTES del /compact) vigila → su
-# task-notification re-invoca ESTA sesión ya compactada para que retome sola. Best-effort, instantáneo, nunca
-# bloquea. STATE = cortex_state_dir(ROOT) INLINE (misma fórmula que el esperador → apuntan al mismo marcador).
+# AUTO-WAKE: tras un compact, TOCA el marcador por session_id que vigila el esperador
+# `esperar-recompactacion.sh` (lanzado por el skill checkpoint antes del /compact) → su task-notification
+# re-invoca ESTA sesión ya compactada para que retome sola. Best-effort, instantáneo, nunca bloquea. El marcador
+# se keya SOLO por session_id (NO por repo) para despertar aunque el master esté en un worktree/otro repo; mismo
+# cálculo que el esperador.
 if [ "$source" = "compact" ] && [ -n "$sid_actual" ]; then
   _wsid=$(printf '%s' "$sid_actual" | tr -c 'A-Za-z0-9_-' '_')
-  _wstate="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/$(printf '%s' "$ROOT" | cksum 2>/dev/null | awk '{print $1}')"
-  mkdir -p "$_wstate/.wake-postcompact" 2>/dev/null && : > "$_wstate/.wake-postcompact/$_wsid" 2>/dev/null || true
+  _wdir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/wake-postcompact"
+  mkdir -p "$_wdir" 2>/dev/null && : > "$_wdir/$_wsid" 2>/dev/null || true
 fi
 
 # ── ORDEN de reconstruir-contexto (diseño 2026-10-19) ────────────────────────────────────────── ──

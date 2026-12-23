@@ -318,14 +318,17 @@ lo que tú relayes ahí sobrevive con la procedencia que traiga (no laves una in
 suya). Es la misma regla de PROCEDENCIA del volcado, aplicada al borrador.
 
 ### AUTO-WAKE: lanza el esperador para despertar SOLO tras compactar
-Cuando el checkpoint precede un `/compact`, el **ÚLTIMO acto** (DESPUÉS de entregar el borrador) es lanzar
-el **esperador** con Bash `run_in_background` — así, cuando el usuario pegue el `/compact`, la sesión
-compactada se **re-invoca sola** (sin que el usuario la reactive) y retoma el `§SIGUIENTE` del hilo.
-Mecanismo (medido 2026-12-23): la tarea de fondo SOBREVIVE al compact; `rehidratar-hilo` toca un marcador
-por `session_id` en el SessionStart post-compact; el esperador lo ve y sale con la orden de releer el hilo,
-y su task-notification despierta a la sesión nueva. Si el usuario NO compacta, el esperador vence su tope
-(~30 min) y sale CALLADO (no finge un compact). Lánzalo así (run_in_background), resolviendo su ruta
-instalada con respaldo al clon:
+Cuando el checkpoint precede un `/compact`, lanza el **esperador** con Bash `run_in_background` **ANTES del
+mensaje final** del turno — y el `/compact` va en ese **mensaje FINAL**: el texto que escribas ANTES de una
+herramienta la terminal lo colapsa (el usuario no lo ve) y el freno `forzar-checkpoint` lee el ÚLTIMO mensaje
+del asistente, así que el `/compact` no puede quedar antes del lanzamiento. **Orden del cierre:** (1) checkpoint
+→ (2) lanzar el esperador (tool `Bash`, run_in_background) → (3) la pregunta de `AskUserQuestion` si aplica →
+(4) mensaje FINAL con el `/compact`. Así, cuando el usuario pegue el `/compact`, la sesión compactada se
+**re-invoca sola** y retoma el `§SIGUIENTE`: la tarea de fondo SOBREVIVE al compact, `rehidratar-hilo` toca un
+marcador por `session_id` en el SessionStart post-compact, el esperador lo ve y su task-notification despierta a
+la sesión nueva. Si el usuario NO compacta, el esperador vence su tope (~30 min) y sale con un texto que ORDENA
+no hacer nada (termina el turno). Lánzalo así (run_in_background), resolviendo su ruta instalada con respaldo al
+clon:
 
     ESP="$HOME/.claude/skills/checkpoint/esperar-recompactacion.sh"; [ -f "$ESP" ] || ESP="$(git rev-parse --show-toplevel 2>/dev/null)/brain/skills/checkpoint/esperar-recompactacion.sh"; bash "$ESP"
 
