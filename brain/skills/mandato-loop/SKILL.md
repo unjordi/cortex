@@ -15,7 +15,7 @@ Un mandato de loop vive versionado en `docs/loop-<tema>.md` del repo, con la fra
 - Solo el trabajo del plan: nada de colas ajenas (buzón, triage) en un loop de épica; eso es otro loop.
 
 ```text
-Trabaja en <REPO> (<ruta>; un worktree por fila en .claude/worktrees/<fila> desde origin/<base> con commit marcador; PR a <base> con squash, --delete-branch y Rama:/PR:, citando el grant de <archivo de grants>; tras cada merge sincroniza el folder principal sin perder las memorias sin commitear y verifica el despliegue) y no te detengas hasta <OBJETIVO en una frase, en los términos del usuario>. Arranca cada ronda leyendo completos <hilo-mental-actual.md, estado-proyecto, roadmap, doc de la épica> y este mandato; no re-investigues lo que ya está ahí. El estado de un tablero se obtiene leyéndolo completo.
+Trabaja en <REPO> (<ruta>; un worktree por fila en .claude/worktrees/<fila> desde origin/<base> con commit marcador; PR a <base> con squash, --delete-branch y Rama:/PR:, citando el grant de <archivo de grants>; tras cada merge sincroniza el folder principal sin perder las memorias sin commitear y verifica el despliegue) y no te detengas hasta <OBJETIVO en una frase, en los términos del usuario>. Tras un compact o un corte, relee completos <hilo-mental-actual.md, estado-proyecto, roadmap, doc de la épica> y este mandato; con el contexto vivo no hace falta releerlos en cada ronda, no re-investigues lo que ya está ahí. El estado de un tablero se obtiene leyéndolo completo.
 
 PUNTO DE PARTIDA (<commit>): <cuántas filas; cuáles cerradas, cuáles verificadas sin cerrar, cuáles abiertas>. Se actualiza en cada relanzamiento.
 
@@ -51,12 +51,10 @@ PRUEBAS. El estándar de pruebas no se copia en la plantilla, se INVOCA: si se r
 - Lo que el mandato concreto agregue de su propio criterio de pruebas.
 
 HIGIENE MENTAL (el cerebro):
-- Cada ronda: checkpoint LIGERO con el skill /checkpoint (no de memoria). Antes de sobrescribir hilo-mental-actual.md, léelo y conserva lo vivo que no sepas por qué desapareció; sube todo pendiente/decisión durable a estado-proyecto.md y una línea a bitacora.md con >>.
-- Cada ~2 h, cada vez que integres, y siempre ante el aviso de contexto o antes de compactar: checkpoint COMPLETO invocando el skill /checkpoint (árbol de memorias+tooling, DISEÑO de lo que se construye, PLAN con el cómo, RESUELTO HOY, COSECHA DURABLE). No encadenes checkpoints sin trabajo entre ellos.
-- Si el hilo pasa de ~200 líneas, lo viejo va a hilo-mental-actual-overflow.md. Commitea la memoria dentro del PR de la fila. Confía en el autocompact: tu memoria en disco es la que sobrevive.
-- El compact es del loop, no del usuario: nunca le pidas que compacte. Si el contexto aprieta, corre el checkpoint COMPLETO y sigue trabajando; el autocompact llega solo.
-- Un checkpoint cuenta solo si lo hizo el skill: editar hilo-mental-actual.md con Edit/Write o a mano no es checkpoint. Cierra cada uno con `. ~/.claude/hooks/contrato-hilo.sh && verificar_hilo .claude/memory/hilo-mental-actual.md fresco` y cita su salida en el reporte de la ronda.
-- Lo aprendido del trato con el usuario va a su como-trabajar global; lo del proyecto, a su memoria. HUD = esta cola de filas.
+- El compact es del loop: en este loop NO se le pide al usuario que compacte, NO se usa AskUserQuestion para eso ni se espera su respuesta (la regla de como-trabajar de preguntar antes de compactar no aplica en un loop, que se detendría a esperar en cada ciclo de contexto). Al aviso de contexto: checkpoint COMPLETO y se sigue trabajando; el autocompact llega solo.
+- Checkpoint COMPLETO con el skill /checkpoint ante el aviso de contexto, al integrar una fila y cada ~2 h de trabajo; nunca dos con menos de media hora y sin trabajo en medio (cada uno re-comprime el hilo). Para lo demás basta la bitácora. Escribir el hilo a mano no es checkpoint. Cada uno sube lo durable a estado-proyecto.md antes de sobrescribir, conserva lo vivo que no sepas por qué desapareció, appendea una línea a bitacora.md con `>>`, y cierra con `. ~/.claude/hooks/contrato-hilo.sh && verificar_hilo .claude/memory/hilo-mental-actual.md fresco` en 0, citado en el reporte de la ronda.
+- El hilo abre con la fila en curso, su rama, su worktree, su último commit, lo que está corriendo y el siguiente paso exacto; di ahí que hay un loop activo y que este archivo es su mandato. Si pasa de ~200 líneas, lo viejo va a hilo-mental-actual-overflow.md. La memoria viaja en el PR de la fila.
+- Lo aprendido del trato con el usuario va a su como-trabajar global (con el mismo parche en sus máquinas; su sección de Pruebas no se resume ni se mueve); lo del proyecto, a su memoria. HUD = esta cola de filas.
 
 REGLAS: <las duras del proyecto>. Código y commits utilitarios; los comentarios de código, según la regla de «Cómo se redacta» (la historia va al commit, nunca al código). Todo valor elegible configurable. Nada de --no-verify. Sin paliativos que apaguen piezas: causa raíz medida. Pruebas solo sobre copias. Matar solo por PID. De noche (22:00–08:00) sin avisos sonoros ni diálogos de root. No te detengas a preguntar si sigues; con varias opciones válidas, elige, asienta el porqué y sigue.
 ```

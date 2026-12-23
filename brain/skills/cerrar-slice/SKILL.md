@@ -48,7 +48,12 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
      que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba.
      La cita va en el mensaje del squash, una línea `Contraprueba: <archivo> — FAIL en <aserto> contra develop`
      por prueba: `cerrar-slice.sh` no integra un slice que agrega pruebas sin esa línea. Veredicto por prueba:
-     *conservar · arreglar · nueva · retirar*.
+     *conservar · arreglar · nueva · retirar*. Cada auditoría deja su **fila en el registro de pruebas del repo**
+     (huella · IDs Q/R/E aplicados y pasados · veredicto · leído/corrido, §7): la **sonda** del registro frena el
+     cierre mientras quede CUALQUIER prueba del repo sin su fila (todo desde el primer día), diciendo cuántas y
+     cuáles. Y el **paso final de §5**: lista los recorridos del
+     caso de uso que toca el slice y marca el que no tenga ninguna prueba que lo defienda (ese hueco no lo
+     encuentra auditar prueba por prueba).
   3. **Revisión semántica del código tocado**, pieza por pieza: contrato y qué hace al fallar, variantes que
      ninguna prueba fija, efecto sobre lo vecino, lo que solo funciona en un entorno, comentarios que dicen lo
      vigente. Cada hallazgo con severidad y su resolución medida.
@@ -72,6 +77,9 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
     ya decidió sobre el tema; se contrasta con sus decisiones registradas, no solo con que la prueba pase.
   - **Una medición que no dice nada no es evidencia**: «lo calculé leyendo el código» (dicho así) vale más
     que «corrí 200 pruebas en verde» que no responden la pregunta. El cierre se relata por lo que se revisó.
+  - **¿Esto lo decidimos nosotros?** (R9): si lo que un aserto fija es una decisión de diseño propia —un
+    orden, un texto, una posición, un píxel—, ningún caso de uso se rompe si cambia; no lleva prueba, se cierra
+    con la QA visual del usuario. La sintaxis NO lo caza: se caza preguntándoselo aquí, ítem por ítem.
   - **Si al relatar el cierre hay que matizar, todavía no está.**
 - **Los hallazgos de la pasada:** un error confirmado **DENTRO** del alcance lo corrige quien revisa, con su
   prueba, en la misma rebanada, antes del merge («a un paso del plan» no es resolver). Un problema DENTRO del

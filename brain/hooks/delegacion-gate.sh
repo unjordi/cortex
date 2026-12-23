@@ -9,7 +9,18 @@ set -u
 input=$(cat 2>/dev/null || true)
 CONS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/delegacion-consentimiento.json"
 
-ask() { jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'; exit 0; }
+# Aviso que rige al DELEGAR — se inyecta como additionalContext en CADA lanzamiento (no solo en el
+# consentimiento de costo, que sale 1×). Lo lee el Claude que delega, antes de cerrar el mandato.
+# En un fan-out paralelo solo lo emite el 1er agente del lote (los hermanos coalescados van silenciosos),
+# para no repetir N veces el mismo texto. Editar aquí = la FUENTE; install-brain lo propaga.
+AVISO="🤝 Al DELEGAR a un agente, lo que rige HOY:
+1. ANTES de lanzar: lee el código que el agente va a tocar y compáralo con lo que ya existe (la plantilla, otro módulo) y con lo que el usuario ya decidió. El mandato NO lleva tus suposiciones de qué es cada cosa ni permiso abierto para «corregir lo demás con el mismo criterio».
+2. El mandato trae las decisiones TEXTUALES del usuario sobre el tema y el criterio de pruebas concreto: el caso de uso de una PERSONA (su recorrido), no del cambio de código.
+3. Al RECIBIR: su entrega NO es evidencia — lee su respuesta COMPLETA (abrir no es leer), corre TÚ las pruebas y recorre el caso de uso en el producto antes de relatarle nada al usuario.
+4. Ningún agente entra a un servidor de producción sin autorización expresa del usuario."
+
+ask() { jq -n --arg r "$1" --arg a "$AVISO" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r,additionalContext:$a}}'; exit 0; }
+solo_aviso() { jq -n --arg a "$AVISO" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$a}}'; exit 0; }
 
 # G3 — coalescer asks en FAN-OUT PARALELO. N Task en un mismo mensaje disparan N gates ANTES de que el
 # 1er PostToolUse registre el consentimiento → N asks (fricción del "47 tareas"). El PRIMER gate de un
@@ -49,7 +60,7 @@ CUOTA="$(linea_cuota)"
 case "$DG_NIVEL" in
   gratis|incluido)
     ok=$(jq -r --arg k "$DG_KEY" '.maquina[$k] // false' "$CONS" 2>/dev/null)
-    [ "$ok" = "true" ] && exit 0                       # ya consentido en esta compu
+    [ "$ok" = "true" ] && solo_aviso                   # ya consentido en esta compu → sin ask, pero el aviso SÍ
     soy_el_primero_del_lote "$DG_SID" "$DG_KEY" || exit 0   # G3: un hermano del lote ya pregunta → silencio
     if [ "$DG_NIVEL" = gratis ]; then
       ask "Delegación a un agente LOCAL/gratuito ($DG_TARGET) — sin costo por token. ¿Autorizar delegación automática a locales en ESTA compu? Se recuerda por compu.${CUOTA}"
@@ -59,7 +70,7 @@ case "$DG_NIVEL" in
     ;;
   metered)
     ok=$(jq -r --arg s "$DG_SID" --arg k "$DG_KEY" '.sesion[$s][$k] // false' "$CONS" 2>/dev/null)
-    [ "$ok" = "true" ] && exit 0                       # ya consentido en ESTE workflow
+    [ "$ok" = "true" ] && solo_aviso                   # ya consentido en ESTE workflow → sin ask, pero el aviso SÍ
     if [ "$DG_CLASE" = claude ]; then motivo="vas al ${DG_PCT}% de tu ventana de 5h (umbral ${DG_UMBRAL}%) — seguir ya es OVERAGE (gasto extra a tu plan)"; else motivo="agente de pago por token"; fi
     ask "Delegación ($DG_TARGET) — $motivo. ¿Autorizar seguir delegando en ESTE workflow? Se pregunta 1× por workflow (no cada agente). Si además se agota el overage, limite-gasto frena.${CUOTA}"
     ;;

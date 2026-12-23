@@ -362,8 +362,13 @@ _ci_veredicto() {
     esac
   fi
 }
+# El gate del registro de auditoría (estandar-pruebas §7) vive en su propia lib para poder probarlo aislado
+# (historia real, no un grep del fuente). Define _sonda_registro_gate; usa el _err de abajo.
+. "$(dirname "$0")/gate-registro.sh"
+
 _gitleaks_gate   # secretos ANTES de integrar (para si halla; .gitleaksignore/.gitleaks.toml = excepción por huella)
 _contraprueba_gate   # pruebas nuevas del slice ⇒ el mensaje cita su rojo contra la base
+_sonda_registro_gate   # registro de auditoría: frena si el repo lo adoptó y hay pruebas sin auditar
 
 if [ "$WAIT_CI" = 1 ]; then
   echo "cerrar-slice: --wait-ci — comprobando el CI del #$ID antes de mergear…" >&2
