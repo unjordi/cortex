@@ -48,12 +48,14 @@ El estándar es UNIVERSAL pero cada repo tiene un stack de pruebas distinto (bas
 - Es distinta del registro: «auditada» vive en el repo y caduca al cambiar la prueba; «ya corrió en verde» vive
   en la caché y caduca al cambiar cualquier entrada.
 
-## Pregunta abierta — ⬅️ UNJORDI
-**Rollout de la consistencia (backfill).** Cuando la sonda arranca en un repo que YA tiene muchas pruebas sin
-registrar: ¿la sonda **frena `cerrar-slice` de inmediato** exigiendo auditar+registrar TODAS antes del próximo
-cierre (backfill masivo de golpe), o **frena solo sobre las pruebas NUEVAS o CAMBIADAS** y lo viejo se hereda sin
-fila, con el conteo diario presionando el backfill incremental?
-- **Mi recomendación:** lo segundo. «SUPER CONSISTENTE» se logra igual —toda prueba, al tocarla, exige su fila, y
-  el conteo diario empuja a cerrar el resto— sin paralizar un repo con 100 pruebas viejas el día que se instala.
-- Si unjordi quiere el backfill completo de entrada, se puede, pero conviene hacerlo como su propia tanda
-  (auditar todo el repo) y no mezclado con el primer slice que toque el repo.
+## Rollout de la consistencia — DECIDIDO por unjordi: «todo desde el primer día»
+[user 2026-12-22, vía claudio]: la sonda **frena `cerrar-slice` mientras haya CUALQUIER prueba del repo sin su
+fila**, no solo las nuevas o cambiadas. El día que la sonda entra a un repo, no se cierra un slice hasta auditar
+y registrar TODAS sus pruebas. El conteo diario sigue informando sin frenar. (Se le ofrecieron las dos opciones
+—la mía «solo nuevo/cambiado» y esta— y eligió esta.)
+
+Dos consecuencias de diseño (mías):
+- **Instalar la sonda es su propio paso**, con la **auditoría completa como tanda inmediata**: no se deja un repo
+  a medias (sonda puesta + slices bloqueados sin un plan de backfill). El instalador de la sonda abre esa tanda.
+- **El mensaje del freno dice cuántas faltan y cuáles** (lista de las pruebas sin fila / con huella cambiada),
+  para que el backfill sea accionable, no un «faltan N» ciego.

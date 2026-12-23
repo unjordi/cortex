@@ -42,6 +42,11 @@ lápidas 🪦 al final del todo** — para que lo accionable se lea primero y el
   propios ítems vivos.** Si algo vive en OTRO cerebro, **no va aquí** — listarlo solo cuesta lectura,
   tokens y contexto, y esconde que estaba mal puesto. (Es la cara "salida" de la Regla 3 §3: disposición
   delegada a otro ejecutor ≠ tu backlog.)
+- **Las PREGUNTAS ABIERTAS / hallazgos sin decidir NO son backlog** (regla del 2026-11-14): un hallazgo que
+  el usuario aún no decidió que entra es una **pregunta**, no un pendiente. Vive en su sección propia de
+  `estado-proyecto.md` (con severidad y origen) y **no se lista como 🟡 NO-atacable** — a lo sumo como contexto
+  aparte, hasta que el usuario lo promueva. Un 🟡 es trabajo que YA está en el backlog y espera desbloqueo; una
+  pregunta abierta todavía no entró.
 - **SIN editorializar los ítems parqueados/ajenos.** No los adornes con juicios inventados
   ("candidato a cerrar", "ya casi", cruces o dependencias que nadie estableció): déjalos **como están**
   o no los toques. Reorganizas la vista, no reinventas los ítems.
