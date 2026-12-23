@@ -531,7 +531,7 @@ clasificada?, Decisión #2).
    del install GLOBAL. Un gate que exigiera `settings.json` por-repo (como el viejo, que declaraba
    «lobotomía del cableado») empujaría a crear justo la copia que la norma prohíbe. Ahora T4 solo verifica
    que **el install GLOBAL exista** (de donde salen los candados); la marca `.claude/repo-compartido`, si
-   está, solo gobierna el scoping de `merge-develop-guard`, no el cerebro.
+   está, solo gobierna el scoping de la autorización de merge (la regla de auto mode), no el cerebro.
 2. **Las filas de T2 solo son evaluables DESPUÉS de S5.** Corrido donde el flujo lo pone —tras S1/S2—
    reportaba `FALTA` sobre archivos que estaban en el bundle esperando su turno. Con `--bundle` los
    distingue; sin él, un T2 en tránsito se lee como pérdida.
@@ -763,8 +763,8 @@ que no puede medir no debe frenar la mudanza, solo deja de sumar su garantía ex
 la ocultes.
 
 ### S6 · doc=realidad + commit + QA FUNCIONAL (humano = sello LISTO)
-- **MR de T1 → develop en PREVIEW** (repo compartido): con OK EXPLÍCITO del usuario y `--squash` (lo exige
-  `merge-develop-guard`). **NUNCA `--auto-merge`** — integridad de guardarraíles.
+- **MR de T1 → develop en PREVIEW** (repo compartido): con OK EXPLÍCITO del usuario y `--squash` (la regla
+  de flujo de git). `--auto-merge` opcional.
   Sin OK, queda en la mini-develop (Decisión #5). Solo lo versionable (T1 + gitignore); jamás
   `.jsonl`/`*.local.md`/`$DST_PROTEGIDO`.
 - Actualizar: **dashboard global** (Mapa: el master ahora vive en `$TARGET` + bitácora fechada con `>>`),

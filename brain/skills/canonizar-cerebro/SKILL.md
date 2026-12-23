@@ -237,7 +237,7 @@ procedencias, valores irrepetibles), y `git rm` la fuente. Registra en el commit
 
 #### 4 · Reescribe `CLAUDE.md` a la firma-árbol
 Sigue la secuencia obligatoria. El **árbol va DENTRO de un bloque cercado** ``` (si no, colapsa a prosa
-en todo render). En el árbol, **nombra los guards BREVE** (`merge-develop-guard, proteger-arbol, …`) —
+en todo render). En el árbol, **nombra los guards BREVE** (`proteger-arbol, no-bypass-deploy, …`) —
 esto **mata la prosa de guards stale por construcción**. ATEMPORAL: sin fechas ni estado. La arquitectura
 NO va aquí: apunta a `AGENTS.md` si existe.
 
@@ -576,13 +576,11 @@ NO hay build. El verde técnico aquí es:
 
 ### Paso 5 — Integra a develop por el carril EXISTENTE
 Promover `Develop<Usuario> → develop` es integración COORDINADA:
-- MR `Develop<Usuario> → develop`, con **OK EXPLÍCITO del usuario** (lo exige `merge-develop-guard`),
-- **SIN `--auto-merge`**,
-- **CON `--squash`** y mensaje curado que **acredita a los devs** cuyo trabajo se integra (lo exige
-  el mismo guard).
+- MR `Develop<Usuario> → develop`, con **OK EXPLÍCITO del usuario** (la regla de flujo de git),
+- **CON `--squash`** y mensaje curado que **acredita a los devs** cuyo trabajo se integra. `--auto-merge` opcional.
 
-**NO toques ni aflojes `merge-develop-guard`** — este ritual pasa por él, no lo evade. Si el candado
-frena pidiendo confirmación y ya la tienes, cítala; no la fabriques.
+**NO evadas la regla de autorización de merge** — este ritual la respeta (pide tu OK, o lo apoya el grant
+permanente). Si el control frena pidiendo confirmación y ya la tienes, cítala; no la fabriques.
 
 ### Paso 6 — Post-merge
 - Regenera los índices (`MEMORY.md`, `skills/README.md`) si hubo notas/skills nuevas.
