@@ -448,10 +448,6 @@ mutua de LISTO). Los parqueados quedan visibles en el **dictamen durable** (repo
 hallazgo se queda solo en el chat**, aunque solo se atienda un subconjunto.
 
 ### GOTCHAS del modo consolidar (destilados de las corridas reales)
-- **merge-develop-guard (PASO 0), FP sobre texto de commit:** dispara sobre `git push origin develop` **dentro
-  de un mensaje de commit multilínea** (no un push real). Workaround: escribe el mensaje con Write y commitea
-  con `git commit -F <archivo>`. (La lib `analizar-comando-git.sh` —que usa el PASO 0 que absorbió al antiguo
-  git-branch-guard— ignora menciones entrecomilladas, pero un heredoc multilínea la evade.)
 - **Verifica el hallazgo con OJOS, no con el primer grep:** un `grep -E` con `\|` (en vez de `|` real)
   devolvió falsos "FALTA"; un "DESCARTADO" en la línea siguiente hizo declarar un mito "presente". El FP
   del propio detector a veces **destapa un hueco REAL de doc** — aprovéchalo, no lo descartes ciego.

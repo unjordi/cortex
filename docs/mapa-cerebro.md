@@ -37,24 +37,28 @@ flowchart LR
         MAIN["🏔️ main"]
     end
 
-    MINI -->|"MR deliberado<br/>OK EXPLÍCITO del usuario<br/>con --squash, sin --auto-merge"| DEVELOP
+    MINI -->|"MR deliberado<br/>OK EXPLÍCITO del usuario<br/>con --squash"| DEVELOP
     DEVELOP -->|"MR de RELEASE<br/>OK SÚPER-explícito<br/>SIN squash (conserva historia)"| MAIN
 
-    MDG["🔗 merge-develop-guard<br/>PASO 0: push/merge DIRECTO a develop·main → DENEGADO, redirige a ramita<br/>(absorbió git-branch-guard el 2026-10-21)<br/>+ MR a develop sin --squash o sin OK expreso → DENEGADO<br/>target-aware: develop pide OK normal,<br/>main exige marca de RELEASE + SIN squash<br/>(consolida los antiguos merge-squash-guard + confirmar-merge-develop)"]
+    AUTO["🔒 auto mode (reglas de configurar-permisos.sh)<br/>squash por PR/MR a develop → rutina;<br/>en repo con marca, solo con grant u OK expreso<br/>push directo a base → no es rutina<br/>main → OK expreso para ESE release"]
+    SRV["🌿 protección de ramas del servidor<br/>(depende del repo: el plan y el rol de la cuenta)"]
     EMG["🖥️ entorno-maquina-guard<br/>commit de algo machine-specific<br/>al .claude/memory/ del repo → AVISA"]
     LIB["📚 lib analizar-comando-git.sh<br/>(lógica compartida: qué comando toca una base)"]
 
-    MDG -.->|vigila el MR + candado del cruce| DEVELOP
-    MDG -.->|candado súper-explícito, sin squash| MAIN
+    AUTO -.->|decide si el merge corre| DEVELOP
+    AUTO -.->|exige el release pedido| MAIN
+    SRV -.->|push directo| DEVELOP
+    SRV -.->|push directo| MAIN
     EMG -.->|escanea lo que ENTRA al commit| RAMITA
-    LIB -.-> MDG
+    LIB -.-> EMG
 
-    style MDG fill:#7f1d1d,color:#fff
+    style AUTO fill:#7f1d1d,color:#fff
+    style SRV fill:#7f1d1d,color:#fff
     style EMG fill:#78350f,color:#fff
     style LIB fill:#374151,color:#fff
 ```
 
-**Leyenda:** rojo = hook que **bloquea** (deny) · ámbar = hook que **avisa/recuerda** (no bloquea)
+**Leyenda:** rojo = **frena** (auto mode o servidor) · ámbar = hook que **avisa/recuerda** (no bloquea)
 · gris = lib compartida (los guards la hacen `source` → no divergen). (`recordar-dashboard` RETIRADO
 —puramente advisory, medido: ignorado—; doc=realidad ya es norma dura sin mecanismo por-push.)
 
@@ -109,7 +113,7 @@ flowchart TB
 **El par escritura/lectura:** `checkpoint` escribe · `rehidratar-hilo` lee. El cierre del turno
 (la «Definición de LISTO») ya NO lo hace cumplir un hook: `dod-verificar` se retiró el 2026-11-01
 (>230 FP del corpus) — hoy es una NORMA cuyo mecanismo es el TRATO/CONTRATO (estatus honesto + la
-confirmación/OK del usuario). En el punto del merge sí lo hace cumplir `merge-develop-guard`.
+confirmación/OK del usuario). En el punto del merge lo respaldan auto mode y la receta `cerrar-slice.sh`.
 
 ---
 
@@ -174,7 +178,7 @@ flowchart LR
     MANIFEST["📜 brain/hooks/MANIFEST<br/>fuente ÚNICA: tier + kind por pieza"]
 
     subgraph tiers["Tiers declarados"]
-        GLOBAL["tier <b>global</b> — ÚNICO vivo, solo ~/.claude<br/><br/>hooks: merge-develop-guard · entorno-maquina-guard ·<br/>no-bypass-deploy · proteger-arbol · proteger-fuente-cerebro ·<br/>limite-gasto · rehidratar-hilo · aviso-contexto ·<br/>aviso-drift-cerebro · exportar-sesion-master · checkpoint-mecanico ·<br/>barrer-ramas · delegacion-gate · delegacion-registrar ·<br/>sesion-inicio · recordar-cosechar<br/>libs: analizar-comando-git · juez-comun · delegacion-comun ·<br/>ramas-zombie · drift-cerebro-comun · contrato-hilo ·<br/>checkpoint-mecanico-comun · sincronizar-tasklist<br/>scripts: limpiar (worktrees/ramas/residuo) ·<br/>verificar-cerebro · cementerio"]
+        GLOBAL["tier <b>global</b> — ÚNICO vivo, solo ~/.claude<br/><br/>hooks: entorno-maquina-guard ·<br/>no-bypass-deploy · proteger-arbol · proteger-fuente-cerebro ·<br/>limite-gasto · rehidratar-hilo · aviso-contexto ·<br/>aviso-drift-cerebro · exportar-sesion-master · checkpoint-mecanico ·<br/>barrer-ramas · delegacion-gate · delegacion-registrar ·<br/>sesion-inicio · recordar-cosechar<br/>libs: analizar-comando-git · delegacion-comun ·<br/>ramas-zombie · drift-cerebro-comun · contrato-hilo ·<br/>checkpoint-mecanico-comun · sincronizar-tasklist<br/>scripts: limpiar (worktrees/ramas/residuo) ·<br/>verificar-cerebro · cementerio"]
         RETIRADO["🪦 tier <b>retirado</b> — LÁPIDA, no despliega nada<br/>(fecha + motivo en columnas 4+)<br/><br/>hooks: dod-verificar · git-branch-guard · merge-squash-guard ·<br/>confirmar-merge-develop · proteger-autorizaciones · rama-vieja ·<br/>secret-scan · delegacion-reporte · recordar-orquestar ·<br/>recordar-unificar-cerebro · recordar-dashboard · hud-stale<br/>scripts: limpiar-ramas/worktrees/residuo ·<br/>barrer-flotilla-cerebro · limpiar-impl-flotilla<br/>(ver MANIFEST por el motivo de cada una)"]
     end
 

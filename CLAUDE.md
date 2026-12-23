@@ -58,7 +58,7 @@ Lo que necesitas saber para trabajar aquí:
 ## 🛡️ Reglas duras
 
 - 🧬 **Dualidad `.claude/` vs `brain/`.** `.claude/` es el cerebro operativo de ESTE repo; `brain/` es el producto que viaja a los clones. Consolidar/positivar/desinflar/reestructurar toca SOLO `.claude/` + la raíz (`CLAUDE.md`, `README.md`, `docs/`). 🛑 Leer `brain/` es lícito; **mutarlo desde una pasada de cerebro NO** — un cambio ahí viaja a todas las máquinas. Detalle → `MEMORY.md`.
-- 🌿 **Flujo de git.** Nunca `git push` a `develop`/`main`; ramita → MR → develop con `--squash`; `main` es **release-only** (promoción deliberada, con OK súper-explícito). La regla es NORMA DURA; la respaldan las ramas protegidas del servidor + el clasificador de auto mode (lee la marca `.claude/repo-compartido` + los grants) + la receta `cerrar-slice.sh` (el hook `merge-develop-guard` se retiró 2026-12-23).
+- 🌿 **Flujo de git.** Nunca `git push` a `develop`/`main`; ramita → MR → develop con `--squash`; `main` es **release-only** (promoción deliberada, con OK súper-explícito). La regla es NORMA DURA; la respaldan las ramas protegidas del servidor + el clasificador de auto mode (lee la marca `.claude/repo-compartido` + los grants) + la receta `cerrar-slice.sh`.
 - 🔒 **Integridad de los guardarraíles.** No aflojes tus propios candados de supervisión para desatorarte; los cambios permitidos son de **PRECISIÓN**, con OK explícito para ESE control. Detalle → `MEMORY.md`.
 - 🪞 **Doc = realidad.** Cambió algo → su doc en la MISMA tanda. El árbol vive en varios catálogos (README fuente ↔ `MEMORY.md` ↔ 3 brainTiers de los widgets) + `verificar-arbol-sync.sh`; sincronízalos juntos.
 

@@ -19,7 +19,6 @@ digraph flujos {
     LEY_ARBOL [shape=none, margin=0, label=<
       <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#5fa89e" bgcolor="#1b1712">
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔒 Hooks Forzosos</b></font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔗 merge-develop-guard</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💸 delegacion-gate</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">delegar al llegar al 90% de tu ventana 5h → pide tu OK</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛑 limite-gasto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">sin ventana 5h Y sin overage (ambos agotados) → freno duro</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
@@ -113,7 +112,7 @@ digraph flujos {
     // ── Ruta B: POR-REPO = SOLO la memoria + skills del proyecto (los guards vienen del install GLOBAL) ──
     RTIPO    [shape=diamond, fillcolor="#2b2622", color="#d97757", label="POR-REPO:\n¿repo nuevo, existente, o con cerebro por-repo VIEJO?"];
     CLON     [color="#7fb069",
-              label="🟢  repo NUEVO: su .claude/ trae por git la MEMORIA del proyecto + sus skills propias.\nLos guards (hooks/libs) NO viajan por-repo — vienen del install GLOBAL de esta máquina\n(el cerebro vive solo en global). El repo-compartido marca sigue existiendo, pero para el\ngate de merge-develop-guard (ver 06), no para propagar el cerebro."];
+              label="🟢  repo NUEVO: su .claude/ trae por git la MEMORIA del proyecto + sus skills propias.\nLos guards (hooks/libs) NO viajan por-repo — vienen del install GLOBAL de esta máquina\n(el cerebro vive solo en global). El repo-compartido marca sigue existiendo, pero para el\ngate de autorización de merge a develop (auto mode; ver 06), no para propagar el cerebro."];
     APLICA   [color="#9e9e9e", style="rounded,filled,dashed",
               label="🚧  repo EXISTENTE sin cerebro: sembrar .claude/ (memoria + skills) sigue siendo MANUAL.\naplicar-plantilla-a-proyecto es un playbook de UI/arquitectura que ASUME el cerebro ya presente."];
     BOOT     [color="#e08e45",

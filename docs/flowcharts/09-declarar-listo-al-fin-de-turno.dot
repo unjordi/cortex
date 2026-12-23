@@ -2,7 +2,7 @@
 // Render:  gen-charts.sh → .svg (vista, graphviz) + .drawio (editable en draw.io). Ver CONVENCIONES.md.
 // LISTO es una NORMA (contrato que el ASISTENTE se autoimpone), NO un hook: el candado dod-verificar (Stop)
 // se retiró; el cumplimiento al DECLARAR es el estatus honesto, y al INTEGRAR a develop/main lo hace cumplir
-// merge-develop-guard (ver chart 06).
+// el gate de autorización de merge a develop (auto mode; ver chart 06).
 digraph flujos {
   graph [bgcolor="#1b1712", rankdir=TB, fontname="Helvetica", splines=true,
          nodesep=0.35, ranksep=0.55, pad=0.25, compound=true];
@@ -17,7 +17,6 @@ digraph flujos {
     LEY_ARBOL [shape=none, margin=0, label=<
       <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#5fa89e" bgcolor="#1b1712">
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔒 Hooks Forzosos</b></font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔗 merge-develop-guard</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💸 delegacion-gate</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">delegar al llegar al 90% de tu ventana 5h → pide tu OK</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛑 limite-gasto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">sin ventana 5h Y sin overage (ambos agotados) → freno duro</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
@@ -108,7 +107,7 @@ digraph flujos {
              label="🔴 NO declares LISTO — verde técnico ≠ LISTO.\nSin (1) ni (2): da el estatus honesto («verificado técnicamente») y espera.\nMIGRACIÓN: la prueba acordada es AUDITORÍA DE PARIDAD, no build+tests"];
 
     MECAN [shape=note, fillcolor="#232323", color="#8a8a8a", fontcolor="#cfc8c0",
-           label="📝 el cumplimiento es el CONTRATO/trato, no un hook de Stop:\ndod-verificar (Stop) se retiró → al DECLARAR, el enforcement es el estatus honesto de arriba.\nAl INTEGRAR a develop/main, merge-develop-guard exige (1)/(2) por CLI (ver chart 06)."];
+           label="📝 el cumplimiento es el CONTRATO/trato, no un hook de Stop:\ndod-verificar (Stop) se retiró → al DECLARAR, el enforcement es el estatus honesto de arriba.\nAl INTEGRAR a develop/main, lo respaldan las ramas protegidas del servidor + el clasificador auto-mode (ver chart 06)."];
 
     // Aristas
     FIN -> CLAIMQ;

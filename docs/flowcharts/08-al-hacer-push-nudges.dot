@@ -1,11 +1,11 @@
 // 08 — Al hacer push: qué corre y qué quedó como DISCIPLINA (cortex)  ·  FUENTE editable (.dot)
 // Render:  dot -Tsvg 08-al-hacer-push-nudges.dot -o 08-al-hacer-push-nudges.svg
-// ZOOM del fan-out de 4 hooks (raíz común en 03 · CONVENCIONES §6) sobre el nudge (🔔, no bloquea)
+// ZOOM del fan-out de 3 hooks (raíz común en 03 · CONVENCIONES §6) sobre el nudge (🔔, no bloquea)
 // de un `git push`, más los PostToolUse del MISMO comando (CONVENCIONES §6): 📈 aviso-contexto
 // foregrounded aquí, con cross-ref por Nº de archivo a **03** para el detalle de 🧹 barrer-ramas. ESTE
-// nudge no bloquea, pero el MISMO push pasa además por los guards DENY-capaces del fan-out de 03
-// (🔗 merge-develop-guard, PASO 0 = push directo a base → ver 06): un gate explícito antes del terminal deja
-// claro que PUSH_OK es "push que ningún guard DENY frenó", no un procede incondicional. Reconstruido
+// nudge no bloquea, pero el MISMO push pasa además por lo que sí puede frenarlo
+// (push directo a base: lo frenan las ramas protegidas del servidor → ver 06): un gate explícito antes del terminal deja
+// claro que PUSH_OK es "push que ni auto mode ni el servidor frenaron", no un procede incondicional. Reconstruido
 // 2026-08-07 desde el CÓDIGO real (brain/hooks/recordar-dashboard.sh); ampliado tras
 // auditoría de coherencia para cubrir PostToolUse + la mutación real del push, y de nuevo tras la
 // auditoría que señaló que el chart omitía los guards DENY del mismo fan-out.
@@ -29,7 +29,6 @@ digraph flujos {
     LEY_ARBOL [shape=none, margin=0, label=<
       <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#5fa89e" bgcolor="#1b1712">
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔒 Hooks Forzosos</b></font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔗 merge-develop-guard</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💸 delegacion-gate</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">delegar al llegar al 90% de tu ventana 5h → pide tu OK</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛑 limite-gasto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">sin ventana 5h Y sin overage (ambos agotados) → freno duro</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
@@ -95,7 +94,7 @@ digraph flujos {
 
   // ───────────────────────────────────── EL FLUJO ─────────────────────────────────────
   subgraph cluster_f0 {
-    label="08 · Al hacer push: PRE (📜 doc=realidad/dashboard, self-check puro — ya no hay hook aquí) + POST (🔔 aviso-contexto — ver 03 para barrer-ramas)   (ZOOM del fan-out de 03 · este NUDGE no bloquea; el guard DENY del mismo fan-out —🔗 merge-develop-guard (push directo a base + merge de MR)— vive en 06/07)";
+    label="08 · Al hacer push: PRE (📜 doc=realidad/dashboard, self-check puro — ya no hay hook aquí) + POST (🔔 aviso-contexto — ver 03 para barrer-ramas)   (ZOOM del fan-out de 03 · este NUDGE no bloquea; el freno al push directo a base (ramas protegidas del servidor) y al merge a develop (regla de auto mode) vive en 06/07)";
     fontname="Times"; fontsize=14; fontcolor="#5fa89e";
     color="#5fa89e"; penwidth=1.6; style="rounded"; bgcolor="#1b1712";
 
@@ -125,15 +124,15 @@ digraph flujos {
     NADA [color="#7fb069", label="🟢 nada que actualizar"];
 
     // ── convergencia de los NUDGES (no bloquean) → pero el MISMO push sigue sujeto a los guards
-    //    DENY-capaz del fan-out de 03 (merge-develop-guard: PASO 0 push directo + gate de merge-de-MR) — CONVENCIONES §6 ──
+    //    el freno al push directo a base (ramas protegidas del servidor) + el gate de merge a develop (auto mode) — CONVENCIONES §6 ──
     GATEQ [shape=diamond, fillcolor="#2b2622", color="#d97757",
-           label="¿el guard DENY del MISMO fan-out lo frena?\n(🔗 merge-develop-guard, PASO 0: push directo a develop/main → ver 06\n· mismo guard: merge de MR sin squash/OK → ver 06)"];
+           label="¿push directo a develop/main FRENADO?\n(auto mode: no es rutina · servidor: si la rama está\nprotegida contra esta cuenta → ver 06)"];
     DENY_STOP [fillcolor="#3a1414", color="#c62828", penwidth=3, fontcolor="#f2ede6",
-               label="🔴 DENY — el push NO procede\n(merge-develop-guard lo rechazó en su PASO 0; detalle en 06)"];
+               label="🔴 DENY — el push NO procede\n(lo frenó auto mode o el servidor; detalle en 06)"];
 
-    // ── terminal: ningún guard DENY del fan-out lo frenó → el push PROCEDE y ESCRIBE en el remoto ──
+    // ── terminal: ni auto mode ni el servidor lo frenaron → el push PROCEDE y ESCRIBE en el remoto ──
     PUSH_OK [fillcolor="#2b2622", color="#c62828", penwidth=3, fontcolor="#f2ede6",
-             label="⚠ el push PROCEDE → ESCRIBE git en el remoto\n(push que ningún guard DENY del fan-out frenó)"];
+             label="⚠ el push PROCEDE → ESCRIBE git en el remoto\n(push que ni auto mode ni el servidor frenaron)"];
 
     // ── PostToolUse sobre ese MISMO Bash (CONVENCIONES §6): foreground de aviso-contexto,
     //    cross-ref por Nº de archivo a 03 para el resto ──
@@ -158,7 +157,7 @@ digraph flujos {
 
     DOC_OK -> GATEQ; HOOK_W -> GATEQ; CODE_W -> GATEQ; NADA -> GATEQ;
 
-    GATEQ -> DENY_STOP [label="sí (guard DENY lo rechaza)", style=dashed];
+    GATEQ -> DENY_STOP [label="sí", style=dashed];
     GATEQ -> PUSH_OK [label="no"];
 
     PUSH_OK -> POST;

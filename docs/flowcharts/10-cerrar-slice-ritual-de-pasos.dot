@@ -17,7 +17,6 @@ digraph flujos {
     LEY_ARBOL [shape=none, margin=0, label=<
       <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#5fa89e" bgcolor="#1b1712">
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔒 Hooks Forzosos</b></font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔗 merge-develop-guard</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💸 delegacion-gate</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">delegar al llegar al 90% de tu ventana 5h → pide tu OK</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛑 limite-gasto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">sin ventana 5h Y sin overage (ambos agotados) → freno duro</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
@@ -118,13 +117,13 @@ digraph flujos {
     P3_NO [color="#c62828", penwidth=3,
            label="⚠ ESCRIBE git · 🔁 aún NO cierra: sigue iterando en la ramita\ncommit/push libres, sin MR — vuelve a 1 · Verifica cuando quede listo"];
     P4 [color="#c62828", penwidth=3,
-        label="⚠ ESCRIBE git · 4 · 🔗 Flujo de git (tras el OK)\nramita → push → abre MR/PR a develop\nLo hace cumplir merge-develop-guard (PASO 0: push a base; + merge de MR — ver 06)"];
+        label="⚠ ESCRIBE git · 4 · 🔗 Flujo de git (tras el OK)\nramita → push → abre MR/PR a develop\nLo respaldan las ramas protegidas del servidor (push a base) + la regla de auto mode en repos con marca (merge a develop) — ver 06"];
     PIPE [shape=diamond, fillcolor="#2b2622", color="#d97757",
           label="¿pipeline VERDE?"];
     P4_FIX [color="#c62828", penwidth=3,
             label="⚠ ESCRIBE git · arregla y re-push a la ramita"];
     P4_MERGE [color="#c62828", penwidth=3,
-              label="⚠ ESCRIBE git · merge --squash + --delete-branch/--remove-source-branch · SIN --auto/--auto-merge (no MWPS)\ncerrar-slice.sh lo ARMA con valores LITERALES: forge por el HOST de origin (github.com→gh · *gitlab*→glab;\nhost desconocido/sin origin → error, NO adivina por la CLI instalada) · ABORTA si la base del MR/PR no es develop\n(main/master = RELEASE SIN squash, OTRO acto · base irresoluble → aborta, no mergea a ciegas) (C2).\nEl squash-message ya NO se valida determinista (retirado 2026-10-21): cerrar-slice AGREGA la traza «Rama:/MR:» si\nfalta (acepta multi-rama en una línea, sin duplicar) y ADVIERTE la sustancia, pero NUNCA aborta por el mensaje.\nLo hace cumplir merge-develop-guard — C2: reconoce `bash cerrar-slice.sh` (corre el merge POR DENTRO) como\nmerge a develop → cae directo al juez de AUTORIZACIÓN (garantiza --squash/--delete-branch, sin deny-en-falso). Ver 06."];
+              label="⚠ ESCRIBE git · merge --squash + --delete-branch/--remove-source-branch · --auto-merge OPCIONAL (encola al pasar el pipeline)\ncerrar-slice.sh lo ARMA con valores LITERALES: forge por el HOST de origin (github.com→gh · *gitlab*→glab;\nhost desconocido/sin origin → error, NO adivina por la CLI instalada) · ABORTA si la base del MR/PR no es develop\n(main/master = RELEASE SIN squash, OTRO acto · base irresoluble → aborta, no mergea a ciegas) (C2).\nEl squash-message ya NO se valida determinista (retirado 2026-10-21): cerrar-slice AGREGA la traza «Rama:/MR:» si\nfalta (acepta multi-rama en una línea, sin duplicar) y ADVIERTE la sustancia, pero NUNCA aborta por el mensaje.\ncerrar-slice.sh ES el mecanismo de la receta (squash + borrar rama + traza); el OK para integrar lo pide\nel clasificador de auto mode en un repo con marca .claude/repo-compartido (o lo cubre un grant permanente). Ver 06."];
     P5 [shape=diamond, fillcolor="#2b2622", color="#d97757",
         label="5 · 🌱 Cosecha\n¿la lección / herramienta es GENÉRICA (no atada a este proyecto)?"];
     P5_G [color="#7fb069",
