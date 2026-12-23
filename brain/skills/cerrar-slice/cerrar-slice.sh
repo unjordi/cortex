@@ -362,20 +362,9 @@ _ci_veredicto() {
     esac
   fi
 }
-# El registro de auditoría de pruebas (estandar-pruebas §7): si el repo ADOPTÓ el registro (existe su
-# docs/registro-pruebas.tsv), la sonda FRENA el cierre mientras haya CUALQUIER prueba sin auditar o cambiada
-# (todo desde el primer día). Un repo sin registro no ha adoptado → sin gate (la adopción es su propio paso).
-_sonda_registro_gate() {
-  local reg="docs/registro-pruebas.tsv" adap=".claude/estandar-pruebas-adaptador.sh" sonda
-  sonda="$(dirname "$0")/../estandar-pruebas/sonda-registro.sh"
-  [ -f "$reg" ] || return 0            # no adoptado → sin gate (la adopción es su propio paso)
-  # Con el registro PRESENTE el candado NO se apaga solo: sonda o adaptador ausentes = ERROR, no return 0.
-  # Se chequea -f (no -x) y se corre con `bash`: si install-brain no conservó el bit de ejecución, igual corre.
-  [ -f "$sonda" ] || _err "hay registro de pruebas ($reg) pero no encuentro la sonda ($sonda): el candado del registro no puede correr. Reinstala el cerebro (install-brain) o revisa la ruta — NO integro a ciegas."
-  [ -f "$adap" ] || _err "hay registro de pruebas ($reg) pero falta su adaptador ($adap): la sonda no puede enumerar las pruebas."
-  bash "$sonda" --frenar --adaptador "$adap" --registro "$reg" \
-    || _err "el registro de auditoría FRENA el cierre: hay pruebas sin auditar o cambiadas (lista arriba). Audítalas (estandar-pruebas §5) y registra su fila antes de integrar."
-}
+# El gate del registro de auditoría (estandar-pruebas §7) vive en su propia lib para poder probarlo aislado
+# (historia real, no un grep del fuente). Define _sonda_registro_gate; usa el _err de abajo.
+. "$(dirname "$0")/gate-registro.sh"
 
 _gitleaks_gate   # secretos ANTES de integrar (para si halla; .gitleaksignore/.gitleaks.toml = excepción por huella)
 _contraprueba_gate   # pruebas nuevas del slice ⇒ el mensaje cita su rojo contra la base

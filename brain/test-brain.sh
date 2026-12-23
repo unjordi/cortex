@@ -274,13 +274,36 @@ bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" >/de
 bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" 2>&1 | grep -q '1 corridos · 0 omitidos' \
   && ok "correr-pruebas · sin SDK conocido → no cachea (ante la duda, se corre)" || bad "correr-pruebas: sin SDK cacheó igual"
 
-# cerrar-slice · la sonda está CABLEADA: el gate se INVOCA, corre la sonda --frenar y _err al fallar (frena antes del merge)
-_CS="$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh"
-{ grep -qE '^_sonda_registro_gate[[:space:]]*#|^_sonda_registro_gate$' "$_CS" \
-  && awk '/^_sonda_registro_gate\(\)/{f=1} f{print} f&&/^}/{exit}' "$_CS" | grep -q -- '--frenar' \
-  && awk '/^_sonda_registro_gate\(\)/{f=1} f{print} f&&/^}/{exit}' "$_CS" | grep -q '_err'; } \
-  && ok "cerrar-slice · gate del registro cableado (invoca sonda --frenar, _err al fallar, antes del merge)" \
-  || bad "cerrar-slice: el gate del registro no está cableado/no frena"
+# sonda · si el awk FALLA (binario roto / cruce a medias) la sonda NO da verde — error (#2)
+FAKEAWK="$RPDIR/fakeawk"; mkdir -p "$FAKEAWK"; printf '#!/bin/sh\nexit 2\n' > "$FAKEAWK/awk"; chmod +x "$FAKEAWK/awk"
+PATH="$FAKEAWK:$PATH" bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
+  && bad "registro: con awk roto la sonda dio verde (debía ser error)" || ok "registro · awk roto (cruce falla) → sonda error, nunca verde (#2)"
+
+# correr-pruebas · error POR ENTRADA: dos entradas, una sin archivos (glob muerto) → error, no verde en silencio (#3)
+cat > "$RPDIR/radap-2ent.sh" <<RA
+adaptador_sdk() { echo "toy 1.0"; }
+adaptador_listar_proyectos() { printf 'M\ttrue\t$RSRC/f1.txt $RPDIR/muerto-ABCXYZ-*.none\t0\n'; }
+RA
+bash "$RUNNER" --adaptador "$RPDIR/radap-2ent.sh" --cache-dir "$RRC/2ent" >/dev/null 2>&1 \
+  && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error (#3)"
+
+# cerrar-slice gate · HISTORIA real (no un grep del fuente): repo adoptado con una prueba sin fila → el gate
+# FRENA nombrándola; con todas registradas → pasa. La lib gate-registro.sh resuelve la sonda por BASH_SOURCE.
+_GATELIB="$SCRIPT_DIR/skills/cerrar-slice/gate-registro.sh"
+GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude"
+cp "$RPDIR/adap.sh" "$GREPO/.claude/estandar-pruebas-adaptador.sh"
+_rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x"   # falta P2
+gate_out="$( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate 2>&1 )"; grc=$?
+{ [ $grc -ne 0 ] && printf '%s' "$gate_out" | grep -q 'P2'; } \
+  && ok "cerrar-slice gate · repo adoptado con prueba sin fila → frena y la nombra (historia real)" \
+  || bad "cerrar-slice gate: no frenó/no nombró P2; rc=$grc got: $gate_out"
+_rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
+( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate ) >/dev/null 2>&1 \
+  && ok "cerrar-slice gate · repo con TODAS las pruebas registradas → pasa" \
+  || bad "cerrar-slice gate: con todo registrado aún frenó"
+grep -q 'gate-registro.sh' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
+  && grep -qE '^_sonda_registro_gate' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
+  && ok "cerrar-slice · sourcea gate-registro.sh e invoca el gate antes del merge" || bad "cerrar-slice: no sourcea/invoca el gate"
 rm -rf "$RPDIR"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 write_state 19

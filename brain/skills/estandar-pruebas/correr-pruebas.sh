@@ -44,11 +44,16 @@ OS="$(uname -sm)"
 # línea entre/dentro de archivos SÍ cambia la llave). Incluye comando y adaptador (#3). El SDK (#4) va aparte:
 # si está vacío, el llamador NO guarda marca.
 huella_proyecto() {
-  local entradas="$1" cmd="$2" e f files
-  files="$(for e in $entradas; do for f in $e; do [ -f "$f" ] && printf '%s\n' "$f"; done; done | LC_ALL=C sort -u)"
-  [ -n "$files" ] || return 3   # cero archivos → el llamador lo trata como error
+  local entradas="$1" cmd="$2" e f n
+  # Validar POR ENTRADA: cada entrada debe expandir a ≥1 archivo. Una entrada muerta (glob mal escrito) NO se
+  # pierde en silencio —si no, el verde se conservaría al cambiar esos archivos— : es error (no se cachea).
+  for e in $entradas; do
+    n=0; for f in $e; do [ -f "$f" ] && n=$((n+1)); done
+    [ "$n" -gt 0 ] || return 3
+  done
   {
-    printf '%s\n' "$files" | while IFS= read -r f; do printf '== %s ==\n' "$f"; cat "$f"; done
+    for e in $entradas; do for f in $e; do [ -f "$f" ] && printf '%s\n' "$f"; done; done | LC_ALL=C sort -u \
+      | while IFS= read -r f; do printf '== %s ==\n' "$f"; cat "$f"; done
     printf 'CMD:%s\nADAP:%s\nSDK:%s\nOS:%s\n' "$cmd" "$ADAP_ABS" "$SDK" "$OS"
   } | sha256
 }

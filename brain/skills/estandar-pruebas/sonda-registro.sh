@@ -79,16 +79,21 @@ out="$(printf '%s\n' "$VIVAS" | awk -F'\t' -v regfile="$REG" -v modo="$MODO" -v 
         if (ni>0)      { printf "Filas inválidas en el registro (%d) — cuentan como sin auditar:\n%s", ni, linv }
         if (nhuerf>0)  { printf "Filas huérfanas a borrar (%d):\n%s", nhuerf, lhuerf }
         print "Audita cada una (estandar-pruebas §5) y registra su fila en " reg "."
-        print "EXIT:1"
-      } else { print "todo auditado ✓"; print "EXIT:0" }
-    } else {
-      if (bloquea) print "  (pendiente de auditar; corre con --frenar en cerrar-slice para el detalle)"
-      print "EXIT:0"
-    }
+        exit 1
+      }
+      print "todo auditado ✓"
+    } else if (bloquea) print "  (pendiente de auditar; corre con --frenar en cerrar-slice para el detalle)"
+    exit 0
   }
 ')"
-
-ec="$(printf '%s\n' "$out" | awk -F: '/^EXIT:/{e=$2} END{print e+0}')"
-body="$(printf '%s\n' "$out" | grep -v '^EXIT:')"
-if [ "$MODO" = "--frenar" ] && [ "$ec" -ne 0 ]; then printf '%s\n' "$body" >&2; else printf '%s\n' "$body"; fi
-exit "$ec"
+rc=$?
+# El veredicto es el CÓDIGO DE SALIDA del awk: 0 = ok/informar · 1 = frena · cualquier otro = el awk FALLÓ
+# (crash, salida a medias) → no produjo veredicto limpio → ERROR, no verde. Salida vacía = también error.
+if { [ "$rc" != 0 ] && [ "$rc" != 1 ]; } || [ -z "$out" ]; then
+  echo "[sonda-registro] el cruce del registro no produjo un veredicto limpio (awk rc=$rc). Es un ERROR, no verde." >&2
+  [ -n "$out" ] && printf '%s\n' "$out" >&2
+  exit 2
+fi
+if [ "$MODO" = "--frenar" ] && [ "$rc" = 1 ]; then printf '%s\n' "$out" >&2; exit 1; fi
+printf '%s\n' "$out"
+exit 0
