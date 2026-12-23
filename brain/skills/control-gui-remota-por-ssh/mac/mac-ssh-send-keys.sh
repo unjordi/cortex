@@ -72,9 +72,30 @@ mods_to_applescript() {
     echo "${out%, }"
 }
 
+# Texto con algo fuera de ASCII: cliclick busca cada letra en la distribucion del teclado y se salta las que piden
+# tecla muerta (las vocales acentuadas). El evento lleva la letra misma, sin pasar por la distribucion.
+send_unicode() {
+    mac_dispatch osascript -l JavaScript - "$1" <<'JXA'
+ObjC.import('AppKit'); ObjC.import('CoreGraphics');
+ObjC.bindFunction('CGEventKeyboardSetUnicodeString', ['void', ['void *', 'unsigned long', 'void *']]);
+function run(argv) {
+  for (const c of argv[0]) {
+    const d = $.NSString.alloc.initWithUTF8String(c).dataUsingEncoding($.NSUTF16LittleEndianStringEncoding);
+    for (const abajo of [true, false]) {
+      const e = $.CGEventCreateKeyboardEvent($(), 0, abajo);
+      $.CGEventSetFlags(e, 0);
+      $.CGEventKeyboardSetUnicodeString(e, d.length / 2, d.bytes);
+      $.CGEventPost(0, e);
+    }
+    delay(0.01);
+  }
+}
+JXA
+}
 send_literal() {
     local text="$1"
     [ -z "$text" ] && return
+    if printf '%s' "$text" | LC_ALL=C grep -q '[^ -~]'; then send_unicode "$text"; return; fi
     # cliclick t: PRIMERO: en macOS 26 `System Events keystroke "con espacios"` DESCARTA los espacios
     # (verificado, aislado: "a b c" -> "abc"). cliclick los teclea bien. Solo si no hay
     # cliclick se cae al keystroke de osascript (que sirve para texto sin espacios).
