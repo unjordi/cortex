@@ -42,11 +42,9 @@
 # install-brain despliega las {global} globalmente; el drift de skills (copia global vs fuente) lo cubre
 # aviso-drift-cerebro/drift-cerebro-comun. Este MANIFEST es SOLO hooks/libs.
 
-merge-develop-guard      global  hook
 entorno-maquina-guard    global  hook
 no-bypass-deploy         global  hook
 analizar-comando-git     global  lib
-juez-comun               global  lib
 
 proteger-arbol           global  hook
 proteger-fuente-cerebro  global  hook
@@ -98,4 +96,6 @@ detectar-secretos        retirado  lib   2026-10-19  lib de secret-scan, retirad
 proteger-autorizaciones  retirado  hook  2026-10-28  unjordi lo retiró: Claude escribe el grant cuando él se lo pide; el control que queda es la cita en un mensaje humano real (merge-develop-guard)
 git-branch-guard         retirado  hook  2026-10-21  CONSOLIDADO en merge-develop-guard (chequeo de push a base + merge-local que nombra la base; misma lib analizar-comando-git, paridad 0-diffs medida)
 dod-verificar            retirado  hook  2026-11-01  unjordi lo retiró (>230 FP del corpus, 30 FP propios): la norma «Definición de LISTO» se queda como NORMA, su mecanismo es el trato/contrato, no un hook
+merge-develop-guard      retirado  hook  2026-12-23  unjordi lo retiró (50 commits/35 arreglos, corpus de FP creciente, frenó una orden expresa suya): la regla «flujo de git» se queda como NORMA DURA; su mecanismo real = ramas protegidas en el servidor + clasificador auto-mode (PowerScripts #505/#506) + receta cerrar-slice.sh
+juez-comun               retirado  lib   2026-12-23  lib del juez de autorización de merge, huérfana al retirar merge-develop-guard (dod-verificar, su otro usuario, se retiró 2026-11-01)
 limpiar-impl-flotilla    retirado  script 2026-11-01 muere con el cerebro por-repo (unjordi: "solo cerebro global"): barría/sincronizaba las copias por-repo del cerebro en la flotilla; sin copias por-repo no hay nada que barrer (su subcomando limpiar.sh flotilla también se retiró)

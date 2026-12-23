@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
 # cerrar-slice.sh — MAQUINARIA DETERMINISTA del merge de un slice a develop. Es el ÚNICO ejecutable del skill
 # `cerrar-slice`: el SKILL.md se queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?) e INVOCA
-# este script para el CÓMO. Baja a UN comando la integración correcta y la BLINDA contra los errores que el
-# guard `merge-develop-guard` frena a mano: fuerza `--squash`, JAMÁS `--auto`/`--auto-merge` (merge INMEDIATO,
-# no encolado en MWPS), borra la rama de origen (`--remove-source-branch` glab / `--delete-branch` gh), y EXIGE
-# que el `--squash-message` traiga la traza rama→commit (Rama: … / MR|PR: …). Mapea glab↔gh (recetas gemelas).
+# este script para el CÓMO. Baja a UN comando la integración correcta: fuerza `--squash`, borra la rama de origen
+# (`--remove-source-branch` glab / `--delete-branch` gh), arma el `--squash-message` con la traza rama→commit
+# (Rama: … / MR|PR: …), y opcionalmente encola el merge con `--auto-merge`/`--auto`. Mapea glab↔gh (recetas gemelas).
 #
-# POR QUÉ UN SCRIPT (patrón reubicar-master.sh): la receta vivía SOLO como bloque de markdown en el SKILL.md y
-# en el mensaje de varios guards — copiada, y por tanto driftando (un flag aquí, otro allá). La maquinaria vive
-# en UN dueño (este archivo); el markdown y el guard la INVOCAN/APUNTAN, no la re-enuncian. Fuente única del
-# comando de merge = fin del drift.
+# POR QUÉ UN SCRIPT (patrón reubicar-master.sh): la receta vivía SOLO como bloque de markdown en el SKILL.md —
+# copiada, y por tanto driftando (un flag aquí, otro allá). La maquinaria vive en UN dueño (este archivo); el
+# markdown la INVOCA/APUNTA, no la re-enuncia. Fuente única del comando de merge = fin del drift. ES el mecanismo
+# operativo de la regla de flujo de git, junto con las ramas protegidas del servidor y el clasificador de auto mode.
 #
 # ALCANCE: integración coordinada a `develop` (con squash). Un RELEASE `develop→main` es OTRO acto, deliberado y
 # SIN squash (conserva historia) — este script lo REHÚSA a propósito y te remite al flujo de release.
 #
-# AUTORIZACIÓN: este script hace cumplir los checks DETERMINISTAS (squash/no-auto/rastro/borra-rama). La
-# definición de LISTO (el OK EXPRESO del usuario para integrar) es el Paso 3 del SKILL.md y responsabilidad de
-# quien invoca — igual que el guard `merge-develop-guard` la exige cuando tecleas el `glab mr merge` a mano.
+# AUTORIZACIÓN: la definición de LISTO (el OK EXPRESO del usuario para integrar) es el Paso 3 del SKILL.md y
+# responsabilidad de quien invoca; el clasificador de auto mode la respalda en los repos con marca.
 #
 #   USO   cerrar-slice.sh --id <id> (--message-file <f> | --message "<txt>") [--forge glab|gh] [--repo <slug>]
 #                         [--branch <feat/…>] [--wait-ci] [--dry-run]
@@ -24,7 +22,7 @@
 set -u
 
 _uso() { cat <<'USO'
-cerrar-slice.sh — arma el merge de un slice a develop (squash, INMEDIATO, sin --auto, con rastro).
+cerrar-slice.sh — arma el merge de un slice a develop (squash, con rastro; --auto-merge opcional).
 
   cerrar-slice.sh --id <id> --message-file <resumen.md> [opciones]
   cerrar-slice.sh --id <id> --message "<título curado>\n\ncuerpo…\nRama: feat/x\nMR: !12" [opciones]
@@ -37,17 +35,19 @@ cerrar-slice.sh — arma el merge de un slice a develop (squash, INMEDIATO, sin 
   --repo <slug>        org/grupo/repo LITERAL (no una $VAR). Se pasa a glab -R / gh -R.
   --branch <feat/…>    nombre de la ramita (informativo; para el rastro si el mensaje no lo trae — NO lo inventa).
   --wait-ci            espera a que el pipeline/checks del MR estén en verde ANTES de mergear (acotado).
+  --auto|--auto-merge  encola el merge para cuando pase el pipeline (glab --auto-merge / gh --auto), en vez de
+                       mergear al instante. El OK para integrar ya se dio (quien corre esto es quien integra).
   --dry-run            imprime el comando exacto y NO lo ejecuta.
   --abrir              en vez de mergear, ABRE el MR/PR de --branch hacia develop, ejecutando desde el clon local
                        de --repo (aunque el cwd sea otro repo). No pide --id ni mensaje.
   -h|--help            esta ayuda.
 
-Reglas que hace cumplir (las mismas del guard merge-develop-guard):
+Reglas de la receta (mecanismo de la regla de flujo de git; ya no hay hook que la haga cumplir):
   · SIEMPRE --squash (a develop = 1 commit limpio por slice).
-  · NUNCA --auto/--auto-merge (merge YA, no encolado en MWPS sin testigo).
   · SIEMPRE borra la rama de origen (--remove-source-branch / --delete-branch).
+  · --auto-merge es OPCIONAL (encola al pasar el pipeline) — ya no está prohibido.
   · Traza rama→commit en el mensaje ("Rama: <…>" + "MR:/PR: !<id>"/#<id>): si falta, cerrar-slice la AGREGA
-    sola (del --branch/el forge). Un mensaje de <12 palabras solo AVISA; el guard ya no bloquea por el mensaje.
+    sola (del --branch/el forge).
 USO
 }
 
@@ -143,7 +143,7 @@ _contraprueba_gate() {
 }
 
 # ── parseo de args ──
-ID=""; MSG=""; MSG_FILE=""; FORGE=""; REPO=""; BRANCH=""; WAIT_CI=0; DRY=0; ABRIR=0
+ID=""; MSG=""; MSG_FILE=""; FORGE=""; REPO=""; BRANCH=""; WAIT_CI=0; DRY=0; ABRIR=0; AUTO_MERGE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --id)            ID="${2:-}"; shift 2 ;;
@@ -156,7 +156,7 @@ while [ $# -gt 0 ]; do
     --dry-run)       DRY=1; shift ;;
     --abrir)         ABRIR=1; shift ;;
     --auto|--auto-merge)
-      _err "--auto/--auto-merge está PROHIBIDO: la integración a develop es INMEDIATA, nunca encolada (MWPS). Quítalo." ;;
+      AUTO_MERGE=1; shift ;;
     -h|--help)       _uso; exit 0 ;;
     *)               _err "opción desconocida: $1 (usa --help)" ;;
   esac
@@ -224,7 +224,7 @@ if [ -n "$REPO" ]; then
 fi
 
 # ── traza + sustancia del mensaje: AYUDA, no revisión (decisión unjordi 2026-10-21: el mensaje lo redacta
-#    quien mergea; el candado merge-develop-guard solo RECUERDA, no frena por la calidad). cerrar-slice ARMA la
+#    quien mergea; no se frena por la calidad del mensaje). cerrar-slice ARMA la
 #    traza rama→commit si el redactor la omitió y ADVIERTE la sustancia, pero NUNCA aborta por el mensaje. El
 #    squash borra el merge-commit con el #id → el rastro «Rama:/MR:» debe vivir en el mensaje para que
 #    `git log develop` diga de qué ramita salió el commit; por eso lo agregamos nosotros si falta.
@@ -389,9 +389,12 @@ if [ "$WAIT_CI" = 1 ]; then
   done
 fi
 
-# ── arma el comando de merge (recetas GEMELAS glab↔gh) y lo corre INMEDIATO, SIN --auto ──
+# ── arma el comando de merge (recetas GEMELAS glab↔gh) ──
+# Con --auto-merge, encola el merge para cuando pase el pipeline (glab `--auto-merge`, gh `--auto`); el OK del
+# usuario para integrar ya se dio (es quien corre cerrar-slice). Sin él, el merge es inmediato.
 if [ "$FORGE" = glab ]; then
   set -- glab mr merge "$ID" --squash --squash-message "$MSG" --remove-source-branch --yes
+  [ "$AUTO_MERGE" = 1 ] && set -- "$@" --auto-merge
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 else
   # gh: el subject es la 1ª línea; el body, el resto (la convención pone el resumen curado en el body).
@@ -399,6 +402,7 @@ else
   _body="$(printf '%s\n' "$MSG" | sed '1d' | sed -e '/./,$!d')"   # resto sin la 1ª línea, sin blancos iniciales (portable BSD+GNU)
   [ -n "$_body" ] || _body="$MSG"                                 # mensaje de una línea → el body es el mensaje entero (conserva la traza)
   set -- gh pr merge "$ID" --squash --delete-branch --subject "$_subject" --body "$_body"
+  [ "$AUTO_MERGE" = 1 ] && set -- "$@" --auto
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 fi
 
@@ -408,5 +412,6 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
-echo "cerrar-slice: integrando el MR/PR #$ID a develop (squash, sin --auto, borrando la rama)…" >&2
+_automsg=""; [ "$AUTO_MERGE" = 1 ] && _automsg=", auto-merge al pasar el pipeline"
+echo "cerrar-slice: integrando el MR/PR #$ID a develop (squash, borrando la rama$_automsg)…" >&2
 "$@"
