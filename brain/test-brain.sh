@@ -93,6 +93,10 @@ run_registrar() {
 }
 is_ask()    { printf '%s' "$1" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
 is_silent() { [ -z "$(printf '%s' "$1" | tr -d '[:space:]')" ]; }
+# El aviso al delegar (additionalContext) sale en CADA lanzamiento; un Task CONSENTIDO ya no es silencio,
+# emite el aviso SIN ask. is_aviso_solo = trae el aviso y NO es ask.
+is_aviso_solo() { printf '%s' "$1" | jq -e '.hookSpecificOutput | (.additionalContext // "" | test("Ningún agente entra a loki")) and (.permissionDecision != "ask")' >/dev/null 2>&1; }
+has_aviso()     { printf '%s' "$1" | jq -e '.hookSpecificOutput.additionalContext // "" | test("Ningún agente entra a loki")' >/dev/null 2>&1; }
 
 # El arnés construye sus PATHs restringidos ("sin jq") con symlinks a los binarios reales. Bajo el Bash
 # tool de Claude Code, `grep` (y a veces otros coreutils) puede estar cableado como FUNCIÓN de shell
@@ -152,7 +156,7 @@ rm -f "$CONS"; write_state 99
 P="$(payload WF1 '' gpt-4o)"
 out="$(run_gate "$P")";      is_ask "$out"    && ok "ciclo metered · 1º gate → pregunta"        || bad "ciclo metered 1º → ask; got: $out"
 run_registrar "$P"
-out="$(run_gate "$P")";      is_silent "$out" && ok "ciclo metered · tras registrar → silencio" || bad "ciclo metered 2º → silencio; got: $out"
+out="$(run_gate "$P")";      is_aviso_solo "$out" && ok "ciclo metered · tras registrar → aviso al delegar (sin ask)" || bad "ciclo metered 2º → aviso-solo; got: $out"
 # … pero OTRO workflow (session distinta) con costo vuelve a preguntar
 out="$(run_gate "$(payload WF2 '' gpt-4o)")"; is_ask "$out" && ok "ciclo metered · otro workflow → pregunta" || bad "otro workflow → ask; got: $out"
 
@@ -161,7 +165,9 @@ rm -f "$CONS"; write_state 19
 Q="$(payload WFA '' sonnet)"
 out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · incluido 1º → pregunta"          || bad "ventana incluido 1º → ask; got: $out"
 run_registrar "$Q"
-out="$(run_gate "$Q")";      is_silent "$out" && ok "ventana · incluido consentido → silencio"  || bad "ventana incluido 2º → silencio; got: $out"
+out="$(run_gate "$Q")";      is_aviso_solo "$out" && ok "ventana · incluido consentido → aviso al delegar (sin ask)"  || bad "ventana incluido 2º → aviso-solo; got: $out"
+# El aviso al delegar sale TAMBIÉN en el ask (1er lanzamiento), no solo en el consentido
+out="$(run_gate "$(payload WFAVISO '' gpt-4o)")"; has_aviso "$out" && is_ask "$out" && ok "aviso al delegar · viaja en el ask del 1er lanzamiento" || bad "aviso en ask; got: $out"
 write_state 99   # se agota la ventana → mismo agente pasa a metered
 out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · agotada → vuelve a preguntar (metered)" || bad "ventana agotada → ask; got: $out"
 
