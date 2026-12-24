@@ -363,9 +363,11 @@ metadata:
 - ✅ [decidido 2026-12-24, no se toca] MR de GitLab de una mini que ya se abrió marcado para borrar la rama. [user vía claudio: "lo del MR ya marcado me parece inocuo"]
 
 ### 🧭 PLAN VIGENTE de cortex-master (2026-12-24)
-1. ✅ **Barrido que borraba worktrees en uso** (notas 2026-11-14 y 2026-11-15) y **`cerrar-slice.sh` consulta el CI siempre**, con pruebas de los dos. [user 2026-12-24: "aplica el parche de cerrar-slice y las pruebas del barrido"] Suite 1249 PASS · 0 FAIL; contraprueba roja contra develop.
+1. ✅ **Barrido que borraba worktrees en uso** (notas 2026-11-14 y 2026-11-15) y **`cerrar-slice.sh` consulta el CI siempre**, con pruebas de los dos. [user 2026-12-24: "aplica el parche de cerrar-slice y las pruebas del barrido"] PR #540, `5fcc21da`. Probado en macOS y en Debian.
 2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro` (112 de 1,153): lote 3 = barrido de ramas y worktrees.
-3. ⬜ Podar las funciones muertas de `analizar-comando-git.sh` y las variables del juez retirado en `proteger-fuente-cerebro.sh`, antes de auditar `(b1d-*)`, `(b4-lib)` y `(b-decis34)`.
+3. ✅ Poda de `analizar-comando-git.sh` (2026-12-24): quedan las 16 funciones con uso real (1203 → 364 líneas) y salen los bancos del corpus de `dod-verificar` y `git-branch-guard`.
+   - ❓ Pregunta para unjordi: `proteger-fuente-cerebro.sh` todavía vigila variables del juez retirado (`CLAUDE_*JUEZ*`, `AXON_OLLAMA_URL`, `CLAUDE_GIT_GUARD_*`). Quitarlas cambia un control de supervisión: solo con su OK expreso.
+   - ❓ `corpus-fp/correr-misc.sh` marca 2 controles sin efecto (`aviso-drift` y los hooks tier both): prueban un comportamiento retirado con el cerebro por-repo. Falta quitarlos.
 4. ⬜ PR #511 de AliazCIA (timer que renueva el token en Linux): dictamen entregado a claudio (pedirle cambios); no se integra ni se cierra sin que unjordi lo vea.
 5. ⬜ **Frenos de checkpoint, va primero:** `2026-12-24-aviso-contexto-ignora-pct-override` (reportada por unjordi desde la cachy, vía claudio): `medir-contexto.sh` no lee `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, así que el freno llega junto con el compact o no llega. Después del barrido. Sin verificar por mí.
 6. ⬜ Resto del buzón; el orden lo fija unjordi.
