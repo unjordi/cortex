@@ -44,7 +44,8 @@ cerrar-slice.sh — arma el merge de un slice a develop (squash, con rastro; --a
 
 Reglas de la receta (mecanismo de la regla de flujo de git; ya no hay hook que la haga cumplir):
   · SIEMPRE --squash (a develop = 1 commit limpio por slice).
-  · SIEMPRE borra la rama de origen (--remove-source-branch / --delete-branch).
+  · Borra la rama de origen (--remove-source-branch / --delete-branch), salvo una mini Develop<Usuario>:
+    esa se conserva siempre.
   · --auto-merge es OPCIONAL (encola al pasar el pipeline) — ya no está prohibido.
   · Traza rama→commit en el mensaje ("Rama: <…>" + "MR:/PR: !<id>"/#<id>): si falta, cerrar-slice la AGREGA
     sola (del --branch/el forge).
@@ -67,6 +68,9 @@ _forge_por_origin() {
     *)                       printf '' ;;
   esac
 }
+
+# ¿la rama es una mini Develop<Usuario>? Nunca se borra al integrarla: es la rama viva de esa persona.
+_es_mini() { case "$1" in Develop*) return 0 ;; *) return 1 ;; esac; }
 
 # _repo_es_cwd: 0 si el cwd es el clon de --repo (o no hay --repo). Con --repo el flujo ya entró (cd) al clon
 # local de ESE slug; esto es DEFENSA: un gate no declara "limpio" sobre el repo equivocado.
@@ -182,7 +186,9 @@ if [ "$ABRIR" = 1 ]; then
           git fetch -q origin "$BRANCH" 2>/dev/null || true
           _tit="$(git log -1 --format=%s "origin/$BRANCH" 2>/dev/null)"; [ -n "$_tit" ] || _tit="$BRANCH"
           _desc="$(git log -1 --format=%b "origin/$BRANCH" 2>/dev/null)"; [ -n "$_desc" ] || _desc="$_tit"
-          set -- glab mr create --source-branch "$BRANCH" --target-branch develop --title "$_tit" --description "$_desc" --squash-before-merge --remove-source-branch --yes ${REPO:+-R "$REPO"} ;;
+          set -- glab mr create --source-branch "$BRANCH" --target-branch develop --title "$_tit" --description "$_desc" --squash-before-merge --yes ${REPO:+-R "$REPO"}
+          # el flag queda GRABADO en el MR: con una mini la borraría aunque el merge no lo repita.
+          _es_mini "$BRANCH" || set -- "$@" --remove-source-branch ;;
     *)    _err "no pude decidir el forge por el origin de $(pwd); pásale --forge glab|gh." ;;
   esac
   printf 'cerrar-slice: (%s) %s\n' "$(pwd)" "$*" >&2
@@ -389,11 +395,24 @@ if [ "$WAIT_CI" = 1 ]; then
   done
 fi
 
+# ── ¿se borra la rama de origen? La que cuenta es la que el FORGE tiene en el MR/PR (es la que borraría), no
+#    solo la de --branch. Una mini se conserva; sin poder leerla, también (no se borra lo que no se identificó).
+if [ "$FORGE" = gh ]; then
+  _origen="$(gh pr view "$ID" ${REPO:+-R "$REPO"} --json headRefName -q .headRefName 2>/dev/null || true)"
+else
+  _origen="$(glab mr view "$ID" ${REPO:+-R "$REPO"} -F json 2>/dev/null | jq -r '.source_branch // empty' 2>/dev/null || true)"
+fi
+[ -n "$_origen" ] || _origen="$BRANCH"
+_borra=1; _ramamsg="borrando la rama"
+if [ -z "$_origen" ]; then _borra=0; _ramamsg="SIN borrar la rama: no pude leer cuál es"
+elif _es_mini "$_origen"; then _borra=0; _ramamsg="conservando la mini $_origen"; fi
+
 # ── arma el comando de merge (recetas GEMELAS glab↔gh) ──
 # Con --auto-merge, encola el merge para cuando pase el pipeline (glab `--auto-merge`, gh `--auto`); el OK del
 # usuario para integrar ya se dio (es quien corre cerrar-slice). Sin él, el merge es inmediato.
 if [ "$FORGE" = glab ]; then
-  set -- glab mr merge "$ID" --squash --squash-message "$MSG" --remove-source-branch --yes
+  set -- glab mr merge "$ID" --squash --squash-message "$MSG" --yes
+  [ "$_borra" = 1 ] && set -- "$@" --remove-source-branch
   [ "$AUTO_MERGE" = 1 ] && set -- "$@" --auto-merge
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 else
@@ -401,7 +420,8 @@ else
   _subject="$(printf '%s\n' "$MSG" | sed -n '1p')"
   _body="$(printf '%s\n' "$MSG" | sed '1d' | sed -e '/./,$!d')"   # resto sin la 1ª línea, sin blancos iniciales (portable BSD+GNU)
   [ -n "$_body" ] || _body="$MSG"                                 # mensaje de una línea → el body es el mensaje entero (conserva la traza)
-  set -- gh pr merge "$ID" --squash --delete-branch --subject "$_subject" --body "$_body"
+  set -- gh pr merge "$ID" --squash --subject "$_subject" --body "$_body"
+  [ "$_borra" = 1 ] && set -- "$@" --delete-branch
   [ "$AUTO_MERGE" = 1 ] && set -- "$@" --auto
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 fi
@@ -413,5 +433,5 @@ if [ "$DRY" = 1 ]; then
 fi
 
 _automsg=""; [ "$AUTO_MERGE" = 1 ] && _automsg=", auto-merge al pasar el pipeline"
-echo "cerrar-slice: integrando el MR/PR #$ID a develop (squash, borrando la rama$_automsg)…" >&2
+echo "cerrar-slice: integrando el MR/PR #$ID a develop (squash, $_ramamsg$_automsg)…" >&2
 "$@"

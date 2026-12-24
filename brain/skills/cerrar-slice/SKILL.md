@@ -188,7 +188,8 @@ una vez instalado. Corre `cerrar-slice.sh --help` para las opciones.
 
 **Las dos recetas (glab/gh) son GEMELAS: `--delete-branch` de `gh` es `--remove-source-branch` de `glab`** —
 el script las mapea solo. Sin ese flag la rama queda colgando en el remoto tras el squash y nadie la vuelve
-a mirar — de ahí sale la acumulación de ramas viejas en `origin`. Por eso la receta siempre lo incluye.
+a mirar — de ahí sale la acumulación de ramas viejas en `origin`. Por eso la receta lo incluye en toda ramita. Una mini
+`Develop<Usuario>` se conserva SIEMPRE: con ella el merge (y el MR que abre `--abrir`) va sin ese flag.
 
 **Para borrar la ramita LOCAL usa `limpiar.sh ramas`, NO `git branch -d`.** En un flujo que integra con
 SQUASH, `git branch -d` **rehúsa** ("not fully merged"): el squash crea un commit NUEVO, así que la rama

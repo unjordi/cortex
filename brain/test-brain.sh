@@ -2396,6 +2396,35 @@ rm -rf "$CSB_BIN"
   && ok "b3cs: cerrar-slice.sh NO lee ninguna env de mock en producción (base/CI solo del forge)" \
   || bad "b3cs: cerrar-slice.sh aún lee una perilla de mock (BASE_MOCK/CI_MOCK) en producción"
 
+# (b3cs-mini) El dueño de una mini Develop<Usuario> la integra a develop y su mini SIGUE existiendo; una ramita se
+# borra al integrarse. Se mira el comando que el script arma (dry-run), en los dos foros. El forge falso responde
+# la rama de origen de $1; quien manda es esa, no la de --branch.
+CSMI_BIN="$(mktemp -d "${TMPDIR:-/tmp}/csmi.XXXXXX")"; printf '#!/usr/bin/env bash\nexit 0\n' > "$CSMI_BIN/gitleaks"
+cat > "$CSMI_BIN/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in *baseRefName*) echo develop ;; *headRefName*) printf '%s\n' "$CSMI_RAMA" ;; esac
+STUB
+cat > "$CSMI_BIN/glab" <<'STUB'
+#!/usr/bin/env bash
+printf '{"source_branch":"%s","target_branch":"develop"}\n' "$CSMI_RAMA"
+STUB
+chmod +x "$CSMI_BIN"/*
+CSMI_MSG="integro el slice con su cambio neto y su porque para la trazabilidad del squash en develop"
+csmi() { local f="$1" r="$2"; shift 2   # forge · rama según el forge · args extra → el comando de merge que arma
+  ( cd "$CSTOY/r" && CSMI_RAMA="$r" PATH="$CSMI_BIN:$PATH" bash "$CSMSG_SH" --id 5 --message "$CSMI_MSG" --forge "$f" --dry-run "$@" 2>/dev/null ) | tr -s '[:space:]' ' '; }
+for _f in gh:--delete-branch glab:--remove-source-branch; do
+  _fo="${_f%%:*}"; _fl="${_f#*:}"
+  o="$(csmi "$_fo" feat/x --branch feat/x)"
+  case "$o" in *" merge 5 "*"$_fl"*) ok "cerrar-slice ($_fo): una ramita → el merge lleva $_fl" ;; *) bad "cerrar-slice ($_fo): una ramita perdió $_fl; got: $o" ;; esac
+  o="$(csmi "$_fo" DevelopAna --branch feat/x)"
+  case "$o" in *"$_fl"*) bad "cerrar-slice ($_fo): el merge BORRARÍA la mini DevelopAna; got: $o" ;; *" merge 5 "*) ok "cerrar-slice ($_fo): la mini DevelopAna → el merge va sin $_fl" ;; *) bad "cerrar-slice ($_fo): no armó el merge de la mini; got: $o" ;; esac
+done
+# --abrir en GitLab: el flag queda grabado en el MR, así que tampoco puede ir con una mini.
+csab() { ( cd "$CSTOY/r" && CSMI_RAMA="$1" PATH="$CSMI_BIN:$PATH" bash "$CSMSG_SH" --abrir --branch "$1" --forge glab --dry-run 2>&1 ) | grep 'mr create'; }
+o="$(csab feat/x)"; case "$o" in *--remove-source-branch*) ok "cerrar-slice --abrir (glab): una ramita → el MR nace con --remove-source-branch" ;; *) bad "cerrar-slice --abrir: una ramita perdió el borrado; got: $o" ;; esac
+o="$(csab DevelopAna)"; case "$o" in *--remove-source-branch*) bad "cerrar-slice --abrir: el MR de la mini nace marcado para borrarla; got: $o" ;; *"mr create"*) ok "cerrar-slice --abrir (glab): la mini DevelopAna → el MR nace sin --remove-source-branch" ;; *) bad "cerrar-slice --abrir: no armó el MR de la mini; got: $o" ;; esac
+rm -rf "$CSMI_BIN"
+
 # (b3cs-clon) con --repo <slug>, el forge y el gate de gitleaks se deciden DESDE el clon local de ESE slug,
 # no del cwd (que puede ser otro repo/forge). Dos repos HERMANOS: el cwd en un forge, el --repo resuelto al
 # clon del otro. El comando de merge impreso debe nombrar el forge del CLON del slug, no el del cwd (desde un
