@@ -34,13 +34,16 @@ cerrar-slice.sh — arma el merge de un slice a develop (squash, con rastro; --a
                        *gitlab*→glab); host desconocido o sin origin → error (no adivina por la CLI instalada).
   --repo <slug>        org/grupo/repo LITERAL (no una $VAR). Se pasa a glab -R / gh -R.
   --branch <feat/…>    nombre de la ramita (informativo; para el rastro si el mensaje no lo trae — NO lo inventa).
-  --wait-ci            espera a que el pipeline/checks del MR estén en verde ANTES de mergear (acotado).
+  --wait-ci            si el pipeline/checks del MR sigue corriendo, espera a que esté en verde (acotado) y mergea.
   --auto|--auto-merge  encola el merge para cuando pase el pipeline (glab --auto-merge / gh --auto), en vez de
                        mergear al instante. El OK para integrar ya se dio (quien corre esto es quien integra).
   --dry-run            imprime el comando exacto y NO lo ejecuta.
   --abrir              en vez de mergear, ABRE el MR/PR de --branch hacia develop, ejecutando desde el clon local
                        de --repo (aunque el cwd sea otro repo). No pide --id ni mensaje.
   -h|--help            esta ayuda.
+
+El CI se consulta SIEMPRE, con o sin banderas: verde o sin CI → mergea; rojo o ilegible → aborta; pendiente →
+aborta, salvo con --wait-ci (espera) o --auto-merge (encola).
 
 Reglas de la receta (mecanismo de la regla de flujo de git; ya no hay hook que la haga cumplir):
   · SIEMPRE --squash (a develop = 1 commit limpio por slice).
@@ -329,11 +332,10 @@ case "$_base_dst" in
   *)           _err "el #$ID apunta a '$_base_dst', no a develop. cerrar-slice SOLO integra a develop." ;;
 esac
 
-# ── espera de CI (opcional, acotada) — DECIDE por el ESTADO REAL del CI, no por el exit-code ──
-# Causa del FP viejo: corría el chequeo 1× y ante CUALQUIER exit≠0 decía "sigo; revísalo tú" y mergeaba —
-# confundía 4 casos (sin-CI / pendiente / rojo / no-pude-leer) en "procede". Ahora normaliza a UN veredicto
-# y actúa: SINCI/VERDE → mergea · ROJO → ABORTA · PENDIENTE → espera (acotado) · INDET → ABORTA (no mergea a
-# ciegas bajo --wait-ci; un problema de entorno NO se vuelve silencio). Sin --wait-ci, el comportamiento no cambia.
+# ── CI: se consulta SIEMPRE antes de mergear, con o sin banderas; decide su ESTADO REAL, no un exit-code ──
+# SINCI/VERDE → mergea · ROJO → aborta · INDET (no se pudo leer) → aborta, no mergea a ciegas · PENDIENTE → con
+# --wait-ci espera (acotado), con --auto-merge encola, sin banderas aborta. El foro no lo frena por su cuenta:
+# con `--auto-merge=false` glab mergea aunque el pipeline esté fallido.
 _ci_veredicto() {
   # SIN perilla de mock en producción (MEDIO auditoría 2026-10-22): el veredicto sale SOLO del estado REAL del
   # forge; los tests ejercitan esta función con un gh/glab FALSO por PATH (unit-test por extracción, o stub en PATH).
@@ -376,24 +378,28 @@ _gitleaks_gate   # secretos ANTES de integrar (para si halla; .gitleaksignore/.g
 _contraprueba_gate   # pruebas nuevas del slice ⇒ el mensaje cita su rojo contra la base
 _sonda_registro_gate   # registro de auditoría: frena si el repo lo adoptó y hay pruebas sin auditar
 
-if [ "$WAIT_CI" = 1 ]; then
-  echo "cerrar-slice: --wait-ci — comprobando el CI del #$ID antes de mergear…" >&2
-  _ci_max="${CERRAR_SLICE_CI_TIMEOUT:-600}"; _ci_step="${CERRAR_SLICE_CI_POLL:-15}"; _ci_slept=0
-  while :; do
-    _v="$(_ci_veredicto)"
-    case "$_v" in
-      SINCI) echo "cerrar-slice: el MR/repo no tiene pipeline/checks → nada que esperar, procedo." >&2; break ;;
-      VERDE) echo "cerrar-slice: CI en verde → procedo al merge." >&2; break ;;
-      ROJO)  _err "el CI del #$ID está en ROJO (un check falló/se canceló). NO mergeo bajo --wait-ci: arréglalo y reintenta." ;;
-      INDET) _err "no pude determinar el estado del CI del #$ID (API/red/token). NO mergeo a ciegas bajo --wait-ci: deja que el CI sea legible (red/token) y reintenta." ;;
-      PENDIENTE)
-        [ "$_ci_slept" -ge "$_ci_max" ] && _err "el CI del #$ID sigue PENDIENTE tras ${_ci_max}s. NO mergeo bajo --wait-ci: espera a que termine y reintenta."
+echo "cerrar-slice: comprobando el CI del #$ID antes de mergear…" >&2
+_ci_max="${CERRAR_SLICE_CI_TIMEOUT:-600}"; _ci_step="${CERRAR_SLICE_CI_POLL:-15}"; _ci_slept=0
+while :; do
+  _v="$(_ci_veredicto)"
+  case "$_v" in
+    SINCI) echo "cerrar-slice: el MR/repo no tiene pipeline/checks → nada que esperar, procedo." >&2; break ;;
+    VERDE) echo "cerrar-slice: CI en verde → procedo al merge." >&2; break ;;
+    ROJO)  _err "el CI del #$ID está en ROJO (un check falló/se canceló). NO mergeo: arréglalo y reintenta." ;;
+    INDET) _err "no pude determinar el estado del CI del #$ID (API/red/token). NO mergeo a ciegas: deja que el CI sea legible y reintenta." ;;
+    PENDIENTE)
+      if [ "$WAIT_CI" = 1 ]; then
+        [ "$_ci_slept" -ge "$_ci_max" ] && _err "el CI del #$ID sigue PENDIENTE tras ${_ci_max}s. NO mergeo: espera a que termine y reintenta."
         echo "cerrar-slice: CI pendiente… reintento en ${_ci_step}s (llevo ${_ci_slept}s/${_ci_max}s)." >&2
-        sleep "$_ci_step"; _ci_slept=$((_ci_slept + _ci_step)) ;;
-      *) _err "veredicto de CI inesperado ('$_v') — no mergeo bajo --wait-ci." ;;
-    esac
-  done
-fi
+        sleep "$_ci_step"; _ci_slept=$((_ci_slept + _ci_step))
+      elif [ "$AUTO_MERGE" = 1 ]; then
+        echo "cerrar-slice: CI pendiente → encolo el merge para cuando pase." >&2; break
+      else
+        _err "el CI del #$ID sigue PENDIENTE. NO mergeo: usa --wait-ci (espera el verde y mergea) o --auto-merge (lo deja encolado)."
+      fi ;;
+    *) _err "veredicto de CI inesperado ('$_v') — no mergeo." ;;
+  esac
+done
 
 # ── ¿se borra la rama de origen? La que cuenta es la que el FORGE tiene en el MR/PR (es la que borraría), no
 #    solo la de --branch. Una mini se conserva; sin poder leerla, también (no se borra lo que no se identificó).

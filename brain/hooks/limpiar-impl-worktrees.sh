@@ -59,28 +59,58 @@ bz_aviso="$(bz_aviso_base "$ROOT")"
 [ -n "$bz_aviso" ] && echo "  (aviso: $bz_aviso — Base: $base)"   # M-2
 es_zombie() { bz_es_zombie "$ROOT" "$1" "$base" barrido; }  # $1 = rama · modo=barrido → activa la señal (p) presencia-por-contenido
 
-# PROTECCIÓN ANTI-AGENTE-VIVO (GRAVE 2026-10-20, axon-master): un worktree de un agente que ARRANCA sale de
-# la base SIN commits propios todavía → por equivalencia de parche es INDISTINGUIBLE de "ya integrado" → el
-# barrido lo declaraba zombie y, con el árbol LIMPIO (agente entre ediciones), git lo BORRABA con el agente
-# dentro (25 turnos perdidos, EXIT_ENOENT). Fix MÍNIMO y sin aflojar nada: una rama SIN commits propios vs la
-# base (recién creada) + árbol LIMPIO es casi siempre un agente arrancando — o un worktree vacío inofensivo —
-# y NO hay nada integrado que limpiar (0 commits). Se RETIENE antes del veredicto de zombie (que no cambia).
-# El árbol SUCIO NO entra aquí: lo protege el camino SUCIO (git rehúsa el remove + anota el pendiente, C-3).
-# Los zombies REALES (con commits propios, patch-integrados) se barren igual que antes. NO se usa actividad
-# por mtime: retrasaría el barrido de un worktree recién mergeado y es un cambio de contrato fuera de alcance.
-_worktree_recien_nacido() {  # $1=wt $2=rama → 0 si PROTEGER (rama recién nacida de verdad + árbol limpio)
-  local wt="$1" br="$2" n rl
-  n=$(git -C "$ROOT" rev-list --count "$base..$br" 2>/dev/null)
-  case "$n" in ''|*[!0-9]*|0) [ "$n" = 0 ] || return 1 ;; *) return 1 ;; esac   # irresoluble o con commits propios → no
-  # REFLOG (claudio, regresión de 633a732): una rama integrada por FAST-FORWARD o MERGE-COMMIT también queda
-  # 0-ahead + limpia — MISMA huella por rev-list que un recién nacido — pero sus commits SÍ se hicieron en la
-  # rama, así que su reflog tiene entradas de TRABAJO ("commit:"/"merge:"/…) que un recién nacido (solo
-  # "branch: Created from …") NO tiene. El flujo mini-develop (ramita → mini con `git merge` LOCAL) cae justo
-  # aquí. Reflog VACÍO = logging off = NO es el caso del agente vivo (su repo lleva reflog) → no se protege.
-  rl=$(git -C "$ROOT" reflog show --format='%gs' "$br" 2>/dev/null)
+# WORKTREE EN USO: hay dos protecciones, y basta una para conservarlo. El veredicto de zombie no cambia.
+#
+# 1) RECIÉN NACIDO. Una rama recién creada, sin commits, es ancestro de su base e indistinguible de "ya
+# integrada". Se conserva si el árbol está LIMPIO (el sucio lo cubre _intentar_borrar), su reflog no tiene
+# trabajo, y además no trae commits propios contra la base local NI contra la remota, o nació hace menos de
+# CLAUDE_WT_RECIEN_HORAS (24). La base remota cuenta porque bz_es_zombie también la mira: una rama salida de
+# origin/<mini> con la mini local atrás tiene commits "propios" contra la local y aun así se daba por integrada.
+# La edad cubre las bases que aquí no se resuelven (varias minis locales → la base cae a develop).
+_worktree_recien_nacido() {  # $1=wt $2=rama → 0 si PROTEGER
+  local wt="$1" br="$2" rl nacida horas baserem
+  # El reflog distingue al recién nacido de una rama integrada por fast-forward o merge-commit: ambas quedan
+  # sin commits por delante, pero la integrada tiene entradas de TRABAJO. Reflog vacío (logging off) → no se protege.
+  rl=$(git -C "$ROOT" reflog show --date=unix --format='%gs|%gd' "$br" 2>/dev/null)
   [ -n "$rl" ] || return 1
-  printf '%s\n' "$rl" | grep -qE '^(commit|merge|rebase|cherry-pick|pull|am|revert)\b' && return 1   # hubo trabajo en la rama → integrada, no recién nacida
-  [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ]   # solo si el árbol está LIMPIO (el sucio → camino SUCIO)
+  printf '%s\n' "$rl" | grep -qE '^(commit|merge|rebase|cherry-pick|pull|am|revert)\b' && return 1
+  [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || return 1
+  [ "$(git -C "$ROOT" rev-list --count "$base..$br" 2>/dev/null)" = 0 ] && return 0
+  baserem="$(_bz_base_remota "$ROOT" "$base")" \
+    && [ "$(git -C "$ROOT" rev-list --count "$baserem..$br" 2>/dev/null)" = 0 ] && return 0
+  horas="${CLAUDE_WT_RECIEN_HORAS:-24}"; case "$horas" in ''|*[!0-9]*) horas=24 ;; esac
+  nacida=$(printf '%s\n' "$rl" | tail -1 | sed -n 's/.*@{\([0-9]*\)}$/\1/p')
+  [ -n "$nacida" ] && [ $(( $(date +%s) - nacida )) -lt $(( horas * 3600 )) ]
+}
+
+# 2) PROCESO ADENTRO. _worktree_en_uso WT → 0 si hay que conservarlo; el motivo queda en $EN_USO. Mira el cwd
+# de los procesos (no recorre el árbol: `lsof +D` sí lo haría). Si no se puede saber, se CONSERVA. El propio
+# barrido no cuenta: se excluye $$ y los listados corren desde `/`.
+_listar_cwds() {  # → líneas "pid<TAB>ruta"
+  local d p c
+  if [ -d /proc/self ]; then
+    for d in /proc/[0-9]*; do
+      c=$(readlink "$d/cwd" 2>/dev/null) || continue
+      p="${d#/proc/}"; printf '%s\t%s\n' "$p" "$c"
+    done
+  else
+    # LC_ALL: sin locale UTF-8 lsof escapa los acentos (\xc3\xb3) y la ruta no casaría. PATH: el de un hook
+    # lanzado desde la GUI puede no traer /usr/sbin.
+    LC_ALL=en_US.UTF-8 PATH="$PATH:/usr/sbin:/usr/bin" lsof -a -d cwd -Fpn 2>/dev/null \
+      | awk '/^p/{p=substr($0,2)} /^n/{print p "\t" substr($0,2)}'
+  fi
+}
+EN_USO=""
+_worktree_en_uso() {
+  local dir cwds pid
+  EN_USO=""
+  dir="$(cd "$1" 2>/dev/null && pwd -P)" || return 1   # ya no existe: no hay nada que proteger
+  cwds="$(cd / && _listar_cwds)"
+  if [ -z "$cwds" ]; then EN_USO="no pude ver qué procesos lo usan"; return 0; fi
+  pid="$(printf '%s\n' "$cwds" | YO="$$" DIR="$dir" awk -F'\t' \
+    '$1!=ENVIRON["YO"] && ($2==ENVIRON["DIR"] || index($2, ENVIRON["DIR"] "/")==1) {print $1; exit}')"
+  [ -n "$pid" ] || return 1
+  EN_USO="el proceso $pid está trabajando adentro"
 }
 
 # _intentar_borrar WT — C-3: SIN --force primero (git rehúsa solo si hay cambios sin commitear/untracked).
@@ -119,15 +149,18 @@ while IFS= read -r line; do
         echo "  PROTEGIDA (no se toca — $BZ_PROT_RAZON): $wt ($br)"
         continue
       fi
-      # GRAVE 2026-10-20: un worktree de rama RECIÉN NACIDA (0 commits propios) con árbol LIMPIO no se barre
-      # aunque parezca integrada por equivalencia de parche — sería borrarle el árbol a un agente que apenas
-      # arrancó. Va ANTES del veredicto de zombie, que no cambia (el árbol sucio cae al camino SUCIO).
       if _worktree_recien_nacido "$wt" "$br"; then
         activos=$((activos+1))
         echo "  ACTIVO (no se toca — rama sin commits propios + árbol limpio: agente recién arrancado): $wt ($br)"
         continue
       fi
       if es_zombie "$br"; then
+        # se mira justo antes de borrar: es_zombie puede tardar (consulta el foro) y alguien pudo entrar
+        if _worktree_en_uso "$wt"; then
+          activos=$((activos+1))
+          echo "  EN USO (no se toca — $EN_USO): $wt ($br)"
+          continue
+        fi
         if [ "$DRY" = 1 ]; then
           # dry-run: cuenta IGUAL que el modo real para que el RESUMEN cuadre. Un zombie con árbol SUCIO git
           # rehusaría borrarlo (el real lo cuenta como 'sucio conservado', no 'zombie'); antes el dry-run lo
@@ -188,4 +221,4 @@ EOF_PEND
     fi
   fi
 fi
-echo "limpiar-worktrees: $borrados zombie(s), $dejados vivo(s) conservado(s), $activos activo(s)/recién-nacido(s) conservado(s), $protegidas protegido(s), $sucios sucio(s) conservado(s), $indeterminados indeterminado(s), $detached detached(s)."
+echo "limpiar-worktrees: $borrados zombie(s), $dejados vivo(s) conservado(s), $activos en uso o recién nacido(s) conservado(s), $protegidas protegido(s), $sucios sucio(s) conservado(s), $indeterminados indeterminado(s), $detached detached(s)."

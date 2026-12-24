@@ -114,11 +114,17 @@ logwt="$stampdir/${slug}.worktrees.log"
 # el ÉXITO del lanzamiento, no el INTENTO — antes el stamp se sellaba ANTES de `lanzar()` y, si el spawn
 # fallaba, el reloj de 24 h ya estaba quemado y nadie lo notaba (el repo se quedaba sin barrer un día).
 lanzar() {
+  # El lanzador espera parado en `/`, no en ROOT: si ROOT es un worktree recién mergeado, limpiar.sh worktrees
+  # lo vería a él adentro y lo conservaría por "en uso".
+  # Y si ese worktree se borra, las ramas se barren desde el principal: ROOT ya no existe.
+  local raiz dir principal
+  raiz="$(cd "$ROOT" && pwd -P)" && dir="$(cd "$(dirname "$0")" && pwd -P)" || return 1
+  principal="$(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree ##p' | head -1)"
   # A-5: SECUENCIAL, no paralelo — worktrees PRIMERO (libera worktrees zombie, con eso las ramas que
   # retenían dejan de estar protegidas) y ramas DESPUÉS, en la MISMA pasada. Sigue siendo background
   # (nohup … &): no bloquea el turno ni el arranque de sesión.
   if [ -f "$LIMPIAR_WT" ]; then
-    ( cd "$ROOT" && nohup bash -c 'bash "$1" worktrees >"$2" 2>&1; bash "$3" ramas >"$4" 2>&1' _ "$LIMPIAR_WT" "$logwt" "$LIMPIAR" "$log" & ) >/dev/null 2>&1 || return 1
+    ( cd / && nohup bash -c '(cd "$1" && exec bash "$2" worktrees) >"$3" 2>&1; if cd "$1" 2>/dev/null || cd "$5"; then exec bash "$2" ramas >"$4" 2>&1; fi' _ "$raiz" "$dir/limpiar.sh" "$logwt" "$log" "$principal" & ) >/dev/null 2>&1 || return 1
   else
     ( cd "$ROOT" && nohup bash "$LIMPIAR" ramas >"$log" 2>&1 & ) >/dev/null 2>&1 || return 1
   fi

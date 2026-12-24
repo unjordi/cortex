@@ -1473,6 +1473,62 @@ printf '%s' "$gvout" | grep -qE 'DEJADO.*feat/viva' \
   || bad "b3-grave 6: no conservó la rama con commits sin integrar; got: $gvout"
 rm -rf "$GVROOT"
 
+# (b3-uso) Un agente trabaja en su worktree y el barrido (que lanza su propio arranque de sesión) no se lo borra; lo
+# integrado y vacío sí se barre. Se mira la CARPETA y la RAMA después de barrer de verdad, no el reporte. El clon tiene
+# su mini un commit atrás de origin, como queda tras un fetch sin pull. La ruta lleva acento y espacio.
+echo ""
+echo "== (b3-uso) limpiar-worktrees: no borra un worktree en uso ni recién creado; sí el integrado sin nadie adentro =="
+USTMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/brain-uso.XXXXXX")" && pwd -P)"; USROOT="$USTMP/código wt"; mkdir -p "$USROOT"; USO="$USROOT/origen"; USR="$USROOT/repo"
+usg() { git -c user.email=t@t -c user.name=t "$@" >/dev/null 2>&1; }
+usc() { printf '%s\n' "$2" > "$1/$2.txt"; usg -C "$1" add "$2.txt"; usg -C "$1" commit -qm "$2"; }   # dir · nombre → un commit
+usbarre() { ( cd "$1" && shift && env -u LC_ALL -u LANG "$@" bash "$HOOKS/limpiar.sh" worktrees 2>&1 ); }   # dir · VAR=x…
+usrama() { git -C "$USR" rev-parse -q --verify "refs/heads/$1" >/dev/null; }
+usg init -q -b develop "$USO"; usc "$USO" base; usg -C "$USO" checkout -q -b DevelopAna; usc "$USO" a
+usg clone -q -b DevelopAna "$USO" "$USR"; usg -C "$USR" branch develop origin/develop
+for _w in ocupada sola; do   # integradas de verdad, con commits propios: una con un proceso adentro y otra sola
+  usg -C "$USR" worktree add -b "feat/$_w" "$USROOT/$_w" DevelopAna; usc "$USROOT/$_w" "$_w"
+  usg -C "$USR" merge --no-ff -m "merge $_w" "feat/$_w"
+done
+usc "$USO" b; usg -C "$USR" fetch -q
+usg -C "$USR" worktree add -b feat/nueva "$USROOT/nueva" origin/DevelopAna
+mkdir -p "$USROOT/ocupada/sub"
+( cd "$USROOT/ocupada/sub" && exec sleep 120 ) >/dev/null 2>&1 & USPID=$!
+[ "$(git -C "$USR" rev-list --count DevelopAna..feat/nueva 2>/dev/null)" = 1 ] && [ -d "$USROOT/sola" ] && kill -0 "$USPID" 2>/dev/null \
+  && ok "b3-uso(teeth): feat/nueva sale de origin/DevelopAna con la mini local atrás, y hay un proceso en feat/ocupada" || bad "b3-uso(teeth): escenario mal armado"
+usout="$(usbarre "$USROOT/nueva")"   # desde DENTRO del worktree nuevo, como el arranque de sesión del agente
+[ -d "$USROOT/nueva" ] && ok "b3-uso: el worktree recién creado desde origin/<mini> sobrevive con la mini local atrás" || bad "b3-uso: BORRÓ el worktree recién creado; got: $usout"
+[ -d "$USROOT/ocupada" ] && ok "b3-uso: el worktree con un proceso adentro sobrevive aunque su rama ya esté integrada" || bad "b3-uso: BORRÓ un worktree con un proceso adentro; got: $usout"
+[ -d "$USROOT/sola" ] && bad "b3-uso: dejó de barrer un worktree integrado sin nadie adentro; got: $usout" || ok "b3-uso: el worktree integrado y sin nadie adentro se barre"
+( cd "$USR" && bash "$HOOKS/limpiar.sh" ramas --no-fetch >/dev/null 2>&1 )
+usrama feat/nueva && usrama feat/ocupada && ok "b3-uso: el barrido de ramas tampoco borra las de los worktrees conservados" || bad "b3-uso: el barrido de ramas borró la rama de un worktree conservado"
+usrama feat/sola && bad "b3-uso: la rama integrada sin worktree no se barrió" || ok "b3-uso: la rama integrada que quedó sin worktree se barre"
+kill "$USPID" 2>/dev/null; wait "$USPID" 2>/dev/null
+usout="$(usbarre "$USR")"
+[ -d "$USROOT/ocupada" ] && bad "b3-uso: el proceso ya salió y el worktree integrado sigue sin barrerse; got: $usout" || ok "b3-uso: al salir el proceso, el worktree integrado se barre"
+# dos minis locales y HEAD en ninguna: la base cae a develop, donde la mini entró por squash. Ninguna cuenta de
+# commits da 0; protege la edad de la rama, y esa protección vence.
+usg -C "$USR" branch DevelopBeto develop; usg -C "$USR" checkout -q -b otra develop
+usg -C "$USO" checkout -q develop; usg -C "$USO" merge --squash DevelopAna; usg -C "$USO" commit -qm "squash de la mini"; usg -C "$USR" fetch -q
+usout="$(usbarre "$USR")"
+[ -d "$USROOT/nueva" ] && ok "b3-uso: recién creada desde otra mini que la base resuelta → sobrevive por su edad" || bad "b3-uso: BORRÓ una rama recién creada desde otra mini; got: $usout"
+usout="$(usbarre "$USR" CLAUDE_WT_RECIEN_HORAS=0)"
+[ -d "$USROOT/nueva" ] && bad "b3-uso: vencida la edad, el worktree integrado sin trabajo no se barre; got: $usout" || ok "b3-uso: vencida la edad, se barre"
+# sin forma de ver los procesos, conserva
+usg -C "$USR" checkout -q DevelopAna; usg -C "$USR" branch -D DevelopBeto
+usg -C "$USR" worktree add -b feat/ciega "$USROOT/ciega" DevelopAna; usc "$USROOT/ciega" ciega; usg -C "$USR" merge --no-ff -m c feat/ciega
+mkdir -p "$USTMP/hooks" "$USTMP/home"; cp "$HOOKS"/*.sh "$USTMP/hooks/"
+sed 's/^_listar_cwds() {.*/_listar_cwds() { return 0/' "$HOOKS/limpiar-impl-worktrees.sh" > "$USTMP/hooks/limpiar-impl-worktrees.sh"
+usout="$( cd "$USR" && bash "$USTMP/hooks/limpiar.sh" worktrees 2>&1 )"
+[ -d "$USROOT/ciega" ] && ok "b3-uso: si no puede ver los procesos, conserva" || bad "b3-uso: sin poder ver los procesos BORRÓ; got: $usout"
+# el disparo real tras un merge corrido DESDE el worktree que se integró: el lanzador no se cuenta a sí mismo
+jq -n --arg d "$USROOT/ciega" '{tool_name:"Bash",cwd:$d,tool_input:{command:"gh pr merge 1 --squash"}}' \
+  | ( cd / && HOME="$USTMP/home" CLAUDE_CONFIG_DIR="$USTMP/home/.claude" CLAUDE_PROJECT_DIR="$USR" bash "$HOOKS/barrer-ramas.sh" >/dev/null 2>&1 )
+_i=0; while [ "$_i" -lt 150 ] && usrama feat/ciega; do _i=$((_i+1)); sleep 0.1; done
+usout="$(cat "$USTMP"/home/.claude/memory/.barrer-ramas/*.log 2>/dev/null)"
+[ -d "$USROOT/ciega" ] && bad "b3-uso: tras el merge, no barrió el worktree integrado desde el que se lanzó; got: $usout" || ok "b3-uso: tras un merge desde el propio worktree, ese worktree se barre"
+usrama feat/ciega && bad "b3-uso: borrado el worktree desde el que se lanzó, no barrió su rama; got: $usout" || ok "b3-uso: y su rama se barre en la misma pasada"
+rm -rf "$USTMP"
+
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (b3c) limpiar-ramas: barre ramas LOCALES integradas (squash) y CONSERVA trabajo vivo + protegidas =="
 # El squash rompe `git branch -d` (la rama no queda de ancestro) y `fetch --prune` no toca ramas locales
@@ -2395,7 +2451,7 @@ CSB_MSG="corrige el calculo del IVA en las facturas sumando el impuesto por line
 # La base ya NO se mockea por env (MEDIO mock-env 2026-10-22): un gh FALSO por PATH devuelve el baseRefName
 # deseado ($1); vacío = base irresoluble (gh sin salida) → el script ABORTA ("no pude verificar la base").
 csb() {
-  if [ -n "$1" ]; then printf '#!/usr/bin/env bash\necho %s\n' "$1" > "$CSB_BIN/gh"
+  if [ -n "$1" ]; then printf '#!/usr/bin/env bash\ncase "$*" in *checks*) echo "[]" ;; *) echo %s ;; esac\n' "$1" > "$CSB_BIN/gh"
   else printf '#!/usr/bin/env bash\nexit 0\n' > "$CSB_BIN/gh"; fi
   chmod +x "$CSB_BIN/gh"
   ( cd "$CSTOY/r" && PATH="$CSB_BIN:$PATH" bash "$CSMSG_SH" --id 5 --message "$CSB_MSG" --forge gh --dry-run 2>&1 )
@@ -2418,7 +2474,7 @@ rm -rf "$CSB_BIN"
 CSMI_BIN="$(mktemp -d "${TMPDIR:-/tmp}/csmi.XXXXXX")"; printf '#!/usr/bin/env bash\nexit 0\n' > "$CSMI_BIN/gitleaks"
 cat > "$CSMI_BIN/gh" <<'STUB'
 #!/usr/bin/env bash
-case "$*" in *baseRefName*) echo develop ;; *headRefName*) printf '%s\n' "$CSMI_RAMA" ;; esac
+case "$*" in *baseRefName*) echo develop ;; *headRefName*) printf '%s\n' "$CSMI_RAMA" ;; *checks*) echo '[]' ;; esac
 STUB
 cat > "$CSMI_BIN/glab" <<'STUB'
 #!/usr/bin/env bash
@@ -2459,7 +2515,7 @@ CSFC_BIN="$(mktemp -d "${TMPDIR:-/tmp}/csfcbin.XXXXXX")"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$CSFC_BIN/gitleaks"; chmod +x "$CSFC_BIN/gitleaks"
 # gh FALSO: baseRefName=develop (base-check) y headRefName VACÍO — así el gate de gitleaks no resuelve rama del
 # forge y cae a base..HEAD de la rama actual (sin `git fetch` a la URL del origin, que colgaría offline).
-printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; esac\n' > "$CSFC_BIN/gh"; chmod +x "$CSFC_BIN/gh"
+printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$CSFC_BIN/gh"; chmod +x "$CSFC_BIN/gh"
 # glab FALSO: target_branch=develop (base-check); SIN source_branch → rama del forge vacía (mismo motivo).
 printf '#!/usr/bin/env bash\necho %s\n' "'{\"target_branch\":\"develop\"}'" > "$CSFC_BIN/glab"; chmod +x "$CSFC_BIN/glab"
 # dos repos hermanos bajo $CSFC: uno con origin github (slug org/bar-gh), otro con origin gitlab (slug org/foo-gl).
@@ -8248,12 +8304,11 @@ echo ""
 # 3 OS — RETIRADO de la suite (symbol/prose-greps + syntax-checks de scripts que manejan una GUI REMOTA,
 # no ejecutables en el host CI) → al Checklist QA Windows/plataforma (estado-proyecto.md).
 
-# ── cerrar-slice --wait-ci: el veredicto de CI gobierna merge/abort (A2) ──
-# Causa del FP viejo: mergeaba ante CUALQUIER exit≠0 del chequeo (confundía sin-CI/pendiente/rojo/no-leído).
-# Ahora normaliza a UN veredicto y actúa. Prueba AMBAS direcciones vía el mock (sin red/forge) + --dry-run
-# (no mergea): VERDE/SINCI → PROCEDE (llega al "correría"); ROJO/INDET/PENDIENTE → ABORTA (exit≠0).
+# ── cerrar-slice: el estado real del CI gobierna el merge, con y sin banderas ──
+# Quien integra un slice nunca mete a develop algo con el CI en rojo, y sí integra lo que está en verde. Se mira si
+# el script llega a armar el comando de merge (--dry-run), con el foro falso respondiendo cada estado.
 echo ""
-echo "== cerrar-slice --wait-ci: el estado real del CI gobierna merge/abort (A2) =="
+echo "== cerrar-slice: el estado real del CI gobierna el merge (gh y glab, con y sin banderas) =="
 CS="$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh"
 if [ -f "$CS" ]; then
   CSBIN="$FAKEHOME/csbin"; mkdir -p "$CSBIN"
@@ -8277,7 +8332,16 @@ case "$*" in
   *) exit 0 ;;
 esac
 GHCI
-  chmod +x "$CSBIN/gh"
+  cat > "$CSBIN/glab" <<'GLCI'
+#!/usr/bin/env bash
+# `mr view -F json`: la base y el pipeline salen del mismo objeto. INDET = un estado que el script no conoce.
+case "$(cat "$CSCI_STATE" 2>/dev/null)" in
+  VERDE) p='{"status":"success"}' ;; SINCI) p=null ;; ROJO) p='{"status":"failed"}' ;;
+  PENDIENTE) p='{"status":"running"}' ;; *) p='{"status":"raro"}' ;;
+esac
+printf '{"source_branch":"feat/x","target_branch":"develop","pipeline":%s}\n' "$p"
+GLCI
+  chmod +x "$CSBIN/gh" "$CSBIN/glab"
   CSST="$FAKEHOME/csci-state"
   _csmsg='Afina el wait-ci para decidir por el estado real del CI del MR. Rama: fix/x MR: !999'
   # HERMETICIDAD (claudio 2026-10-22): corre en un TOY REPO en feat/x, no en el repo de la suite (en CI es un
@@ -8288,18 +8352,27 @@ GHCI
     git checkout -q -b develop; printf 'b\n' > b.txt; git add b.txt; git commit -qm b
     git remote add origin "$CSWTOY/o.git"; git push -q origin develop
     git checkout -q -b feat/x; printf 'x\n' > x.txt; git add x.txt; git commit -qm x ) >/dev/null 2>&1
-  _cs() { printf '%s' "$1" > "$CSST"; ( cd "$CSWTOY/r" && CSCI_STATE="$CSST" CERRAR_SLICE_CI_TIMEOUT=0 PATH="$CSBIN:$PATH" \
-            bash "$CS" --id 999 --forge gh --message "$_csmsg" --wait-ci --dry-run 2>/dev/null ); }
-  for v in VERDE SINCI; do
-    if _cs "$v" | grep -q 'correría'; then ok "cerrar-slice wait-ci: $v → procede al merge"
-    else bad "cerrar-slice wait-ci: $v debió PROCEDER y no llegó a armar el merge"; fi
+  _cs() { local v="$1" f="$2"; shift 2   # estado · forge · banderas → el comando de merge que arma (vacío si aborta)
+    printf '%s' "$v" > "$CSST"
+    ( cd "$CSWTOY/r" && CSCI_STATE="$CSST" CERRAR_SLICE_CI_TIMEOUT=0 PATH="$CSBIN:$PATH" \
+        bash "$CS" --id 999 --forge "$f" --branch feat/x --message "$_csmsg" --dry-run "$@" 2>"$CSST.err" ) | tr -s '[:space:]' ' '; }
+  for _fo in gh glab; do
+    for _fl in '' --wait-ci --auto-merge; do
+      for v in VERDE SINCI ROJO INDET PENDIENTE; do
+        case "$v:$_fl" in VERDE:*|SINCI:*|PENDIENTE:--auto-merge) _esp=mergea ;; *) _esp=aborta ;; esac
+        # shellcheck disable=SC2086
+        case "$(_cs "$v" "$_fo" $_fl)" in *" merge 999 "*) _got=mergea ;; *) _got=aborta ;; esac
+        if [ "$_got" = "$_esp" ]; then ok "cerrar-slice ($_fo) CI $v, ${_fl:-sin bandera} → $_esp"
+        else bad "cerrar-slice ($_fo) CI $v, ${_fl:-sin bandera}: $_got y debía ser $_esp; $(tail -1 "$CSST.err")"; fi
+      done
+    done
+    # pendiente sin bandera: quien integra se entera de las dos salidas que tiene
+    _cs PENDIENTE "$_fo" >/dev/null
+    if grep -q -- '--wait-ci' "$CSST.err" && grep -q -- '--auto-merge' "$CSST.err"; then ok "cerrar-slice ($_fo) CI PENDIENTE sin bandera → dice que uses --wait-ci o --auto-merge"
+    else bad "cerrar-slice ($_fo) CI PENDIENTE sin bandera: no dice qué hacer; got: $(tail -1 "$CSST.err")"; fi
   done
-  for v in ROJO INDET PENDIENTE; do
-    if _cs "$v" >/dev/null 2>&1; then bad "cerrar-slice wait-ci: $v debió ABORTAR (exit≠0) y procedió"
-    else ok "cerrar-slice wait-ci: $v → aborta, no mergea"; fi
-  done
-  if _cs ROJO | grep -q 'correría'; then bad "cerrar-slice wait-ci: ROJO llegó a armar el merge (debió abortar antes)"
-  else ok "cerrar-slice wait-ci: ROJO aborta ANTES de armar el merge"; fi
+  case "$(_cs PENDIENTE gh --auto-merge) " in *" --auto "*) ok "cerrar-slice (gh) CI PENDIENTE con --auto-merge → encolado, no inmediato" ;; *) bad "cerrar-slice (gh) CI PENDIENTE con --auto-merge: no encola" ;; esac
+  case "$(_cs PENDIENTE glab --auto-merge) " in *" --auto-merge "*) ok "cerrar-slice (glab) CI PENDIENTE con --auto-merge → encolado, no inmediato" ;; *) bad "cerrar-slice (glab) CI PENDIENTE con --auto-merge: no encola" ;; esac
   rm -rf "$CSWTOY"
 else
   bad "cerrar-slice: no encuentro $CS"
