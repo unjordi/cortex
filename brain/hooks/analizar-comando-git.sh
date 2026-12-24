@@ -43,6 +43,26 @@ acg__augmenta_path
 # consumidor) y los spans entrecomillados de un EJECUTOR reinyectados; el resto de comillas (dato) las
 # quita acg_despoja_comillas (abajo), que ahora es un WRAPPER de esta función — cada caller que ya la usaba
 # (16 sitios en esta lib + 3 hooks) hereda el fix sin tocar su propio código.
+# Una comilla que es DATO (un `-m "…"`, un grep) puede traer adentro el texto de un ejecutor: `-m "nunca bash -c
+# \"git reset --hard\""`. Eso no corre. Aquí se quitan las comillas INTERNAS de esos spans, para que la reinyección
+# de abajo no lo tome por código. El span de un ejecutor real (eval, bash -c) se entrega sin sus comillas, como lo
+# recibe el shell que lo corre (`\"` → `"`). Con una comilla sin cerrar, el texto se deja como está.
+acg__aplana_dato_citado() {   # $1=texto → spans de dato sin comillas adentro; spans de ejecutor, abiertos
+  printf '%s' "$1" | tr '\n' '\001' | awk '
+    BEGIN{ sp="[ \t\001]"; nsp="[^ \t\001]"
+      ej="(^|" sp ")(eval|(" nsp "*/)?(bash|sh|zsh|dash|ksh)(\\.exe)?(" sp "+(-[oO]" sp "+" nsp "+|--(rcfile|init-file)" sp "+" nsp "+|--[A-Za-z][A-Za-z0-9-]*|-[A-Za-z]+))*" sp "+-[A-Za-z]*c(" sp "+--)?)" sp "+$" }
+    { n=length($0); out=""; q=""
+      for(i=1;i<=n;i++){ c=substr($0,i,1)
+        if(q==""){
+          if(c=="\\"){ out=out c substr($0,i+1,1); i++; continue }
+          if(c=="\"" || c=="\047"){ q=c; crudo=""; plano=""; cod=(out ~ ej); continue }
+          out=out c; continue }
+        if(c==q){ out=out (cod ? crudo : q plano q); q=""; continue }
+        if(c=="\\" && q=="\""){ d=substr($0,i+1,1); i++; if(d=="\"") crudo=crudo d; else { crudo=crudo c d; plano=plano c d }; continue }
+        crudo=crudo c; if(c!="\"" && c!="\047") plano=plano c }
+      print (q=="" ? out : $0) }' | tr '\001' '\n'
+}
+
 acg_segmentos_ejecutables() {   # $1=cmd → texto con heredocs resueltos + comillas de EJECUTOR reinyectadas
   local cmd="$1" t
   t=$(printf '%s' "$cmd" | awk -v sq="'" -v dq='"' '
@@ -67,6 +87,7 @@ acg_segmentos_ejecutables() {   # $1=cmd → texto con heredocs resueltos + comi
       }
       print
     }')
+  t=$(acg__aplana_dato_citado "$t")
   # Spans entrecomillados precedidos de un EJECUTOR → REINYECTA el contenido SIN comillas (es código). El resto
   # de comillas (dato) las quita acg_despoja_comillas. DOS ejecutores: (1) `eval "…"`; (2) un SHELL (bash/sh/
   # zsh/dash/ksh, con ruta o env delante) con `-c` en CUALQUIER bundle de flags que termine en c (`-lc`,`-ec`,

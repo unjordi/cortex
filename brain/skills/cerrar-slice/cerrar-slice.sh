@@ -409,11 +409,12 @@ elif _es_mini "$_origen"; then _borra=0; _ramamsg="conservando la mini $_origen"
 
 # ── arma el comando de merge (recetas GEMELAS glab↔gh) ──
 # Con --auto-merge, encola el merge para cuando pase el pipeline (glab `--auto-merge`, gh `--auto`); el OK del
-# usuario para integrar ya se dio (es quien corre cerrar-slice). Sin él, el merge es inmediato.
+# usuario para integrar ya se dio (es quien corre cerrar-slice). Sin él, el merge es inmediato: a glab hay que
+# pedírselo con `--auto-merge=false`, porque por default encola siempre que el MR tenga pipeline (glab 1.103.0).
 if [ "$FORGE" = glab ]; then
   set -- glab mr merge "$ID" --squash --squash-message "$MSG" --yes
   [ "$_borra" = 1 ] && set -- "$@" --remove-source-branch
-  [ "$AUTO_MERGE" = 1 ] && set -- "$@" --auto-merge
+  if [ "$AUTO_MERGE" = 1 ]; then set -- "$@" --auto-merge; else set -- "$@" --auto-merge=false; fi
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 else
   # gh: el subject es la 1ª línea; el body, el resto (la convención pone el resumen curado en el body).
