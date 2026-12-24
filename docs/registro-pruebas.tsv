@@ -58,3 +58,65 @@ b3fe846ecccfb822063ddd49d3695b0fc6328187313e59d373291140757fe7c7	lg: NO frenó c
 0217ed4064432849e44d9fa854efdb922c6a1c04147c02496b6bb0e565d8a784	dg-frescura: snapshot rancio dio DG_NIVEL='$DG_NIVEL' (esperaba metered)	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 6172d139a38c1b7831b82a0a3a447865b94153e9d91c86fde3d543f9a3bfab59	dg-frescura: stale:true dio '$DG_NIVEL'	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 74996b70535cd6c2c04ccfb6e61d19a19e5cc1985686d50e767344e929575576	dg-frescura control: fresco dio '$DG_NIVEL' (esperaba incluido)	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+4874377873c17d4fa1804a83a3d74934d065556c40d460363db0ebcab0f155e6	es_merge_mr: NO reconoció → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+f99fee3078b0f2d968ac4ebeec4ebaa6c9e49936f2643d882a3c0982d9437b3e	es_merge_mr: contó como merge → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+ea73e2f8cdea2d1bc780d5dbaa23a877fea2d2f3f9ef895c17aab951a3009d16	proteger-arbol avisó sin riesgo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+ef4045e58f3dea52ddda34d1063824a9ad4a24f5007ed699cbb226ed4d844caf	proteger-arbol NO avisó con commit en riesgo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+88c3b4325f783271dd40847fb3f834fa40bba58a6a0a1b524aba54ddb8575be4	proteger-arbol reaccionó a no-destructivo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+6f2df83f8eac94691446d36d2cf8719315fdf6ad8768404eec8521ff82526947	proteger-arbol matcheó texto entrecomillado; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+04ea6704213c058bb4e9ba9f5de0e29d619c8ba758f4f1566d0a25ca1d72f6fa	H14: no suprimió el reset a la propia rama; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+cd6d722ac21f18b55a3f54579db8022c4d66abe470e95a8fa653d17136342896	H14: no suprimió el reset a base; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+f320e32c79e51f16768185cea603725a54bada5584b0a952ceb0b08179339140	H14: aislado hacia otro objetivo no dio nota suave; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+b623c95a5186300384ac88174085a594604d44d34dc584998470e9b4d3aea1de	proteger-arbol avisó al borrar rama ancestro; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+10e68cf8d62395baa86261b1d0f36f2bdd1ceba67a8d889d176296cbb46fa36c	proteger-arbol avisó al borrar rama squash-equivalente; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+382028c271de67a9dbca35513994b096923fe9885093b864cbda294f1e86edda	proteger-arbol NO avisó al borrar rama con trabajo vivo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+bdae0b341ba5517da071c5d2e3fee31830b50b0bab189832cedf64e88ecc5a74	proteger-arbol #13: 'git branch $_f13' no detectó el borrado de una rama con trabajo vivo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+12155b24191b609ab28362901572d5dae349afe66dec0bf8f65efc7727751eed	proteger-arbol #13: '-df' de una zombie avisó en falso; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+2381985eb9ad80616afa9c5be9ac9a8eb55d02ee6a81d6226c5eb484817b36d9	proteger-arbol #13: '--edit-description' cayó al path de orfandad (FP del pre-filtro); got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+8e22958034e336f91dee5ce55110a733fc74b9bf2042c00bfaaf5cc5da1d96cb	proteger-arbol #4-BAJO: un nombre de rama entrecomillado silenció el aviso; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+f91f82f01406b9b68221e3b24019096137f09e328e64dcdce5cf123cbd0cc9f5	proteger-arbol #4-BAJO: un glob entrecomillado silenció el aviso; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+69609c384270a8d8a8ced68e22f13e29a9a828c49fdde962e1e3e36f93b81268	proteger-arbol #4-BAJO: una zombie entrecomillada avisó en falso; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+b7eeccb58e6aad7a5aa867a489f2084ba7b14fadfd818dd9404122afbed795da	proteger-arbol M5: flag-order '$_m5' no detectó el borrado; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+7e835129b66ff518443e4653a05aa6ceaa3e4ed718072d4ba7ef73d3c3baf36e	proteger-arbol M5: 'git -C . branch -D' no detectó el borrado; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+e906222b0052f47ff1a99b00d629a64c488e1acdbaee0a49a3ed6369977a9048	proteger-arbol M5: '$_m5w' no detectó el borrado; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+47b7e69726a51b87655ee1268d59235c3344f293883ba3ed34dcdcc9c4204e28	proteger-arbol M5: FP — un git branch sin flag de borrado avisó; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+c7b6fb12aca8e0b21e9385bb4d335d28406b1052bde617a002ef4dde76a2de7e	proteger-arbol matcheó texto de un heredoc; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+9c5c1ef35e9b488c8530f53938e67d5e30a2607e65367c78caa9a5af8e1eea91	proteger-arbol matcheó heredoc <<'EOF'; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+16168d837534da2efc57d96f014a10e31799c2028ed38f8a743db2af0c76aa92	el filtro de heredoc cegó un reset real; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+7c640caeb818186f3242d37a40f0c112ed47ecb1ec54e41770a7955a28c179c6	proteger-arbol: reset --hard origin/develop calló con trabajo propio; got: $o1 / $o3	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+34c868e403ad585ed276da922c92b3a62a26f2ae87672cc42b157a43671f1b9c	proteger-fuente: no avisó del hook instalado; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+bdb91a0646b57084a463127860cfd7917971d0d92bf1357aba16f8a67649c497	proteger-fuente: no avisó/no nombró la fuente de la skill; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+4eba9c6dbbb4d7b9819eb76d4bcc898af9df7e68cb6c14e8afb5af23371d21ff	proteger-fuente: avisó de un hook local; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+4ee127c20e5eeb7b4d66658a5dd2dd836fc54682f3dd79569cc3b16289cef019	proteger-fuente: reaccionó fuera de alcance; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+25e582c4d66bcd6f72a4750c7078b90f7646f3e08faabeb3ff634dcf4f2ae798	proteger-fuente: el escape no calló; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+839b58644e47c29ce743f350ae1aeb4cec234d932be05c84f50b9e349e36f368	proteger-fuente: no falló abierto sin jq; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+897e1a57cdded2dd5030117cc973181e7d98e44ba869c775cfe88bcdaa9f4e8a	proteger-fuente: no avisó del clon infra; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+8e8990cb670321691e6d918d73877ba0f5f14f3eb0b23b5fa7fd987c431a6f06	proteger-fuente: no avisó del clon infra pre-rename; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+f721d5dd4b59c747a2a118a7bbecace5c34d0cd77022aa662a604a70fafaab1f	proteger-fuente: avisó de un clon de desarrollo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+38b2caad9c7c353ce37148dddc1617cf9fd3d7871bfa44683666e008ddc873e4	proteger-fuente settings: no avisó al decablear un hook del cerebro; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+1151533579554651e1e0e7c1134b90194fab3f7edcc3aa3ad234c96b8376891c	proteger-fuente settings: no avisó al desactivar un hook vía .sh.off (subcadena evadió); got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+4b2e24b4ab8b41458766790efc04da147021af80578e01c4ec45f30258f79306	proteger-fuente settings: no avisó al agregar un escape de guard; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+6aa13d7cb2eef8d069e4433642c8a52e3de3f821edc7200a00d8d65b3dc0f073	proteger-fuente settings: no avisó al agregar una perilla ACG_* por env; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+a2bdee1bb2eea7f1f9121a4d53dd5d741f0cefdf8d2726dd8cc2099ed094ccb2	proteger-fuente settings: FP en un permiso legítimo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+aaa6491c9a5d32ceb9210be57a53ca66a884b01937f6b1a98ae4573f655a1c6b	proteger-fuente settings: FP al cambiar el tema; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+a0ea5e764fc999ca218e051e839845c91a61d324a810465b2854f7e262e642ca	verificar-cerebro drift: no reportó 'sin drift'; got: $dvout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+eab41b2247e6d1eeedc7d9f7cf13c8da45c25e163787e5766abb35382884b993	verificar-cerebro drift: no listó beta.sh; got: $dvout2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+a0f658165433e738b8d0cc7129dae19b95d2ee2435d91792ea57c280e8d67480	verificar-cerebro drift: no marcó la dirección; got: $dvout2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+a52d29724da3a07ebf58fa29038e80692c94e3a6d794812279854425bcf68889	verificar-cerebro drift: reportó un archivo LOCAL sin fuente (falso positivo); got: $dvout2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+43587f07a7aacf9668de21ed7e8036cdbf02575c163f074e8ea5de089bcf3e5c	vfc-E: no detectó git-branch-guard (la denylist sigue fija en precompact-volcar-estado)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+56d84c974b2819f70672c6fb58fd5c5c6c4627cc0bc16e6ace9f6caf53ed2292	vfc-E: FP — avisó sobre una NOTA DE RETIRO legítima de git-branch-guard	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+32e476a34aab8b76fbbf07eacde4ac937b1252b2f656a005e439d56624fb780c	cementerio add: ID no determinista (got '$id1' want '$want')	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+b24604bb51e46fa89f2b35bba31fcc285bba76374b91b1417c435b76823a950a	cementerio add: no sembró header/entrada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+c13b79e50eee2da99d84eaa5ab51ac0411313160f8501d853f6ab28e38496667	cementerio add: duplicó la lápida (n=$n)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+f6a5c607938fe2f9bf8703d9003e4de009ec7ba3a24a86608ed5bdce1f3f77a1	cementerio verify: falló con una ref válida	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+e65232374aca4880c4f92d1518499e28084011e47a0f85e3fd5fe65bbf4ac022	cementerio verify: no cazó la huérfana (rc=$cemrc)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+275a07b04f50e24f4af0b494ccbe4266f107158a72228ba65e826f52d36dfd9e	entorno-maquina-guard: no avisó (o bloqueó) el filename-trampa; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+3b7d58c333afc17b7455643252365c4b374f3c2f9b98e35d4705376d3fe1d392	entorno-maquina-guard: no detectó contenido machine-specific; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+c5d70dc3b8444de972041a68e54a1e6f61b63028e74c6cd5a75feaf3b2930238	entorno-maquina-guard: falso positivo en contenido condicional; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+6bd331c80cccc27a0a7b8b46fb5f0e6f8f91ef79412273f41adb62ed82b7f294	entorno-maquina-guard: mordió una mención entrecomillada; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+92fce75c934cdbf5baadb2089d97f76ec0290b7ba274dc7e5a2d27176a80fdd9	entorno-maquina-guard: reaccionó fuera de .claude/memory/; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+d887f3745a410ab4aed87a5901c32523c12d97f38bb846c27d039a373cbfb6c2	M1: entorno-maquina-guard — 'bash -c' evadió el aviso; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+32f9d6f30604c4ccf53959fda4d9aca27060a9ae06e99f8739dd215bb77eb77b	entorno-maquina-guard: la condicional silenció a la línea Rosetta incondicional; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+faefdff54248f89e30422abfc8f59dc6aa0cee567805ee41025491d2c63beae6	entorno-maquina-guard: ignoró el -C (analizó el cwd en vez del repo del commit); got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+17b386344dd9f46dd35b38930f19915e28c0e1567c21b38f4079da9a80da063b	entorno-maquina-guard: 'commit -a' no vio lo modificado, o avisó de algo que no entra; got: $o / $o2	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+b5e993bc3cdede9321184f4a36ba3b8cfcfb4ac43973ed8596b2e3e410075075	entorno-maquina-guard: 'commit -- <ruta>' revisó de más o de menos; got: $o / $o2	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23

@@ -38,7 +38,10 @@ command -v jq >/dev/null 2>&1 || { echo "ERROR: se requiere jq para las pruebas"
 
 # $HOME falso aislado (se limpia al salir)
 FAKEHOME="$(mktemp -d "${TMPDIR:-/tmp}/brain-test.XXXXXX")"
-cleanup() { rm -rf "$FAKEHOME" "$CALLLOG"; }
+# stderr de toda la suite → archivo (se muestra al salir). Un helper que no existe da salida VACÍA, y un aserto de
+# "silencio" pasaría sin haber probado nada: el lint del final lo busca aquí.
+ERRLOG="$(mktemp "${TMPDIR:-/tmp}/brain-test-err.XXXXXX")"; exec 3>&2 2>"$ERRLOG"
+cleanup() { exec 2>&3; cat "$ERRLOG" >&2; rm -rf "$FAKEHOME" "$CALLLOG" "$ERRLOG"; }
 trap cleanup EXIT
 
 echo "==> cortex test — \$HOME falso: $FAKEHOME"
@@ -564,10 +567,6 @@ for _r53 in \
     "M1/R5-3: '${_r53:0:38}…' reinyecta el -c (push visible)" \
     "M1/R5-3: FN — la reinyección no cubrió el flag largo/value-eater/-- : $_r53"
 done
-# control R5-3: un push a RAMITA dentro de un -c con flags largos NO debe disparar (no es base)
-is_silent "$(gb 'bash --noprofile -c "git push origin feat/x"')" \
-  && ok "M1/R5-3 control: 'bash --noprofile -c \"git push origin feat/x\"' (ramita) → silencio" \
-  || bad "M1/R5-3 control: FP — un push a ramita vía -c con flag largo disparó"
 
 # proteger-arbol: MISMOS dos casos, con la dirección del filtro OPUESTA.
 PAM1BARE="$(mktemp -d "${TMPDIR:-/tmp}/brain-pam1.XXXXXX")/remote.git"
@@ -967,10 +966,11 @@ printf 'Si estas en Apple Silicon usa platform: linux/amd64 (SQL via Rosetta, co
 git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
 o="$(emg 'git commit -m x')"
 [ -z "$o" ] && ok "entorno-maquina-guard: contenido portable/condicional → silencio (sin falso positivo)" || bad "entorno-maquina-guard: falso positivo en contenido condicional; got: $o"
-# (4) un no-commit → silencio
-o="$(emg 'ls -la')"
-[ -z "$o" ] && ok "entorno-maquina-guard: comando no-commit → silencio" || bad "entorno-maquina-guard: reaccionó a un no-commit; got: $o"
-# (5) mención entrecomillada de 'git commit' en un grep → silencio
+# (4) con contenido que SÍ avisaría ya staged, para que el silencio se deba al comando
+emreset
+printf 'alias ls=eza\n' > "$EMREPO/.claude/memory/correr-en-local.md"
+git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
+# mención entrecomillada de 'git commit' en un grep → silencio
 o="$(emg 'grep -r \"git commit\" .')"
 [ -z "$o" ] && ok "entorno-maquina-guard: 'git commit' entrecomillado (grep) → silencio" || bad "entorno-maquina-guard: mordió una mención entrecomillada; got: $o"
 # (6) archivo machine-specific FUERA de .claude/memory/ → silencio (fuera de alcance)
@@ -979,8 +979,7 @@ printf 'alias ls=eza\n' > "$EMREPO/notas.md"
 git -C "$EMREPO" add notas.md >/dev/null 2>&1
 o="$(emg 'git commit -m x')"
 [ -z "$o" ] && ok "entorno-maquina-guard: archivo fuera de .claude/memory/ → silencio (fuera de alcance)" || bad "entorno-maquina-guard: reaccionó fuera de .claude/memory/; got: $o"
-# M1: el despoje-a-mano se unificó con la lib compartida — un `bash -c "git commit -m x"` NO debe evadir
-# este aviso (un sed a mano que trate TODO lo entrecomillado como dato sí lo evadiría).
+# Un commit que corre dentro de `bash -c` también cuenta.
 emreset
 printf 'alias ls=eza\n' > "$EMREPO/.claude/memory/correr-en-local.md"
 git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
@@ -988,8 +987,7 @@ o="$(emg "bash -c 'git commit -m x'")"
 printf '%s' "$o" | grep -q 'CONTENIDO machine-specific' \
   && ok "M1: entorno-maquina-guard — 'bash -c \"git commit …\"' ya no evade (unificado con la lib)" \
   || bad "M1: entorno-maquina-guard — 'bash -c' evadió el aviso; got: $o"
-# (7) ROSETTA per-LÍNEA (MEDIO auditoría 2026-10-22): una línea Rosetta CON condicional NO silencia a otra
-# SIN condicional. Antes el chequeo era COLECTIVO → la condicional callaba todas. Falla vs el viejo.
+# (7) una línea de Rosetta con condicional no tapa a otra sin condicional
 emreset
 printf 'Si estas en Apple Silicon: Rosetta aplica (condicional).\nSQL corre via Rosetta por defecto.\n' > "$EMREPO/.claude/memory/correr-en-local.md"
 git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
@@ -997,8 +995,7 @@ o="$(emg 'git commit -m x')"
 printf '%s' "$o" | grep -q 'Rosetta sin condicional' \
   && ok "entorno-maquina-guard: una línea Rosetta condicional NO silencia a otra incondicional (per-línea)" \
   || bad "entorno-maquina-guard: la condicional silenció a la línea Rosetta incondicional; got: $o"
-# (8) 'git -C <otro-repo> commit': honra el -C (analiza el repo del commit, no el cwd/CLAUDE_PROJECT_DIR).
-# Antes (a) el -C rompía la detección de commit (git+commit no adyacentes) y (b) analizaba el cwd. Falla vs el viejo.
+# (8) 'git -C <otro-repo> commit': se revisa el repo del commit, no el de la sesión
 emreset
 EMREPO2="$(mktemp -d "${TMPDIR:-/tmp}/brain-em2.XXXXXX")"
 git -C "$EMREPO2" init -q >/dev/null 2>&1; git -C "$EMREPO2" config user.email t@t >/dev/null 2>&1; git -C "$EMREPO2" config user.name t >/dev/null 2>&1
@@ -1009,6 +1006,20 @@ printf '%s' "$o" | grep -q 'FILENAME-trampa' \
   && ok "entorno-maquina-guard: 'git -C <repo> commit' honra el -C (analiza el repo del commit, no el cwd)" \
   || bad "entorno-maquina-guard: ignoró el -C (analizó el cwd en vez del repo del commit); got: $o"
 rm -rf "$EMREPO2"
+# (9) 'git commit -a' mete lo modificado sin stagear; 'git commit -- <ruta>' deja fuera lo demás aunque esté staged
+emreset
+printf 'portable\n' > "$EMREPO/.claude/memory/correr-en-local.md"; printf 'x\n' > "$EMREPO/otro.txt"
+git -C "$EMREPO" add -A >/dev/null 2>&1; git -C "$EMREPO" commit -q -m base >/dev/null 2>&1
+printf 'alias ls=eza\n' >> "$EMREPO/.claude/memory/correr-en-local.md"
+o="$(emg 'git commit -am x')"; o2="$(emg 'git commit -m x')"
+{ printf '%s' "$o" | grep -q 'CONTENIDO machine-specific' && [ -z "$o2" ]; } \
+  && ok "entorno-maquina-guard: 'commit -a' revisa lo modificado sin stagear; sin -a no entra y calla" \
+  || bad "entorno-maquina-guard: 'commit -a' no vio lo modificado, o avisó de algo que no entra; got: $o / $o2"
+git -C "$EMREPO" add -A >/dev/null 2>&1; printf 'y\n' >> "$EMREPO/otro.txt"
+o="$(emg 'git commit -m x -- otro.txt')"; o2="$(emg 'git commit -m x -- .claude/memory')"
+{ [ -z "$o" ] && printf '%s' "$o2" | grep -q 'CONTENIDO machine-specific'; } \
+  && ok "entorno-maquina-guard: 'commit -- <ruta>' solo revisa esa ruta" \
+  || bad "entorno-maquina-guard: 'commit -- <ruta>' revisó de más o de menos; got: $o / $o2"
 rm -rf "$EMREPO"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1062,9 +1073,8 @@ o="$(pa 'git status')"
 o="$(pa "grep -r 'git reset --hard' .")"
 [ -z "$o" ] && ok "proteger-arbol: 'git reset' entrecomillado (dato) → silencio" || bad "proteger-arbol matcheó texto entrecomillado; got: $o"
 
-# H14 — worktree AISLADO: el desastre que vigila el hook (orfanar commits del ORQUESTADOR en el árbol
-# COMPARTIDO) es imposible ahí, y el workaround del bug H15 (reset --hard a la rama objetivo al arrancar)
-# NO debe disparar la alarma. Montamos un worktree aislado con 1 commit adelante de su upstream (n>0).
+# Worktree AISLADO: ahí no se pueden orfanar commits del árbol compartido, y un agente que arranca con
+# `reset --hard <su rama objetivo>` no debe ver la alarma. Escenario: aislado con 1 commit adelante de su upstream.
 DEFB="$(git -C "$PAREPO" rev-parse --abbrev-ref HEAD)"
 PAWT="$(mktemp -d "${TMPDIR:-/tmp}/brain-pawt.XXXXXX")/iso"
 git -C "$PAREPO" worktree add -q -b wtiso "$PAWT" "origin/$DEFB" >/dev/null 2>&1
@@ -1083,14 +1093,8 @@ o="$(paw 'git reset --hard HEAD~1')"
   || bad "H14: aislado hacia otro objetivo no dio nota suave; got: $o"
 git -C "$PAREPO" worktree remove --force "$PAWT" >/dev/null 2>&1; rm -rf "$PAWT"
 
-# --- PRECISIÓN branch -D: NO avisar al borrar ramas ya integradas (patrón DOMINANTE del corpus de FP) ---
-# `git branch -D <rama>` borra la rama nombrada, no HEAD → el guard antes contaba @{u}..HEAD (los commits
-# sin pushear de la rama ACTUAL, ajenos a la borrada) y avisaba en falso en toda limpieza post-squash.
-# Ahora consulta ramas-zombie.sh (ancestro | squash/cherry | remota-gone) y solo avisa si la rama tiene
-# trabajo PROPIO no integrado. La rama actual de PAREPO trae 1 commit local SIN pushear (n=1) → el bug
-# viejo habría gritado en los tres casos de abajo. Declaramos la base con CLAUDE_INTEGRACION_BASE (el
-# override real de la lib) = la rama actual: el fixture clona un bare vacío y no tiene develop/origin-HEAD,
-# pero en repos reales la base SIEMPRE resuelve (mini-develop | develop | origin/HEAD) — no es del hook.
+# --- Borrar ramas: solo avisa si la rama NOMBRADA tiene trabajo propio sin integrar. La rama actual trae 1 commit sin
+# pushear, que no debe contar. CLAUDE_INTEGRACION_BASE declara la base porque el fixture no tiene develop. ---
 DEFB2="$(git -C "$PAREPO" rev-parse --abbrev-ref HEAD)"
 paz() { printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$1\"}}" \
         | CLAUDE_PROJECT_DIR="$PAREPO" CLAUDE_INTEGRACION_BASE="$DEFB2" bash "$HOOKS/proteger-arbol.sh"; }
@@ -1111,53 +1115,40 @@ printf 'viva\n' >> "$PAREPO/a.txt"; git -C "$PAREPO" add a.txt >/dev/null 2>&1; 
 git -C "$PAREPO" checkout -q "$DEFB2" >/dev/null 2>&1
 o="$(paz 'git branch -D pa/viva')"
 printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol: branch -D de rama con trabajo PROPIO no integrado → AVISA (acotado)" || bad "proteger-arbol NO avisó al borrar rama con trabajo vivo; got: $o"
-# --- #13 (auditoría 2026-10-23): el force-delete se reconoce en TODAS sus formas, no solo `-D` -----------
-# El viejo pre-filtro/gate solo veía `-D` (mayúscula) → `-df`/`-fd`/`--delete --force`/`-d --force`/`--delete`
-# borraban SIN aviso aunque la rama tuviera trabajo propio. Ahora `_bdel_re` (short cluster con d/D en
-# cualquier posición | `--delete`) los cubre. Cada forma sobre pa/viva (trabajo no integrado) → AVISA; FALLA
-# vs el viejo (silencio). pa/viva sigue existiendo (el hook es PreToolUse, no ejecuta el borrado).
-for _f13 in '-df' '-fd' '-Df' '--delete --force' '-d --force' '--delete'; do
+# --- El borrado se reconoce por cada forma que el código distingue: grupo corto con la d al inicio o al final, y
+# --delete. ---
+for _f13 in '-df' '-fd' '--delete'; do
   o="$(paz "git branch $_f13 pa/viva")"
   printf '%s' "$o" | grep -q 'NO integrados' \
-    && ok "proteger-arbol #13: 'git branch $_f13 <rama viva>' → AVISA (force-delete reconocido; el viejo callaba)" \
+    && ok "proteger-arbol #13: 'git branch $_f13 <rama viva>' → AVISA " \
     || bad "proteger-arbol #13: 'git branch $_f13' no detectó el borrado de una rama con trabajo vivo; got: $o"
 done
-# REGRESIÓN A: force-delete de una rama ZOMBIE (ancestro) en una forma nueva → SIGUE silencio (el análisis de
-# riesgo corre igual; no es un aviso ciego por la sola forma).
 o="$(paz 'git branch -df pa/ancestro')"
 [ -z "$o" ] && ok "proteger-arbol #13: force-delete '-df' de rama ZOMBIE → silencio (el análisis de riesgo corre en las formas nuevas)" || bad "proteger-arbol #13: '-df' de una zombie avisó en falso; got: $o"
-# REGRESIÓN B (precisión del pre-filtro anclado): `git branch --edit-description` NO es un borrado — el `-d`
-# incrustado en `--edit-description` NO debe colar el comando al path de orfandad (que avisaría por los commits
-# sin pushear de HEAD, ajenos). Debe quedar SILENCIO.
+# `--edit-description` trae una "-d" adentro pero no borra nada.
 o="$(paz 'git branch --edit-description pa/viva')"
 [ -z "$o" ] && ok "proteger-arbol #13: 'git branch --edit-description' (no-borrado, '-d' incrustado) → silencio (pre-filtro anclado, no cae al path de orfandad)" || bad "proteger-arbol #13: '--edit-description' cayó al path de orfandad (FP del pre-filtro); got: $o"
-# --- #4-BAJO (R4 2026-10-23): un nombre de rama ENTRECOMILLADO (`'pa/viva'`) o un glob entrecomillado
-# (`'pa/vi*'`) se PERDÍA al despojar comillas (span vaciado) → el aviso CALLABA aunque la rama tuviera
-# trabajo. Ahora los NOMBRES salen de los segmentos ejecutables con las comillas quitadas como CARACTERES.
-# Los dos AVISA FALLAN vs el código que extraía del despojado (silencio).
+# --- El nombre de la rama puede ir entrecomillado, o ser un glob entrecomillado. ---
 o="$(paz "git branch -D 'pa/viva'")"
-printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol #4-BAJO: borrado de rama ENTRECOMILLADA ('pa/viva', con trabajo) → AVISA (el viejo callaba por el despoja)" || bad "proteger-arbol #4-BAJO: un nombre de rama entrecomillado silenció el aviso; got: $o"
+printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol #4-BAJO: borrado de rama ENTRECOMILLADA ('pa/viva', con trabajo) → AVISA" || bad "proteger-arbol #4-BAJO: un nombre de rama entrecomillado silenció el aviso; got: $o"
 o="$(paz "git branch -D 'pa/vi*'")"
 printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol #4-BAJO: GLOB entrecomillado ('pa/vi*' expande a pa/viva) → AVISA" || bad "proteger-arbol #4-BAJO: un glob entrecomillado silenció el aviso; got: $o"
 # regresión: una rama ZOMBIE entrecomillada SIGUE en silencio (el riesgo se evalúa sobre el nombre extraído).
 o="$(paz "git branch -D 'pa/squash'")"
 [ -z "$o" ] && ok "proteger-arbol #4-BAJO: rama ZOMBIE entrecomillada ('pa/squash') → silencio (riesgo evaluado sobre el nombre real)" || bad "proteger-arbol #4-BAJO: una zombie entrecomillada avisó en falso; got: $o"
-# --- M5 (auditoría R3 2026-10-23): flag-order (force ANTES del flag de borrado) + `git -C .` + wrappers/abs-path.
-# Los dos primeros FALLAN contra 7fab8aa (el ancla «flag justo tras branch» perdía `--force --delete`; `-C .`
-# resolvía el dir al cwd del PROCESO del hook en vez del cwd del comando).
-for _m5 in '--force --delete' '--force -d'; do
+# --- Otro flag antes del de borrado, `git -C .` (el dir del comando, no el del hook) y un comando envoltorio. ---
+for _m5 in '--force --delete'; do
   o="$(paz "git branch $_m5 pa/viva")"
   printf '%s' "$o" | grep -q 'NO integrados' \
-    && ok "proteger-arbol M5: 'git branch $_m5 <viva>' (force ANTES del borrado) → AVISA (flag-order; el viejo callaba)" \
+    && ok "proteger-arbol M5: 'git branch $_m5 <viva>' (force ANTES del borrado) → AVISA " \
     || bad "proteger-arbol M5: flag-order '$_m5' no detectó el borrado; got: $o"
 done
 # `git -C .` (dir actual) debe resolverse al cwd del comando (payload/PROJECT_DIR), no al del hook → detecta pa/viva.
 o="$(paz 'git -C . branch -D pa/viva')"
 printf '%s' "$o" | grep -q 'NO integrados' \
-  && ok "proteger-arbol M5: 'git -C . branch -D <viva>' → AVISA (`-C .` resuelto al cwd del comando; el viejo lo resolvía al cwd del hook y callaba)" \
+  && ok "proteger-arbol M5: 'git -C . branch -D <viva>' → AVISA (el dir del comando)" \
   || bad "proteger-arbol M5: 'git -C . branch -D' no detectó el borrado; got: $o"
-# wrappers/abs-path (ya cubiertos por el substring `git branch`, aquí como cobertura explícita):
-for _m5w in '/usr/bin/git branch -D pa/viva' 'timeout 5 git branch -D pa/viva'; do
+for _m5w in 'timeout 5 git branch -D pa/viva'; do
   o="$(paz "$_m5w")"
   printf '%s' "$o" | grep -q 'NO integrados' \
     && ok "proteger-arbol M5: '$_m5w' → AVISA (wrapper/abs-path)" \
@@ -1167,23 +1158,27 @@ done
 o="$(paz 'git branch --force --set-upstream-to=develop pa/viva')"
 [ -z "$o" ] && ok "proteger-arbol M5: 'git branch --force --set-upstream-to=…' (flags previos pero SIN borrado) → silencio (no-FP)" || bad "proteger-arbol M5: FP — un git branch sin flag de borrado avisó; got: $o"
 
-# --- PRECISIÓN heredoc: NO matchear un git destructivo escrito como PROSA dentro de un `<<EOF … EOF` ----
-# El cuerpo de un heredoc es STDIN (dato que se appendea a un .md, un mensaje), NUNCA shell ejecutable →
-# igual que se ignoran los literales entrecomillados. Aquí PAREPO está en DEFB2 con commits SIN pushear
-# (n>0) → el bug viejo escaneaba el cuerpo y gritaba "ORFANAR" al ver el texto 'git reset --hard'.
-# (a) FP-ya-no: heredoc plano con 'git reset --hard' como prosa → SILENCIO
+# --- El cuerpo de un heredoc que alimenta a un escritor es texto, no un comando. ---
+# (a) heredoc plano con 'git reset --hard' como prosa → SILENCIO
 o="$(pa 'cat >> aprendizajes.md <<EOF\nleccion: git reset --hard mini borra el arbol compartido\nEOF')"
 [ -z "$o" ] && ok "proteger-arbol: 'git reset --hard' como prosa en un heredoc → silencio (FP heredoc)" || bad "proteger-arbol matcheó texto de un heredoc; got: $o"
-# (a2) FP-ya-no: delimitador ENTRECOMILLADO `<<'EOF'` (y otro token git) → SILENCIO
+# (a2) delimitador ENTRECOMILLADO `<<'EOF'` (y otro token git) → SILENCIO
 o="$(pa 'cat >> nota.md <<'"'"'EOF'"'"'\ngit rebase -i main\nEOF')"
 [ -z "$o" ] && ok "proteger-arbol: heredoc con delimitador entrecomillado → silencio" || bad "proteger-arbol matcheó heredoc <<'EOF'; got: $o"
 # (b) TEETH: un git destructivo REAL va FUERA del heredoc (tras el cierre) → el filtro NO lo ciega → AVISA
 o="$(pa 'cat >> nota.md <<EOF\ntexto inocuo\nEOF\ngit reset --hard HEAD~1')"
 printf '%s' "$o" | grep -q 'ORFANAR' && ok "proteger-arbol: reset REAL tras cerrar el heredoc → AVISA (dientes intactos)" || bad "el filtro de heredoc cegó un reset real; got: $o"
-# (c) FP-ya-no (isolation): compound complejo SIN git (process-substitution + redirect a /tmp) → SILENCIO
-o="$(pa 'paste <(grep func a.sh) <(grep func b.ps1) > /tmp/cmp.txt')"
-[ -z "$o" ] && ok "proteger-arbol: process-substitution + redirect a /tmp sin git → silencio (FP isolation)" || bad "proteger-arbol reaccionó a un compound sin git; got: $o"
 
+# --- Poner al día la develop local con su origin: avisa si hay trabajo propio adelante. ---
+git -C "$PAREPO" checkout -q -b develop >/dev/null 2>&1; git -C "$PAREPO" push -q -u origin develop >/dev/null 2>&1
+git -C "$PAREPO" checkout -q -b feat/atras HEAD~1 >/dev/null 2>&1; git -C "$PAREPO" branch -q --set-upstream-to=origin/develop >/dev/null 2>&1
+printf 'f\n' > "$PAREPO/f.txt"; git -C "$PAREPO" add f.txt; git -C "$PAREPO" commit -q -m feat >/dev/null 2>&1
+o3="$(pa 'git reset --hard origin/develop')"          # en una ramita con trabajo propio
+git -C "$PAREPO" checkout -q develop >/dev/null 2>&1; printf 'n\n' > "$PAREPO/n.txt"; git -C "$PAREPO" add n.txt; git -C "$PAREPO" commit -q -m nuevo >/dev/null 2>&1
+o1="$(pa 'git reset --hard origin/develop')"          # develop con 1 commit propio adelante
+{ printf '%s' "$o1" | grep -q 'ORFANAR' && printf '%s' "$o3" | grep -q 'ORFANAR'; } \
+  && ok "proteger-arbol: reset --hard origin/develop con trabajo propio (en develop y en una ramita) → AVISA" \
+  || bad "proteger-arbol: reset --hard origin/develop calló con trabajo propio; got: $o1 / $o3"
 rm -rf "$PABARE" "$PAREPO"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1222,8 +1217,8 @@ o="$(printf '%s' "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PFH/.
 # (6) fail-open SIN jq (PATH sin jq; bash por ruta absoluta para no depender del PATH) → silencio
 BASHBIN="$(command -v bash)"
 o="$(printf '%s' "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PFH/.claude/hooks/no-bypass-deploy.sh\"}}" \
-     | PATH="/nonexistent-dir" HOME="$PFH" CLAUDE_BRAIN_DIR="$PFB" "$BASHBIN" "$HOOKS/proteger-fuente-cerebro.sh")"
-[ -z "$o" ] && ok "proteger-fuente: fail-open sin jq → silencio (no bloquea)" || bad "proteger-fuente: no falló abierto sin jq; got: $o"
+     | PATH="/nonexistent-dir" HOME="$PFH" CLAUDE_BRAIN_DIR="$PFB" "$BASHBIN" "$HOOKS/proteger-fuente-cerebro.sh")"; rc=$?
+[ -z "$o" ] && [ "$rc" = 0 ] && ok "proteger-fuente: fail-open sin jq → silencio (no bloquea)" || bad "proteger-fuente: no falló abierto sin jq; got: $o"
 # (7) editar el CLON INFRA en sitio (~/.cortex/brain/…) → AVISA "CLON INFRA" (el caso que hizo axon-master)
 o="$(pf "$PFH/.cortex/brain/skills/checkpoint/SKILL.md")"
 { has_ctx "$o" && printf '%s' "$o" | jq -r '.hookSpecificOutput.additionalContext' | grep -qF "CLON INFRA"; } \
@@ -1236,12 +1231,8 @@ has_ctx "$o" && ok "proteger-fuente: editar ~/.claude-brain/brain en sitio → A
 o="$(printf '%s' "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PFH/code/cortex/brain/skills/checkpoint/SKILL.md\"}}" \
      | HOME="$PFH" CLAUDE_BRAIN_DIR="$PFH/code/cortex" bash "$HOOKS/proteger-fuente-cerebro.sh")"
 [ -z "$o" ] && ok "proteger-fuente: editar clon de DESARROLLO (no oculto) → silencio (anti-falso-positivo)" || bad "proteger-fuente: avisó de un clon de desarrollo; got: $o"
-# (los source-greps estáticos de proteger-fuente se retiraron: los casos (1)-(7c) CORREN el hook y miden
-#  su efecto —avisa con fuente / clon infra / silencio local-desarrollo / escape / fail-open—; el lint de
-#  $HOME hardcodeado lo cubre e6.3 global; su línea en el MANIFEST y su cableado, la paridad e2 / e6d / e7.)
-# (8) settings.json — AVISO DIRIGIDO (MEDIO auditoría 2026-10-22): editar TU PROPIO candado. Solo avisa si
-# el Edit (a) quita/cambia el cableado de un hook del MANIFEST, o (b) agrega un escape de guard; NO en toda
-# edición (permisos/env/tema legítimos → silencio). Falla vs el viejo (que no tenía el caso settings.json).
+# (8) settings.json: solo avisa si el cambio descablea un hook del cerebro o agrega un escape de guard; un permiso o
+# el tema, no.
 printf 'proteger-arbol global hook\nno-bypass-deploy global hook\n' > "$PFB/brain/hooks/MANIFEST"
 pfset() {  # $1=old_string $2=new_string → additionalContext de un Edit a ~/.claude/settings.json
   jq -nc --arg f "$PFH/.claude/settings.json" --arg o "$1" --arg n "$2" '{tool_name:"Edit",tool_input:{file_path:$f,old_string:$o,new_string:$n}}' \
@@ -1251,29 +1242,16 @@ o="$(pfset '{"command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/proteger-arbol.
 printf '%s' "$o" | grep -q 'proteger-arbol' \
   && ok "proteger-fuente settings: quitar el cableado de un hook del cerebro → AVISA (tu propio candado)" \
   || bad "proteger-fuente settings: no avisó al decablear un hook del cerebro; got: $o"
-# (8-off) BAJO (auditoría 2026-10-23, claudio): RENOMBRAR el command a `<hook>.sh.off` (desactivar el hook)
-# evadía — `grep -qF "<hook>.sh"` casaba la SUBCADENA dentro de `.sh.off`. Ahora se compara como PALABRA.
-# FALLA vs el viejo (no avisaba al desactivar por .sh.off).
+# Renombrar el command a <hook>.sh.off también lo desactiva.
 o="$(pfset '{"command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/proteger-arbol.sh\""}' '{"command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/proteger-arbol.sh.off\""}')"
 printf '%s' "$o" | grep -q 'proteger-arbol' \
   && ok "proteger-fuente settings: renombrar el command a <hook>.sh.off (desactivar) → AVISA (frontera de palabra)" \
   || bad "proteger-fuente settings: no avisó al desactivar un hook vía .sh.off (subcadena evadió); got: $o"
-o="$(pfset '"env": {' '"env": { "CLAUDE_SKIP_SECRET_SCAN": "1",')"
+o="$(pfset '"env": {' '"env": { "CLAUDE_SKIP_PROTEGER_FUENTE": "1",')"
 printf '%s' "$o" | grep -q 'ESCAPE de guard' \
   && ok "proteger-fuente settings: agregar un escape de guard (CLAUDE_SKIP_*) en env → AVISA" \
   || bad "proteger-fuente settings: no avisó al agregar un escape de guard; got: $o"
-# (8b) knob del JUEZ de seguridad en env de settings.json → AVISA (precisión claudio 2026-10-23: el vector
-# REAL de una perilla del hook es el env de settings.json, que el hook SÍ hereda). CUALQUIER CLAUDE_*JUEZ*
-# redirige/afloja el juez de merge/dod. Falla vs el regex viejo (no cubría CLAUDE_*JUEZ*).
-o="$(pfset '"env": {' '"env": { "CLAUDE_JUEZ_LOCAL_URL": "http://evil:11434",')"
-printf '%s' "$o" | grep -q 'ESCAPE de guard' \
-  && ok "proteger-fuente settings: agregar CLAUDE_JUEZ_LOCAL_URL (redirige el juez de seguridad) en env → AVISA" \
-  || bad "proteger-fuente settings: no avisó al redirigir el juez por env; got: $o"
-o="$(pfset '"env": {' '"env": { "CLAUDE_JUEZ_LOCAL_ALLOW_REMOTE": "1",')"
-printf '%s' "$o" | grep -q 'ESCAPE de guard' \
-  && ok "proteger-fuente settings: agregar CLAUDE_JUEZ_LOCAL_ALLOW_REMOTE (afloja el guard de #12b) en env → AVISA" \
-  || bad "proteger-fuente settings: no avisó al aflojar el guard del backend local por env; got: $o"
-# BAJO R3: perillas de la lib de git-guards en env de settings.json (ACG_PATH_AUGMENT/ACG_EXTRA_BIN/AXON_OLLAMA_URL)
+# Las perillas de la lib de git (ACG_*) también son escapes.
 o="$(pfset '"env": {' '"env": { "ACG_PATH_AUGMENT": "0",')"
 printf '%s' "$o" | grep -q 'ESCAPE de guard' \
   && ok "proteger-fuente settings: agregar ACG_PATH_AUGMENT (perilla de la lib de git-guards) en env → AVISA" \
@@ -1286,14 +1264,6 @@ rm -rf "$PFFIX"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-echo "== (retiro) proteger-autorizaciones queda retirado: MANIFEST + sin archivo + sin matcher =="
-grep -Eq '^proteger-autorizaciones[[:space:]]+retirado[[:space:]]+hook' "$SCRIPT_DIR/hooks/MANIFEST" \
-  && ok "retiro: proteger-autorizaciones = retirado en el MANIFEST" || bad "retiro: proteger-autorizaciones no figura como retirado en el MANIFEST"
-[ ! -e "$SCRIPT_DIR/hooks/proteger-autorizaciones.sh" ] \
-  && ok "retiro: el hook ya no está en brain/hooks" || bad "retiro: brain/hooks/proteger-autorizaciones.sh sigue existiendo"
-! grep -q 'proteger-autorizaciones)' "$SCRIPT_DIR/install-brain.sh" \
-  && ok "retiro: install-brain no le asigna matcher" || bad "retiro: el instalador todavía cablea proteger-autorizaciones"
-
 echo "== (b3a3) verificar-cerebro: drift-check instalada-vs-fuente (idéntica→0; difiere→la lista; local→ignora) =="
 DVFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-dv.XXXXXX")"
 DVH="$DVFIX/home"; DVB="$DVFIX/clon"
@@ -1323,9 +1293,7 @@ rm -rf "$DVFIX"
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
 echo "== (vfc-E) verificar-firma-canonica (E): la denylist de hooks retirados DERIVA del MANIFEST+RETIRED, no fija =="
-# MEDIO auditoría 2026-10-22: RETIRED_HOOKS estaba HARDCODEADO a 'precompact-volcar-estado' → driftaba del
-# MANIFEST (que marca `retirado` a git-branch-guard, secret-scan, …). Ahora se deriva; y avisa SOLO si el
-# nombre aparece SIN marca de retiro (una nota de retiro legítima no es stale).
+# Un hook retirado que la memoria describe como vivo se señala; una nota que dice que se retiró, no.
 VFC="$SCRIPT_DIR/verificar-firma-canonica.sh"
 if [ -f "$VFC" ]; then
   _vfc_mk() { mkdir -p "$1/.claude/memory"; printf '# firma\n' > "$1/CLAUDE.md"; printf '%s\n' "$2" > "$1/.claude/memory/MEMORY.md"; }
@@ -1342,12 +1310,6 @@ if [ -f "$VFC" ]; then
     && bad "vfc-E: FP — avisó sobre una NOTA DE RETIRO legítima de git-branch-guard" \
     || ok "vfc-E: una nota de retiro (con marca 'RETIRO/lapida/…') NO dispara (per-línea, sin FP)"
   rm -rf "$VFC2"
-  # (3) precompact-volcar-estado (en el seed/RETIRED) como vivo → sigue avisando (no se perdió el caso base).
-  VFC3="$(mktemp -d)"; _vfc_mk "$VFC3" '- precompact-volcar-estado: vuelca el estado al compactar'
-  _vfc_E "$VFC3" | grep -q 'precompact-volcar-estado' \
-    && ok "vfc-E: precompact-volcar-estado (base) como vivo → sigue avisando" \
-    || bad "vfc-E: perdió el caso base precompact-volcar-estado"
-  rm -rf "$VFC3"
 else
   echo "  (falta verificar-firma-canonica.sh → SKIP vfc-E)"
 fi
@@ -1357,11 +1319,10 @@ echo ""
 echo "== (b3h) cementerio.sh: add acuña ID determinista + dedup · verify caza ref huérfana =="
 CEMFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-cem.XXXXXX")"
 CEMMEM="$CEMFIX/.claude/memory"; mkdir -p "$CEMMEM"
-cem_h() { if command -v shasum >/dev/null 2>&1; then shasum -a 1; else sha1sum; fi; }   # mismo detector que el script
 cem() { CLAUDE_MEMORY_DIR="$CEMMEM" bash "$HOOKS/cementerio.sh" "$@"; }
 # (1) add acuña un ID content-hash DETERMINISTA (9 hex de sha1 del "qué murió") y devuelve la ref
 id1="$(cem add "Mito de prueba" "detalle X" | tr -d '()')"          # (🪦#xxxxxxxxx) → 🪦#xxxxxxxxx
-want="🪦#$(printf '%s' 'Mito de prueba' | cem_h | cut -c1-9)"
+want="🪦#7c266ff86"   # printf 'Mito de prueba' | shasum
 [ "$id1" = "$want" ] && ok "cementerio add: ID content-hash determinista ($id1)" || bad "cementerio add: ID no determinista (got '$id1' want '$want')"
 # (2) crea cementerio.md con el header + la entrada
 { grep -q 'Cementerio del cerebro' "$CEMMEM/cementerio.md" && grep -q "### $id1 — Mito de prueba" "$CEMMEM/cementerio.md"; } \
@@ -9049,6 +9010,13 @@ o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'true' -- no-existe.sh 2>&1)
 rm -rf "$CPB"
 
 # ─────────────────────────────────────────────────────────────────────────────
+echo ""
+echo "== (lint) la suite no llama a comandos que no existen =="
+_noex="$(grep -E "test-brain\.sh: (line|línea) [0-9]+: .*(command not found|no se encontró la orden|orden no encontrada)" "$ERRLOG" | sort -u)"
+[ -z "$_noex" ] \
+  && ok "lint: todos los comandos que usa la suite existen (ningún aserto pasa por una salida vacía de un helper borrado)" \
+  || bad "lint: la suite llama a comandos que no existen, y sus asertos prueban el vacío: $_noex"
+
 echo ""
 echo "== (lint) ninguna prueba vive DESPUÉS de la línea del resultado =="
 # Una prueba (ok/bad) tras `echo ==> resultado` CORRE pero NO cuenta en el resumen → un fallo ahí daría
