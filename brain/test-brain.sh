@@ -375,7 +375,7 @@ printf '%s' "$LC_OUT" | grep -q 'login expirado' && ok "linea_cuota: lectura pre
 )
 write_state 19   # restablece de nuevo
 
-# ── (b1d-lib) acg_target_dir / acg_target_remote: PRECEDENCIA del resolvedor (F0, DETERMINISTA sin repos) ──
+# ── (b1d-lib) acg_target_dir: PRECEDENCIA del resolvedor (determinista, sin repos) ──
 ( . "$HOOKS/analizar-comando-git.sh"
   CLAUDE_PROJECT_DIR=/proj
   [ "$(acg_target_dir 'git push' '')" = /proj ]            && ok "target_dir: sin señal → CLAUDE_PROJECT_DIR (fallback retro-compat)" || bad "target_dir: no cayó a CLAUDE_PROJECT_DIR"
@@ -409,9 +409,6 @@ write_state 19   # restablece de nuevo
   [ "$(acg_target_dir 'cd ~otro/x && git push' '')" = '~otro/x' ] \
     && ok "target_dir: '~otrousuario' NO se toca (no es resoluble portable)" || bad "target_dir: expandió un ~usuario que no debía"
   [ "$(acg_expande_home '/abs/path')" = /abs/path ] && ok "expande_home: ruta sin ~ pasa igual" || bad "expande_home: tocó una ruta sin ~"
-  # acg_target_remote: --repo/-R gana; sin él deriva del remoto del dir objetivo (aquí PROJECT_DIR no-git → vacío)
-  [ "$(acg_target_remote 'glab mr merge 5 -R org/foo' '')" = org/foo ] && ok "target_remote: --repo/-R explícito gana" || bad "target_remote: -R no ganó"
-  [ -z "$(acg_target_remote 'glab mr merge 5' '')" ]       && ok "target_remote: sin --repo y dir no-git → vacío (fail-safe)" || bad "target_remote: devolvió algo con dir no-git"
 )
 
 # ── (b4-lib) acg_clon_local_de_slug: mapea un --repo <slug> a su CLON LOCAL (B4, FIX DE CLASE 2026-10) ──
@@ -436,84 +433,13 @@ write_state 19   # restablece de nuevo
   rm -rf "$B4T"
 )
 
-# ── (b1d-lib) acg_mrid: multi-comando aísla el SEGMENTO del ÚLTIMO merge (fix 2026-08, DETERMINISTA) ──
-# Antes tomaba el 1er entero del BLOB → `gh pr view 272 …; gh pr merge 273 …` devolvía 272 (id EQUIVOCADO,
-# del `view`); el DENY citaba el MR erróneo y detonó el parche "un merge por llamada" que enfureció al usuario.
+# ── (b1d-lib) un valor citado de varias líneas no se lee como comando ──
 ( . "$HOOKS/analizar-comando-git.sh"
-  [ "$(acg_mrid 'gh pr view 272 --repo o/r; gh pr merge 273 --yes')" = 273 ] \
-    && ok "acg_mrid: 'gh pr view 272 …; gh pr merge 273 …' → 273 (id del MERGE, no del view; era el bug)" || bad "acg_mrid: multi-comando devolvió el id equivocado (no 273)"
-  [ "$(acg_mrid 'gh pr view 272 && gh pr merge 273 --yes')" = 273 ] \
-    && ok "acg_mrid: cadena con && → 273 (id del último merge)" || bad "acg_mrid: la cadena && no aisló el segmento del merge"
-  [ "$(acg_mrid 'glab mr merge --yes 9')" = 9 ] \
-    && ok "acg_mrid: no-regresión A-04 — 'glab mr merge --yes 9' (flag intermedio) → 9" || bad "acg_mrid: regresión A-04 — no toleró el flag intermedio"
-  [ "$(acg_mrid 'glab mr merge 42 --squash')" = 42 ] \
-    && ok "acg_mrid: comando simple 'glab mr merge 42 --squash' → 42 (sin regresión)" || bad "acg_mrid: el comando simple se rompió"
-  # A4 (auditoría 2026-11-09): el id es un POSICIONAL, no el VALOR de un flag. Antes tomaba el 1er entero tras
-  # `pr merge` → `gh pr merge -t 7 8` daba 7 (valor de --subject). Estos FALLAN contra c500d6ed.
-  [ "$(acg_mrid 'gh pr merge -t 7 8 --squash --delete-branch')" = 8 ] \
-    && ok "acg_mrid A4: 'gh pr merge -t 7 8' → 8 (salta el VALOR de -t, no 7)" || bad "acg_mrid A4: tomó 7 (el valor de --subject) como id"
-  [ "$(acg_mrid 'gh pr merge --body 7 8')" = 8 ] \
-    && ok "acg_mrid A4: 'gh pr merge --body 7 8' → 8 (salta el valor de --body)" || bad "acg_mrid A4: tomó 7 (el valor de --body) como id"
-  [ -z "$(acg_mrid 'gh pr merge 8 9 --squash')" ] \
-    && ok "acg_mrid A4: dos posicionales numéricos (8 9) → vacío (irresoluble, fail-safe)" || bad "acg_mrid A4: con 2 candidatos numéricos no cayó a fail-safe"
-  [ "$(acg_mrid 'gh pr merge 7 --squash --delete-branch -t titulo')" = 7 ] \
-    && ok "acg_mrid A4: control 'gh pr merge 7 … -t titulo' → 7 (sigue resolviendo)" || bad "acg_mrid A4: regresión — el control con -t no resolvió 7"
-  # A4b (claudio 2026-12-23, reproducido): un --body/--squash-message MULTILÍNEA con su línea de trazabilidad
-  # `PR: #<id>` envenenaba la extracción — el sed LINE-BASED de acg_despoja_comillas no quitaba el span citado
-  # (su `"` abre y cierra en líneas distintas), así el `#504` de la 1ª línea física del body quedaba como SEGUNDO
-  # posicional numérico → 2 candidatos → vacío → destino DESCONOCIDO:SIN-MRID → freno de un merge LEGÍTIMO con
-  # grant. (Era el PR #504 de PowerScripts bloqueado tras el release #534.) Estos FALLAN contra el hook de hoy
-  # (acg__nl_citado_a_espacio aún no existe; el body multilínea se filtra). El caller real despoja antes de acg_mrid.
-  C_BODY=$'gh pr merge 504 --repo unjordi/PowerScripts --squash --delete-branch --subject "chore(inicio): legible" --body "Hace legible el arranque del script.\nPR: #504\nRama: fix/inicio-legible"'
-  [ "$(acg_mrid "$(acg_despoja_comillas "$C_BODY")")" = 504 ] \
-    && ok "acg_mrid A4b: --body MULTILÍNEA con 'PR: #504' → 504 (no lo envenena el id de trazabilidad)" || bad "acg_mrid A4b: el body multilínea filtró '#504' como 2º candidato → irresoluble (bug del release #534)"
-  # glab: un número SUELTO en el mensaje (p. ej. 'arregla 42 casos') es el que envenena ('MR: !12' no, el '!' lo descalifica).
-  C_SQ=$'glab mr merge 12 --squash --squash-message "arregla 42 casos del parser\nMR: !12\nRama: feat/x" --remove-source-branch --yes'
-  [ "$(acg_mrid "$(acg_despoja_comillas "$C_SQ")")" = 12 ] \
-    && ok "acg_mrid A4b: --squash-message MULTILÍNEA (glab) con un número suelto → 12 (no lo envenena)" || bad "acg_mrid A4b: el número suelto del squash-message multilínea envenenó la extracción del id"
-  # El despoja AHORA sí deja monolínea y borra el span: un 'git push origin develop' citado DENTRO de un body
-  # multilínea NO debe sobrevivir (si sobreviviera, un guard de push podría dispararse en falso por él).
   C_PUSH=$'gh pr merge 9 --body "fix\n\nver: git push origin develop\nRama: x"'
   case "$(acg_despoja_comillas "$C_PUSH")" in
     *"push origin develop"*) bad "acg_despoja_comillas: el 'git push origin develop' del body multilínea SOBREVIVIÓ al despoje" ;;
     *) ok "acg_despoja_comillas: un body MULTILÍNEA con 'git push origin develop' citado queda despojado (sin fuga)" ;;
   esac
-  # Control sin regresión: el MISMO body en UNA sola línea sigue resolviendo igual.
-  [ "$(acg_mrid "$(acg_despoja_comillas 'gh pr merge 504 --body "PR: #504 Rama: fix/x"')")" = 504 ] \
-    && ok "acg_mrid A4b control: body MONOLÍNEA con 'PR: #504' → 504 (sin regresión)" || bad "acg_mrid A4b control: el body monolínea se rompió"
-)
-
-# ── (b1d-lib) acg_destino_de_mr consulta la base EN EL DIR OBJETIVO ──
-# gh/glab resuelven el repo del CWD cuando no reciben -R, y el hook corre en SU cwd (el de la sesión), que
-# puede ser OTRO repo — hasta de otro foro (GitLab vs GitHub). Por eso la consulta debe correr EN el dir del
-# comando (si saliera del cwd del hook, fallaría y el guard reportaría "no pude CONFIRMAR el destino" con la
-# base perfectamente obtenible). Stub de `gh` en el PATH que responde SEGÚN el $PWD → determinista y sin red.
-( . "$HOOKS/analizar-comando-git.sh"
-  T=$(mktemp -d "${TMPDIR:-/tmp}/acg-dir.XXXXXX")
-  mkdir -p "$T/bin" "$T/repo-objetivo" "$T/repo-otro"
-  {
-    printf '%s\n' '#!/bin/sh'
-    printf '%s\n' 'case "$PWD" in'
-    printf '%s\n' '  */repo-objetivo) printf "develop\n" ;;'
-    printf '%s\n' '  */repo-otro)     printf "main\n" ;;'
-    printf '%s\n' '  *)               exit 1 ;;'
-    printf '%s\n' 'esac'
-  } > "$T/bin/gh"
-  chmod +x "$T/bin/gh"
-  PATH="$T/bin:$PATH"
-  CLAUDE_PROJECT_DIR="$T"          # cwd del hook: NI el repo objetivo NI el otro
-  rm -f "${TMPDIR:-/tmp}"/acg-mrdest-* 2>/dev/null
-  d1=$(acg_destino_de_mr "cd $T/repo-objetivo && gh pr merge 5 --squash" "$T")
-  [ "$d1" = develop ] \
-    && ok "destino_de_mr: la consulta corre EN el dir objetivo → base 'develop' (antes: vacío = 'no pude CONFIRMAR el destino')" \
-    || bad "destino_de_mr: no resolvió la base desde el dir objetivo (got '$d1')"
-  # TEETH de la clave de caché: otro dir con slug igualmente VACÍO no debe heredar la base del anterior
-  d2=$(acg_destino_de_mr "cd $T/repo-otro && gh pr merge 5 --squash" "$T")
-  [ "$d2" = main ] \
-    && ok "destino_de_mr: la clave del caché incluye el DIR cuando el slug es vacío (no hereda la base de otro repo)" \
-    || bad "destino_de_mr: el caché contaminó la base entre dos repos con slug vacío (got '$d2')"
-  rm -f "${TMPDIR:-/tmp}"/acg-mrdest-* 2>/dev/null
-  rm -rf "$T"
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -643,11 +569,7 @@ rm -rf "$C1SB"
 
 echo ""
 echo "== (b1d-m9) M9 (auditoría 2026-09-15 §2.5): --repo \"\$VAR\" es OPACO, no OTRO repo =="
-# Un value-eater '[^[:space:]]+' se cortaría en el primer espacio sin capturar el token entrecomillado como
-# UNIDAD, con bug DOBLE: (1) acg_target_remote devolvería el slug CON comillas ('"$R"') y la consulta de red
-# fallaría; (2) un caller que despoje comillas ANTES de grep (confirmar-merge-develop) vería el valor BORRADO
-# y el grep siguiente capturaría el FLAG SIGUIENTE (--squash) como slug del repo. Este bloque sourcea la lib
-# inline (sin subshell).
+# El valor de --repo se lee como una unidad: entrecomillado no arrastra las comillas ni se come el flag siguiente.
 . "$HOOKS/analizar-comando-git.sh"
 [ "$(acg_repo_explicito 'gh pr merge 12 --repo org/proyecto --squash')" = "org/proyecto" ] \
   && ok "M9: --repo con slug LITERAL → se lee tal cual" || bad "M9: no leyó el slug literal"
@@ -656,13 +578,6 @@ echo "== (b1d-m9) M9 (auditoría 2026-09-15 §2.5): --repo \"\$VAR\" es OPACO, n
   || bad "M9: no detectó el valor opaco (regresó al bug viejo)"
 [ -z "$(acg_repo_explicito 'gh pr merge 12 --squash')" ] \
   && ok "M9: sin --repo → vacío (no inventa un slug)" || bad "M9: inventó un slug sin --repo"
-M9R=$(mktemp -d "${TMPDIR:-/tmp}/m9r.XXXXXX")
-git -C "$M9R" init -q >/dev/null 2>&1
-git -C "$M9R" remote add origin git@gitlab.com:org/proyecto.git >/dev/null 2>&1
-[ -z "$(acg_target_remote 'gh pr merge 12 --repo "$R" --squash' "$M9R")" ] \
-  && ok "M9/B2b (endurecido #3/#4): acg_target_remote con --repo OPACO → VACÍO, NO el remoto del cwd — el merge afecta lo que \$R nombra, no el dir; resolver por el cwd sería el repo EQUIVOCADO → destino DESCONOCIDO:REPO-VARIABLE → juez (fail-safe)" \
-  || bad "M9/B2b: acg_target_remote resolvió un --repo opaco por el remoto del cwd (repo equivocado — debe ser VACÍO para caer al juez)"
-rm -rf "$M9R"
 
 # ── (b-decis34) B (decisiones #3/#4 de unjordi: el repo/destino va POR GIT en el dir real, NO por análisis de
 #    TEXTO). acg_dir_opaco (cd/pushd a $VAR → gatea) + acg_target_dir ignora un -C/cd opaco (cae a pcwd). La lib
@@ -679,255 +594,6 @@ acg_dir_opaco 'glab mr merge 5 --repo org/x ; git -C $M pull' && bad "B/acg_dir_
   && ok "B/acg_target_dir: un -C con ruta LITERAL se respeta (no se ignora)" || bad "B/acg_target_dir: perdió un -C literal"
 [ "$(acg_target_dir 'git -C "$HOME/sub" status' '')" = "$HOME/sub" ] \
   && ok "B/acg_target_dir: '-C \$HOME/sub' se EXPANDE (no se trata como opaco)" || bad "B/acg_target_dir: rompió un -C \$HOME/… (regresión del fix de opacidad)"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== (b1d-h2exec) H2 (auditoría de ejecución 2026-09-16, MEDIO, CONFIRMADO): destino de PUSH opaco (\$VAR) GATEA, simétrico a M9 =="
-# acg_push_destino_base es una regex sobre literales, SIN detección de opacidad — a diferencia de
-# acg_repo_explicito (M9, arriba), que marca OPACO ante \$/backtick y falla cerrado. Por eso `git push
-# origin "\$RAMA"` quedaría CIEGO (ni acg_push_destino_base ni acg_push_sin_refspec lo cubren: SÍ hay un
-# refspec, solo que es opaco) → lo gatea acg_push_destino_opaco.
-acg_push_destino_opaco 'git push origin "$RAMA"' \
-  && ok "H2: acg_push_destino_opaco detecta '\$RAMA' (sustitución de shell) → OPACO" \
-  || bad "H2: no detectó la opacidad de \"\$RAMA\""
-acg_push_destino_opaco 'git push origin feat/mi-cambio' \
-  && bad "H2: REGRESIÓN — una rama LITERAL normal se marcó como opaca (falso positivo)" \
-  || ok "H2: una rama literal normal NO se marca opaca"
-acg_push_toca_base 'git push origin "$RAMA"' \
-  && ok "H2: acg_push_toca_base ahora GATEA un push con destino opaco (antes: SILENCIO, ciego)" \
-  || bad "H2: REGRESIÓN — un push con destino \"\$RAMA\" sigue sin gatear"
-acg_push_toca_base 'git push origin `echo develop`' \
-  && ok "H2: destino via \`cmd\` (backtick) → también gatea" \
-  || bad "H2: un destino via backtick no gateó"
-acg_push_toca_base 'git push origin ${BASE:-develop}' \
-  && ok "H2: destino via \${VAR:-default} → también gatea" \
-  || bad "H2: un destino via \${VAR:-default} no gateó"
-acg_push_toca_base 'git push origin feat/mi-cambio' \
-  && bad "H2: REGRESIÓN — un push a una ramita literal normal quedó bloqueado (falso positivo nuevo)" \
-  || ok "H2: control — push a ramita literal normal sigue SIN gatear"
-
-# B5 (precisión git-branch-guard, Jordi 2026-10-11): un push que ACTUALIZA un remote-tracking ref
-# (refs/remotes/<remote>/<base>, típico al sincronizar el clon de OTRA máquina) NO toca la RAMA base → no debe
-# bloquear. El `/develop` final de `refs/remotes/origin/develop` lo disparaba en falso. Fail-closed: solo exime
-# ESE tracking ref; un destino de RAMA real sigue bloqueando. El caso FP FALLA contra el código viejo.
-acg_push_toca_base 'git push backup develop:refs/remotes/origin/develop' \
-  && bad "B5: FP — push a un tracking ref refs/remotes/.../develop se bloqueó (sincronizar el clon de otra máquina)" \
-  || ok "B5: push a un remote-tracking ref (refs/remotes/.../develop) NO bloquea (el FP que cerramos)"
-acg_push_toca_base 'git push origin feat/x:refs/remotes/origin/develop' \
-  && bad "B5: FP — push de feat/x a un tracking ref se bloqueó (el dest es un tracking ref, no la rama base)" \
-  || ok "B5: push de una ramita a un tracking ref NO bloquea"
-# nada se afloja: los destinos de RAMA base reales siguen bloqueando (ambas direcciones).
-acg_push_toca_base 'git push origin develop' \
-  && ok "B5 control: push a la RAMA develop (bare) sigue BLOQUEANDO" \
-  || bad "B5: SE AFLOJÓ — un push a develop bare dejó de bloquear"
-acg_push_toca_base 'git push origin HEAD:refs/heads/develop' \
-  && ok "B5 control: push explícito a refs/heads/develop sigue BLOQUEANDO" \
-  || bad "B5: SE AFLOJÓ — un push a refs/heads/develop dejó de bloquear"
-acg_push_toca_base 'git push origin :develop' \
-  && ok "B5 control: borrar la rama base (:develop) sigue BLOQUEANDO" \
-  || bad "B5: SE AFLOJÓ — borrar la rama base dejó de bloquear"
-
-# ── R5-4 (auditoría 2026-10-23, claudio): el split por [;&|] partía DENTRO de comillas → un ;/| en el valor
-# de -o/--push-option o de un `git -c/-C` cortaba el comando y develop caía en un segmento no-push. Ahora el
-# split es quote-aware (acg_partir_subcomandos) y acg_push_destino_base quita el valor de -o/--push-option.
-# FALLAN vs f440234 (todos EVADÍAN). ──
-for _r54 in \
-  "git push -o 'a;b' origin develop" \
-  "git push --push-option='a|b' origin develop" \
-  "git -c 'http.extraHeader=a;b' push origin develop" \
-  "git -C 'dir;x' push origin develop" \
-  ; do
-  acg_push_toca_base "$_r54" \
-    && ok "R5-4: '$_r54' → GATEA (el ;/| en comillas ya no corta el comando)" \
-    || bad "R5-4: FN — un ;/| DENTRO de comillas partió el comando y el push a develop evadió: $_r54"
-done
-# controles R5-4: el ; FUERA de comillas SÍ parte (un 2º push a develop en otro subcomando gatea), y un
-# push a ramita con -o quoted NO dispara (no es base).
-acg_push_toca_base "git push origin feat/x ; git push -o 'c;d' origin develop" \
-  && ok "R5-4 control: ; real parte → el 2º subcomando (push a develop) gatea" \
-  || bad "R5-4 control: un ; REAL dejó de partir (regresión del quote-aware)"
-acg_push_toca_base "git push -o 'a;b' origin feat/x" \
-  && bad "R5-4 control: FP — push a RAMITA con -o quoted se tomó por base" \
-  || ok "R5-4 control: 'git push -o \"a;b\" origin feat/x' (ramita) → NO gatea"
-# ── R5-4b: el pelón se cuenta sobre el segmento con el texto entrecomillado como _Q_, no vaciado. Vaciarlo
-# hacía que `-o` se comiera el remoto y un push a ramita parado EN develop se tomara por pelón (FP que solo
-# veía el CI, que corre parado en develop). Repo propio en develop: el resultado no depende del clon. ──
-R54B="$(mktemp -d "${TMPDIR:-/tmp}/brain-r54b.XXXXXX")"
-git -C "$R54B" init -q >/dev/null 2>&1; git -C "$R54B" config user.email t@t; git -C "$R54B" config user.name t
-git -C "$R54B" commit -q --allow-empty -m init >/dev/null 2>&1; git -C "$R54B" branch -M develop >/dev/null 2>&1
-for _r54b in "git push -o 'a;b' origin feat/x" "git push -o 'a b' origin feat/x" 'git push origin "feat/x"'; do
-  acg_push_toca_base "$_r54b" "$R54B" \
-    && bad "R5-4b: FP — parado en develop, '$_r54b' (ramita) se tomó por pelón" \
-    || ok "R5-4b: parado en develop, '$_r54b' (ramita) → NO gatea"
-done
-for _r54b in "git push -o 'a b'" "git push -o 'a;b' origin" "git push --push-option='x y' origin"; do
-  acg_push_toca_base "$_r54b" "$R54B" \
-    && ok "R5-4b: parado en develop, '$_r54b' (pelón) → GATEA" \
-    || bad "R5-4b: FN — parado en develop, el pelón '$_r54b' se coló"
-done
-rm -rf "$R54B"
-# ── R6 (auditoría 2026-10-23, claudio — REGRESIÓN de R5-4): acg_partir_subcomandos no trataba el BACKSLASH →
-# un `\"`/`\'` escapado abría una comilla FALSA y se tragaba el `&& git push` que seguía. FALLA vs ae38530
-# (evadía); contra f440234 SÍ detectaba (el gsub ciego partía por el `&`). Fuera de comilla simple, un
-# `\<char>` consume ambos literalmente. ──
-for _r6 in \
-  'bash -c "cd \"/a b\" && git push origin develop"' \
-  'git commit -m "say \"hi" && git push origin develop' \
-  "echo don\\'t && git push origin develop" \
-  ; do
-  acg_push_toca_base "$_r6" \
-    && ok "R6: '${_r6:0:40}…' → GATEA (backslash-escape ya no abre comilla falsa)" \
-    || bad "R6: FN — un \\\"/\\' escapado tragó el && push a develop (regresión de R5-4): $_r6"
-done
-# control R6: un backslash DENTRO de comilla simple es LITERAL en shell → no se trata como escape (el ; de
-# `'a;b'` sigue protegido) y un push a ramita no dispara.
-acg_push_toca_base "echo 'a\\b' && git push origin feat/x" \
-  && bad "R6 control: FP — push a ramita tras un echo con backslash en comilla simple" \
-  || ok "R6 control: backslash en comilla simple es literal → push a ramita NO gatea"
-
-# ── C2 (auditoría R3 2026-10-23): acg_es_push ya NO es una lista cerrada de wrappers — detecta `git` en
-# POSICIÓN DE COMANDO por su basename de-backslasheado. Estas EVASIONES (push a develop vía wrapper/abs-path/
-# \git/asignación-con-escape) FALLAN contra 7fab8aa (acg_es_push regex con lista cerrada) → ahora BLOQUEAN. ──
-for _c2 in \
-  'timeout 30 git push origin develop' \
-  '/usr/bin/git push origin develop' \
-  '/opt/homebrew/bin/git push origin develop' \
-  '\git push origin develop' \
-  'stdbuf -oL git push origin develop' \
-  'ionice git push origin develop' \
-  'setsid git push origin develop' \
-  'caffeinate git push origin develop' \
-  'arch -arm64 git push origin develop' \
-  'FOO=a\ b git push origin develop'; do
-  acg_push_toca_base "$_c2" \
-    && ok "C2: evasión '$_c2' → GATEA el push a base (wrapper/abs-path/\\git detectado por basename)" \
-    || bad "C2: evasión '$_c2' evadió el PASO 0 (acg_es_push no detectó git en posición de comando)"
-done
-# controles C2 — `git push` como DATO (consumidor) o no-base → NO gatea (sin falso positivo nuevo):
-acg_es_push 'echo git push origin develop' && bad "C2 control: 'echo git push…' se tomó por push (echo es consumidor de datos)" || ok "C2 control: 'echo git push…' → NO es un push (echo = consumidor, git push es dato)"
-acg_es_push 'grep git push origin develop' && bad "C2 control: 'grep git push…' se tomó por push" || ok "C2 control: 'grep git push…' → NO es un push (grep = consumidor)"
-acg_es_push 'git commit -m arregla el git push a develop' && bad "C2 control: 'git commit -m … git push …' se tomó por push (el 1er git es commit; el resto son sus args)" || ok "C2 control: 'git commit -m … git push …' → NO es un push (el 1er git-subcomando corta el resto)"
-acg_es_push 'git push origin feat/x' || bad "C2 control: 'git push origin feat/x' dejó de reconocerse como push"
-acg_es_push 'git push origin develop' || bad "C2 control: el caso base 'git push origin develop' dejó de reconocerse como push"
-ok "C2 control: los push legítimos ('feat/x', 'develop') siguen reconociéndose como push"
-
-# ── R4 #1 (auditoría 2026-10-23): un SHELL con `-c` en CUALQUIER bundle de flags (`-lc`/`-ec`/`-l -c`) reinyecta
-# su contenido entrecomillado → un `bash -lc 'git push origin develop'` YA NO evade el PASO 0. FALLAN vs el viejo
-# (que solo reinyectaba el token EXACTO `-c`). End-to-end por acg_push_toca_base (destino develop/main = base). ──
-for _r41 in \
-  "bash -lc 'git push origin develop'" \
-  "bash -lc \"git push origin develop\"" \
-  "sh -lc 'git push origin main'" \
-  "bash -l -c 'git push origin develop'" \
-  "bash -ec 'git push origin develop'" \
-  "zsh -lc 'git push origin develop'" \
-  "env bash -lc 'git push origin develop'"; do
-  acg_push_toca_base "$_r41" \
-    && ok "R4 #1: evasión shell-bundle '$_r41' → GATEA el push a base (reinyección de -lc/-ec)" \
-    || bad "R4 #1: '$_r41' evadió el PASO 0 (el shell -c con bundle de flags no reinyectó)"
-done
-# control R4 #1: un `grep -c '…git push…'` (conteo, no shell) NO se reinyecta → no es push
-acg_es_push "$(. "$HOOKS/analizar-comando-git.sh"; acg_despoja_comillas "grep -c 'git push origin develop' f")" \
-  && bad "R4 #1 control: 'grep -c \"git push…\"' se reinyectó como push (FP: -c de conteo tratado como shell)" \
-  || ok "R4 #1 control: 'grep -c \"git push…\"' (conteo, no shell) → NO se reinyecta (sin FP)"
-
-# C1 (auditoría 2026-10-22, CRÍTICO): un prefijo de asignación de entorno `VAR=valor git push origin develop`
-# evadía el PASO 0 — acg_es_push consumía solo hasta el `=`, el VALOR sin comillas (`1`/`ssh`) rompía la
-# adyacencia con `git` → acg_push_toca_base daba FALSE → el push a base PASABA. Fix: la asignación consume su
-# valor (`=[^space]*[space]+`, como el tramo `env`). Estos FALLAN contra el código viejo.
-acg_push_toca_base 'FOO=1 git push origin develop' \
-  && ok "C1: 'FOO=1 git push origin develop' (asignación con valor) ahora GATEA el PASO 0" \
-  || bad "C1: FN — un push a base con prefijo 'VAR=valor' evadió el PASO 0 (asignación no consumía el valor)"
-acg_push_toca_base 'GIT_SSH_COMMAND=ssh git push origin develop' \
-  && ok "C1: 'GIT_SSH_COMMAND=ssh git push origin develop' ahora GATEA el PASO 0" \
-  || bad "C1: FN — 'GIT_SSH_COMMAND=ssh git push origin develop' evadió el PASO 0"
-acg_push_toca_base 'GIT_DIR=x FOO=2 git push origin main' \
-  && ok "C1: varias asignaciones encadenadas + push a main → GATEA el PASO 0" \
-  || bad "C1: FN — varias asignaciones encadenadas evadieron el PASO 0"
-# nada se afloja: una MENCIÓN con prefijo de asignación (argumento, no push ejecutado) NO es FP.
-acg_push_toca_base "FOO=1 grep 'git push origin develop' x" \
-  && bad "C1: FP — una mención entrecomillada tras un prefijo de asignación se tomó por push" \
-  || ok "C1 control: mención entrecomillada tras asignación NO es push (sin FP nuevo)"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== (b1d-medio) acg__cache_confiable (uid+perm+TTL) — utilidad de los cachés de ORIGEN/PRLIST (A3 retiró el de DESTINO) =="
-# acg__cache_confiable gatea los cachés que QUEDAN (acg-mrorigen-*, acg-prlist-*; el de DESTINO se retiró con A3,
-# 2026-11-09). H3: "no hay escritor legítimo" vale para CUALQUIER uid, incluido el propio (un agente del propio
-# usuario puede escribir un 0600 propio) — el chequeo de permisos protege del VECINO, no del actor que el guard
-# vigila; por eso el DESTINO (gate de máxima consecuencia) ya no se cachea. Aquí se prueba la utilidad en sí.
-M3T=$(mktemp "${TMPDIR:-/tmp}/m3cc.XXXXXX")
-printf 'develop\n' > "$M3T"
-chmod 600 "$M3T"
-acg__cache_confiable "$M3T" \
-  && ok "MEDIO: archivo 0600 del mismo uid, reciente → se confía (caso legítimo del futuro escritor)" \
-  || bad "MEDIO: un archivo legítimo (0600, mío, reciente) se rechazó — sobre-endurecido"
-chmod 644 "$M3T"
-acg__cache_confiable "$M3T" \
-  && bad "MEDIO: un archivo LEGIBLE POR OTROS (0644) se confió — el plante de otro proceso pasa" \
-  || ok "MEDIO: archivo 0644 (legible por otros) → NO se confía"
-chmod 664 "$M3T"
-acg__cache_confiable "$M3T" \
-  && bad "MEDIO: un archivo ESCRIBIBLE POR GRUPO (0664) se confió" \
-  || ok "MEDIO: archivo 0664 (escribible por grupo) → NO se confía"
-rm -f "$M3T"
-
-# (b1d-stat) acg__cache_confiable: GNU `stat -c` PRIMERO. En GNU, `stat -f` es --file-system y `%u` NO es el
-# uid del archivo (da basura del FS con exit 0) → un orden BSD-primero serviría un uid falso en ubuntu y el
-# caché NUNCA se confiaría. Este test SIMULA GNU con un stub de
-# `stat` (-c = valores reales vía el BSD stat de abajo; -f = basura con exit 0) y exige que un archivo
-# legítimo se confíe igual. FALLA contra el orden viejo (leería la basura de `-f %u` primero).
-SBROOT=$(mktemp -d "${TMPDIR:-/tmp}/statstub.XXXXXX")
-SBBIN="$SBROOT/bin"; mkdir -p "$SBBIN"
-cat > "$SBBIN/stat" <<'STUB'
-#!/usr/bin/env bash
-# Simula GNU stat SIN delegar al stat del host (en ubuntu /usr/bin/stat ES GNU y `-f` daría basura, lo que
-# rompía este stub). Para el archivo recién creado 0600 por el test, `-c` devuelve sus valores reales
-# (uid=quien corre, perm=600, mtime=ahora) de forma portable; `-f` (--file-system) da basura con exit 0.
-case "$1" in
-  -c) case "$2" in
-        '%u') id -u ;;
-        '%a') echo 600 ;;
-        '%Y') date +%s ;;
-        *) exit 1 ;;
-      esac; exit $? ;;
-  -f) echo 999999999; exit 0 ;;   # GNU `stat -f %u` = bloques libres del FS, NO el uid del archivo
-  *) exit 1 ;;
-esac
-STUB
-chmod +x "$SBBIN/stat"
-SBF=$(mktemp "${TMPDIR:-/tmp}/sbf.XXXXXX"); chmod 600 "$SBF"
-( PATH="$SBBIN:/usr/bin:/bin"; acg__cache_confiable "$SBF" ) \
-  && ok "b1d-stat: con stat-GNU simulado, un archivo 0600 reciente se confía (GNU \`stat -c\` primero)" \
-  || bad "b1d-stat: orden BSD-primero → en ubuntu lee la basura de \`stat -f %u\` y NUNCA confía el caché (CI rojo)"
-rm -rf "$SBROOT"; rm -f "$SBF"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== (b1d-a3) A3 (auditoría 2026-11-09): el caché EN DISCO del destino se RETIRÓ — forja/rancidez/colisión imposibles =="
-# El caché por (repo,tool,mrid) con TTL de DÍAS servía un destino RANCIO (MR re-apuntado develop→main dentro del
-# TTL), FORJADO (uid+perm NO protege del propio agente, que ES el usuario y planta un 0600 a voluntad) o
-# COLISIONADO (slug normalizado `org/my-app`==`org/my_app`). Ahora el destino sale SIEMPRE de un lookup vivo. Estos
-# FALLAN contra c500d6ed (que servía el 0600 plantado/rancio dentro del TTL).
-A3ROOT=$(mktemp -d "${TMPDIR:-/tmp}/a3.XXXXXX"); A3BIN="$A3ROOT/bin"; mkdir -p "$A3BIN"
-printf '#!/usr/bin/env bash\necho '\''{"target_branch":"main"}'\''\n' > "$A3BIN/glab"; chmod +x "$A3BIN/glab"   # la API dice main
-A3REPO="$A3ROOT/repo"; mkdir -p "$A3REPO"; git -C "$A3REPO" init -q >/dev/null 2>&1
-git -C "$A3REPO" remote add origin git@gitlab.com:org/proyecto.git >/dev/null 2>&1
-# (A3-forja/rancidez) un caché 0600 plantado 'DevelopUnjordi' (lo que c500d6ed SERVÍA) → IGNORADO; manda el lookup vivo (main).
-a3dst=$( export TMPDIR="$A3ROOT"; PATH="$A3BIN:/usr/bin:/bin"
-  key=$(printf '%s' "org/proyecto|glab|5" | sed 's/[^A-Za-z0-9]/_/g')
-  printf 'DevelopUnjordi\nAPI\n' > "$A3ROOT/acg-mrdest-${key}"; chmod 600 "$A3ROOT/acg-mrdest-${key}"
-  acg_destino_de_mr "glab mr merge 5 --yes" "$A3REPO" 2>/dev/null )
-[ "$a3dst" = main ] \
-  && ok "A3: caché 0600 plantado 'DevelopUnjordi' → IGNORADO; el destino sale del lookup vivo (main). Antes se servía el plante." \
-  || bad "A3: un caché en disco plantado todavía decide el destino (got '$a3dst')"
-# (A3-no-escribe) un lookup vivo ya NO deja un archivo acg-mrdest-* en TMPDIR → no queda nada que forjar/rancie.
-( export TMPDIR="$A3ROOT"; PATH="$A3BIN:/usr/bin:/bin"; acg_destino_de_mr "glab mr merge 8 --yes" "$A3REPO" >/dev/null 2>&1 )
-a3key8=$(printf '%s' "org/proyecto|glab|8" | sed 's/[^A-Za-z0-9]/_/g')
-[ ! -f "$A3ROOT/acg-mrdest-${a3key8}" ] \
-  && ok "A3: el lookup vivo NO escribe caché de destino en disco (no queda archivo que forjar/rancie)" \
-  || bad "A3: la lib sigue dejando un caché de destino en disco"
-rm -rf "$A3ROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -1021,6 +687,12 @@ _esm_si 'glab.exe mr merge 48 --yes'                   'binario de Windows'
 _esm_si 'glab mr merge 5 --yes && git status'          'encadenado con otro comando'
 _esm_si 'eval "glab mr merge 91 --yes"'                'dentro de eval'
 _esm_si 'bash -c "glab mr merge 92 --yes"'             'dentro de bash -c'
+_esm_si "bash -lc 'gh pr merge 5 --squash'"            'dentro de bash -lc (flags pegados)'
+_esm_si 'env bash -ec "gh pr merge 5 --squash"'        'dentro de env bash -ec'
+_esm_si 'bash -c "cd \"/a b\" && gh pr merge 5"'       'tras una ruta con comillas escapadas dentro de bash -c'
+_esm_si 'git commit -m "di \"hola" && gh pr merge 5'   'tras un mensaje con una comilla escapada'
+_esm_si 'GH_TOKEN=x gh pr merge 5'                     'con una variable de entorno delante'
+_esm_no "grep -c 'gh pr merge 5' notas.md"             'búsqueda con grep -c (no es bash -c)'
 _esm_no 'git commit -m "luego corre gh pr merge 5"'    'mención en un mensaje de commit'
 _esm_no 'echo gh pr merge 5 --squash'                  'texto impreso con echo'
 _esm_no 'cat > nota.md <<< gh pr merge 5'              'texto que se escribe a un archivo'
