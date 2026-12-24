@@ -1,10 +1,60 @@
 # Registro de auditoría de pruebas de cortex (estandar-pruebas §5/§7). Una fila por aserto de test-brain.
 # Columnas (TAB): huella  prueba  ids  veredicto  modo  fecha
-#   huella    = sha256 del BLOQUE que arma la prueba (lo da el adaptador .claude/estandar-pruebas-adaptador.sh)
+#   huella    = sha256 del PÁRRAFO de la prueba + su descripción (lo da el adaptador .claude/estandar-pruebas-adaptador.sh)
 #   ids       = los IDs del estándar aplicados y pasados, p. ej. Q1-Q5,R1,R4,E6
 #   veredicto = CONSERVAR | ARREGLADA | RETIRADA
 #   modo      = corrido | leido | copia:<repo>
 #   fecha     = AAAA-MM-DD (informativa; la llave es la huella)
 # La sonda (sonda-registro.sh) FRENA cerrar-slice mientras falte CUALQUIER aserto sin su fila (todo desde el
 # primer día). Este registro se llena por LOTES (50-100 asertos/sesión) y entra a develop SOLO cuando esté
-# COMPLETO (2268 asertos). En construcción.
+# COMPLETO. En construcción.
+96cea7028b9429250246f3f47af67c86ce906de26daadf845b957b4c49581091	B-11 sandbox: glab AÚN resoluble bajo \$SBIN (la suite puede colgarse en glab real)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+d669d07cf304439561c563dfee403e5790bf9accd3d8c08541e72747b09f8fde	B-11 sandbox: gh AÚN resoluble bajo \$SBIN	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+50b3194975012d63e66d0551cdea14dc91b017506af0bef56ec0ad95a82e3126	B-11 sandbox: falta '$_u' en \$SBIN (el espejo de /usr/bin:/bin no lo trajo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+81f28ca9d3fc0d27e897fbff9e789523e1caf9cfd52b0c58eba70f6f333c5a8e	costo: agente local; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+ff380d9b3684cf61f8c6f39cda8e1b1624ce330f60a0d86e587c023c84fbfb89	costo: Claude dentro de la ventana; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+f7bf01ab4f2843f0cdc432b30ce5e24af72f6572228e4d1043651e1321461ff1	costo: Claude fuera de la ventana; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+dddcfe53757eb0ebb97370f98c34478f3f43c0ca8ed85606bb65950c7b795cdb	costo: API externa; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+b20c9998354f27722de695c9b437724edef9faa5304460d76525c8842eb31d5a	costo: agente sin clasificar; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+dbbf9fee7fbc52b331eec853106e4b65c8e04eb8ad75543de1b0cc909c286753	autorizado una vez: $_n volvió a preguntar en otra sesión; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+f60695fcca08329f6e380c0c7f4b1b9838384abd66a8dbf54dedebdad0825d85	no-Task → esperaba silencio; got: $out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+de5afde78759f10704a88f4906e20363fcd12b3359f0f5605130a0c4600c2a2e	#42 · Agent → esperaba ask; got: $out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+169b485e086645c034ae3d6282868a3ec22dbb0d23c32bfcc76eb78b0ac799c9	ciclo metered 2º → aviso-solo; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+a796924b7818cfb32d361c4de8c8b519f9cbf3d1f567495c4aba260e1f1a6977	otro workflow → ask; got: $out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+5864cac5dc2952305545020ac69aa1ebc92b887502512daa8461b049cf52946a	ventana incluido 2º → aviso-solo; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+7aea6a838cb5f1e51968baf129240e63e62f8820715d3faddbe9cd0fd892de0b	aviso en ask; got: $out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+1976c493bf4b0195259989b2dc5d04187055081e421593bf8c1b2b527dfe9ffb	ventana agotada → ask; got: $out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+fa9266a17948e159d857d0b3c205c85561602ef297a2cd027d4e2ab746d2f8d1	varios agentes a la vez: el hermano volvió a preguntar o el primero calló; got: $o1 / $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+de1d81ab929e1eaa41c57725a558ad98cc3fc133ed8848c84603a8ca7a0518db	varios agentes de pago a la vez: alguno pasó sin preguntar; got: $o1 / $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+7222631814f410169079d079ff6fa8a8b7eac3f6a3bf21a2661e14ea5728716a	H6: el reintento tras negar coló en silencio; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+c710cacdc6bfd8113fd9586815f1c83eff6c433a6f8664a027ebfe2c851a4f3b	H6: el registrar dejó el lock del lote (fantasma)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+990db6de8f8e7fcf3ad562c7a03b4dad5e8169e06c3dd2e77f8bf4aadabdec49	H6b: el registrar no emitió el diente de revisión crítica; got: $dnt	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+6c25cabdb46da3c9ef265b05ec420821c9784dafa274b2f5ff76e37530833adc	registro: todas con fila y aun así frenó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+9ba42bab3e8f3983e094b172e8d6f9e0b48dad96479201b067e5184085ee2006	registro: sin fila no frenó/no la nombró; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+4df1a5625a5948514056cec1b37fede5badb053b56582f283f754e37e28cc277	registro: cambiada no frenó; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+cbca47ccf3125e468b60d149cd6eb85709e2e11868c504a5e9b1f0deeba35f1e	registro: fila inválida contó como auditada; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+12704950847f09e90a67fed40bac0e730e8b357b2ca8039bb86e28471900bc02	registro: adaptador vacío dio verde (0 pruebas debía ser error)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+797a08ab259e0e8ab9a3ff31978109ef52a2e123d5cd0e1a7a754bb76ac7e9f8	correr-pruebas: 1ª no corrió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+53937fe8fe66ef24e391b078a0a2196a77e27e404c6fd2e09fd57b0e45e70589	correr-pruebas: 2ª no omitió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+26ce74be5da50e512673b6afcdd3630c7abf9efbd62746449d02cb0840327138	correr-pruebas: cambio no re-corrió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+b9ec8f7772293fac115ac3af133dedb487f36913f84258fbad89732a0312ddc8	correr-pruebas: --completa omitió algo	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+e69af3a32489bedf12fa88c55ecdbe8981ac9945db7b057efda23c8d2042fec3	correr-pruebas: un proyecto que falla dio verde; rc=$rc1/$rc2 got: $(cat 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+2ad706a0d7a3ec7c87fd2a4f06284ce81a3831d48087cd7cc9229c3f001fc2bc	correr-pruebas: reordenar conservó el verde viejo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+cb88080f6a200f5272ccdd8d1deafe05ee97830000de9b18246841fa47398e91	correr-pruebas: el de entorno se omitió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+684d2ef3631f7ee7e20c47271acbcae46ed698d1960b23e5f93ac727d57a6183	correr-pruebas: entrada sin archivos dio verde (debía ser error)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+aaca319a14fc8a9825b3ebbe10dbd30e70f495d691000f44c538c80fb98554ff	correr-pruebas: sin SDK cacheó igual	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+26091f33d56eb1e961f7ba14324602263b3ed424d0abbf2382c8878eacbdce84	registro: el cruce (awk) falló pero la sonda dio verde	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+e809ba5792b861880caaa74ffd70ab563dd15d46f5bd3b3b193d147da43bc0d7	correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+da6eb1818bec7681c5e71faade1c98bab56170fb122ee19f1128fccc09ae971e	cerrar-slice: no se detuvo por la prueba sin auditar; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+f42bc245a5a5ff6b57920f2053d181629eb8585c33d6d978ba2fdc252d9466b3	cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+2f7e0746dcb40ab3c316b95369f4d830beac1d1747cdc9d7fb53060a866bda35	lg: frenó con ventana fresca	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+9707b819b0f65c3b990a09063c1ef14feee85c6a9e32cac4308e880e86aa38f8	lg: frenó teniendo saldo de overage	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+a84b96f81e07e8bc04ec086cd17ce6bd37fa2e0d7ed5ec6228dd6ea5300592d3	lg: NO frenó con ambos agotados	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+c100a4caa1c2e671e0c908f6f2b70a0d2ddf48429677e17a38db0499a818f0f3	lg: NO frenó sin overage y sin ventana	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+56c30bb99099eb856e3291d895212b68494bee77da387defad4dd0423a0a8706	lg: frenó con lectura preservada vieja (mtime engañó)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+b3fe846ecccfb822063ddd49d3695b0fc6328187313e59d373291140757fe7c7	lg: NO frenó con lectura reciente agotada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+3f34f9bd784efbee85e95c9331150e5da9d82a25244fd2638003eca628121faa	lg: frenó con no-data	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+9a5a821dae055ccb6a9dd284b7fa14fd50d9458cfc91dcd2b2853f2775a7f40a	linea_cuota: no marcó el login expirado (got: $LC_OUT)	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+0217ed4064432849e44d9fa854efdb922c6a1c04147c02496b6bb0e565d8a784	dg-frescura: snapshot rancio dio DG_NIVEL='$DG_NIVEL' (esperaba metered)	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+6172d139a38c1b7831b82a0a3a447865b94153e9d91c86fde3d543f9a3bfab59	dg-frescura: stale:true dio '$DG_NIVEL'	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
+74996b70535cd6c2c04ccfb6e61d19a19e5cc1985686d50e767344e929575576	dg-frescura control: fresco dio '$DG_NIVEL' (esperaba incluido)	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23

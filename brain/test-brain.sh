@@ -120,78 +120,77 @@ payload() { # payload <session> <subagent_type> <model> [tool_name=Task]
     '{tool_name:$tn, session_id:$s, tool_input:{subagent_type:$t, model:$m}}'
 }
 
-# Casos base (sin registrar → cada uno debe PREGUNTAR en su primer encuentro)
+# Quien delega por primera vez ve QUÉ le va a costar: local, cubierto por su ventana, excedente o de pago por token.
+ask_dice() { is_ask "$1" && printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -q "$2"; }
 rm -f "$CONS"; write_state 19
 out="$(run_gate "$(payload S1 ollama '')")"
-is_ask "$out"    && ok "gratis (local: ollama) → pregunta" || bad "gratis (local) → esperaba ask; got: $out"
-
+ask_dice "$out" 'sin costo por token' && ok "costo · agente local → pregunta y dice que no cuesta" || bad "costo: agente local; got: $out"
 out="$(run_gate "$(payload S1 '' sonnet)")"
-is_ask "$out"    && ok "incluido (claude, ventana 19% < 90%) → pregunta" || bad "incluido → esperaba ask; got: $out"
-
+ask_dice "$out" 'sin costo marginal' && ok "costo · Claude con ventana al 19% → pregunta y dice que ya está cubierto" || bad "costo: Claude dentro de la ventana; got: $out"
 write_state 99
 out="$(run_gate "$(payload S1 '' sonnet)")"
-is_ask "$out"    && ok "metered (claude overage, ventana 99%) → pregunta" || bad "metered overage → esperaba ask; got: $out"
-
+ask_dice "$out" 'OVERAGE' && ok "costo · Claude con ventana al 99% → pregunta y dice que es gasto extra" || bad "costo: Claude fuera de la ventana; got: $out"
 out="$(run_gate "$(payload S1 '' gpt-4o)")"
-is_ask "$out"    && ok "metered (API externa: gpt-4o) → pregunta" || bad "metered externo → esperaba ask; got: $out"
-
+ask_dice "$out" 'pago por token' && ok "costo · API externa → pregunta y dice que se paga por token" || bad "costo: API externa; got: $out"
 out="$(run_gate "$(payload S1 general-purpose '')")"
-is_ask "$out"    && ok "desconocido (default token) → pregunta" || bad "desconocido → esperaba ask; got: $out"
+ask_dice "$out" 'pago por token' && ok "costo · agente sin clasificar → se trata como de pago" || bad "costo: agente sin clasificar; got: $out"
+
+# Lo que no cuesta se autoriza UNA vez por computadora: en otra sesión ya no pregunta.
+rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
+for _c in "local:ollama:" "Claude dentro de la ventana::sonnet"; do
+  _n="${_c%%:*}"; _r="${_c#*:}"
+  run_registrar "$(payload SESION-A "${_r%%:*}" "${_r#*:}")" >/dev/null
+  out="$(run_gate "$(payload SESION-B "${_r%%:*}" "${_r#*:}")")"
+  is_aviso_solo "$out" && ok "autorizado una vez · $_n → otra sesión ya no pregunta" || bad "autorizado una vez: $_n volvió a preguntar en otra sesión; got: $out"
+done
 
 # Un no-Task no debe incumbir al gate (silencio)
 out="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-gate.sh")"
 is_silent "$out" && ok "no-Task (Bash) → gate silencioso" || bad "no-Task → esperaba silencio; got: $out"
 
-# #42: el tool de subagentes se renombró Task→Agent. El gate DEBE disparar con AMBOS nombres,
-# o (como pasó) queda MUERTO y nunca pide consentimiento de costo. (metered + sesión fresca SAG →
-# sin lock de coalescencia de por medio; prueba limpia de que 'Agent' entra al clasificador.)
+# El tool de subagentes llega con dos nombres (Task y Agent): el gate pregunta con ambos.
 rm -f "$CONS"; write_state 99
 out="$(run_gate "$(payload SAG '' sonnet Agent)")"
 is_ask "$out" && ok "#42 · tool 'Agent' (nombre nuevo) → gate pregunta" || bad "#42 · Agent → esperaba ask; got: $out"
-out="$(printf '%s' '{"tool_name":"WebFetch","tool_input":{}}' | HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-gate.sh")"
-is_silent "$out" && ok "no-delegación (WebFetch) → gate silencioso" || bad "WebFetch → esperaba silencio; got: $out"
 
 # Ciclo metered: gate(pregunta) → registrar → gate(silencioso) EN EL MISMO workflow
 rm -f "$CONS"; write_state 99
 P="$(payload WF1 '' gpt-4o)"
-out="$(run_gate "$P")";      is_ask "$out"    && ok "ciclo metered · 1º gate → pregunta"        || bad "ciclo metered 1º → ask; got: $out"
+o1="$(run_gate "$P")"
 run_registrar "$P"
-out="$(run_gate "$P")";      is_aviso_solo "$out" && ok "ciclo metered · tras registrar → aviso al delegar (sin ask)" || bad "ciclo metered 2º → aviso-solo; got: $out"
+out="$(run_gate "$P")";      is_ask "$o1" && is_aviso_solo "$out" && ok "ciclo metered · pregunta, y tras registrar → aviso al delegar (sin ask)" || bad "ciclo metered 2º → aviso-solo; got: $out"
 # … pero OTRO workflow (session distinta) con costo vuelve a preguntar
 out="$(run_gate "$(payload WF2 '' gpt-4o)")"; is_ask "$out" && ok "ciclo metered · otro workflow → pregunta" || bad "otro workflow → ask; got: $out"
 
 # Transición dentro/fuera de ventana: incluido (consentido por compu) → metered al agotarse
 rm -f "$CONS"; write_state 19
 Q="$(payload WFA '' sonnet)"
-out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · incluido 1º → pregunta"          || bad "ventana incluido 1º → ask; got: $out"
+o1="$(run_gate "$Q")"
 run_registrar "$Q"
-out="$(run_gate "$Q")";      is_aviso_solo "$out" && ok "ventana · incluido consentido → aviso al delegar (sin ask)"  || bad "ventana incluido 2º → aviso-solo; got: $out"
+out="$(run_gate "$Q")";      is_ask "$o1" && is_aviso_solo "$out" && ok "ventana · pregunta, y ya consentido → aviso al delegar (sin ask)"  || bad "ventana incluido 2º → aviso-solo; got: $out"
 # El aviso al delegar sale TAMBIÉN en el ask (1er lanzamiento), no solo en el consentido
 out="$(run_gate "$(payload WFAVISO '' gpt-4o)")"; has_aviso "$out" && is_ask "$out" && ok "aviso al delegar · viaja en el ask del 1er lanzamiento" || bad "aviso en ask; got: $out"
 write_state 99   # se agota la ventana → mismo agente pasa a metered
 out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · agotada → vuelve a preguntar (metered)" || bad "ventana agotada → ask; got: $out"
 
-# G3 — fan-out PARALELO: el 1er gate del lote pregunta; los HERMANOS (misma sesión+key, aún sin
-# registrar) pasan en SILENCIO (coalescing) para gratis/incluido → mata el flood de N asks. Metered
-# NO se coalesce (un fan-out de PAGO confirma cada uno: un 'no' no debe dejar correr agentes caros).
+# Varios agentes en un mismo mensaje: si no cuestan, basta una pregunta; si son de pago, se confirma cada uno.
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
 B="$(payload BATCH '' sonnet)"   # incluido (ventana 19% < 90%)
-out="$(run_gate "$B")"; is_ask "$out"    && ok "G3 fan-out · 1er gate del lote → pregunta"             || bad "G3: 1er gate no preguntó; got: $out"
-out="$(run_gate "$B")"; is_silent "$out" && ok "G3 fan-out · hermano del lote → silencio (coalesced)"  || bad "G3: el hermano volvió a preguntar (flood); got: $out"
+o1="$(run_gate "$B")"; out="$(run_gate "$B")"
+is_ask "$o1" && is_silent "$out" && ok "varios agentes a la vez · pregunta el primero y sus hermanos callan" || bad "varios agentes a la vez: el hermano volvió a preguntar o el primero calló; got: $o1 / $out"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 99
 M="$(payload BATCHM '' gpt-4o)"  # metered (API externa de pago)
-out="$(run_gate "$M")"; is_ask "$out"    && ok "G3 · metered 1er gate → pregunta"                      || bad "G3 metered 1º → ask; got: $out"
-out="$(run_gate "$M")"; is_ask "$out"    && ok "G3 · metered hermano → SIGUE preguntando (protección)" || bad "G3 metered hermano → debía seguir preguntando; got: $out"
+o1="$(run_gate "$M")"; out="$(run_gate "$M")"
+is_ask "$o1" && is_ask "$out" && ok "varios agentes de pago a la vez · pregunta por cada uno" || bad "varios agentes de pago a la vez: alguno pasó sin preguntar; got: $o1 / $out"
 
-# H6 — un ask NEGADO no persiste consentimiento (el registrar NO corre). Antes, dentro de la vieja
-# ventana de 60s, el lock de coalescencia dejaba colar el reintento en SILENCIO. Ahora la ventana es
-# corta (CLAUDE_DELEG_COALESCE_S): fuera de ella el lock se recicla → el reintento VUELVE a preguntar.
+# El usuario dice que no y luego se reintenta: vuelve a preguntar. La ventana en que los hermanos callan la
+# gobierna CLAUDE_DELEG_COALESCE_S.
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
 H6P="$(payload H6SESS '' sonnet)"   # incluido (ventana 19% < 90%)
-out="$(run_gate "$H6P")"; is_ask "$out" && ok "H6 · 1er gate (usuario luego NIEGA) → pregunta" || bad "H6: 1er gate no preguntó; got: $out"
+o1="$(run_gate "$H6P")"
 # sin registrar (= el usuario NEGÓ) + reintento FUERA de la ventana (COALESCE_S=0 recicla el lock)
 out="$(HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" CLAUDE_DELEG_COALESCE_S=0 bash "$HOOKS/delegacion-gate.sh" <<<"$H6P")"
-is_ask "$out" && ok "H6 · 'no' + reintento fuera de ventana → RE-pregunta (no cuela en silencio)" || bad "H6: el reintento tras negar coló en silencio; got: $out"
+is_ask "$o1" && is_ask "$out" && ok "H6 · 'no' + reintento fuera de ventana → RE-pregunta (no cuela en silencio)" || bad "H6: el reintento tras negar coló en silencio; got: $out"
 # y el registrar LIBERA el lock al APROBAR → la ruta feliz no deja fantasma
 rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 run_gate "$H6P" >/dev/null 2>&1        # crea el lock del lote
@@ -247,10 +246,19 @@ _rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · 1ª corrida
 _rprun | grep -q '0 corridos · 1 omitidos' && ok "correr-pruebas · 2ª sin cambios → omite (verde)" || bad "correr-pruebas: 2ª no omitió"
 printf 'linea-a\nlinea-B-cambiada\n' > "$RSRC/f1.txt"
 _rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · cambia un archivo → vuelve a correr" || bad "correr-pruebas: cambio no re-corrió"
+# antes de un release se corre TODO, aunque ya haya pasado
+bash "$RUNNER" --completa --adaptador "$RPDIR/radap.sh" --cache-dir "$RRC" 2>&1 | grep -q '1 corridos · 0 omitidos' \
+  && ok "correr-pruebas · --completa → corre lo que ya estaba en verde" || bad "correr-pruebas: --completa omitió algo"
+# un proyecto que FALLA: sale en rojo, y sigue en rojo la segunda vez (no quedó guardado como verde)
+printf "adaptador_sdk() { echo 'toy 1.0'; }\nadaptador_listar_proyectos() { printf 'F\\tfalse\\t$RSRC/f1.txt\\t0\\n'; }\n" > "$RPDIR/radap-falla.sh"
+_rpf() { bash "$RUNNER" --adaptador "$RPDIR/radap-falla.sh" --cache-dir "$RRC/falla" >"$RPDIR/falla.out" 2>&1; }
+_rpf; rc1=$?; _rpf; rc2=$?
+{ [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && grep -q '1 fallidos' "$RPDIR/falla.out"; } \
+  && ok "correr-pruebas · proyecto que falla → rojo, y rojo otra vez (no se guarda como verde)" || bad "correr-pruebas: un proyecto que falla dio verde; rc=$rc1/$rc2 got: $(cat "$RPDIR/falla.out")"
 # reordenar: la MISMA unión de líneas en otra distribución de archivos → debe re-correr (#1: ordena nombres, no contenido)
 _rprun >/dev/null 2>&1
 printf 'linea-a\nlinea-B-cambiada\nlinea-c\n' > "$RSRC/f1.txt"; : > "$RSRC/f2.txt"
-_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · reordenar una línea entre archivos → re-corre (#1)" || bad "correr-pruebas: reordenar conservó el verde viejo (bug #1)"
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · reordenar una línea entre archivos → re-corre" || bad "correr-pruebas: reordenar conservó el verde viejo"
 # toca entorno → nunca se omite
 cat > "$RPDIR/radap-env.sh" <<RA
 adaptador_sdk() { echo "toy 1.0"; }
@@ -274,9 +282,8 @@ bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" >/de
 bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" 2>&1 | grep -q '1 corridos · 0 omitidos' \
   && ok "correr-pruebas · sin SDK conocido → no cachea (ante la duda, se corre)" || bad "correr-pruebas: sin SDK cacheó igual"
 
-# sonda · el awk del CRUCE (2ª llamada) falla pero la 1ª (conteo de vivas) pasa → la sonda NO da verde (#2).
-# Un awk que fallara SIEMPRE moriría en el conteo, ANTES del cruce que arregla el punto 2; este cae justo ahí.
-# Contra 2b6084e1 (que parseaba una línea EXIT) este aserto sale ROJO: el cruce vacío dejaba ec=0 = verde.
+# sonda · si el awk del cruce falla, la sonda da error y no verde. El awk falso deja pasar la 1ª llamada (el conteo
+# de pruebas vivas) y falla en la 2ª (el cruce).
 REALAWK="$(command -v awk)"; FAKEAWK="$RPDIR/fakeawk"; mkdir -p "$FAKEAWK"; CNTF="$RPDIR/awkcnt"; : > "$CNTF"
 cat > "$FAKEAWK/awk" <<FA
 #!/bin/sh
@@ -286,7 +293,7 @@ exec "$REALAWK" "\$@"
 FA
 chmod +x "$FAKEAWK/awk"
 PATH="$FAKEAWK:$PATH" bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
-  && bad "registro: el cruce (awk) falló pero la sonda dio verde (bug del punto 2)" || ok "registro · el cruce (awk) falla → sonda error, nunca verde (#2)"
+  && bad "registro: el cruce (awk) falló pero la sonda dio verde" || ok "registro · el cruce (awk) falla → sonda error, nunca verde"
 
 # correr-pruebas · error POR ENTRADA: dos entradas, una sin archivos (glob muerto) → error, no verde en silencio (#3)
 cat > "$RPDIR/radap-2ent.sh" <<RA
@@ -294,25 +301,25 @@ adaptador_sdk() { echo "toy 1.0"; }
 adaptador_listar_proyectos() { printf 'M\ttrue\t$RSRC/f1.txt $RPDIR/muerto-ABCXYZ-*.none\t0\n'; }
 RA
 bash "$RUNNER" --adaptador "$RPDIR/radap-2ent.sh" --cache-dir "$RRC/2ent" >/dev/null 2>&1 \
-  && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error (#3)"
+  && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error"
 
-# cerrar-slice gate · HISTORIA real (no un grep del fuente): repo adoptado con una prueba sin fila → el gate
-# FRENA nombrándola; con todas registradas → pasa. La lib gate-registro.sh resuelve la sonda por BASH_SOURCE.
-_GATELIB="$SCRIPT_DIR/skills/cerrar-slice/gate-registro.sh"
-GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude"
+# Quien cierra un slice en un repo que adoptó el registro: con una prueba sin auditar, cerrar-slice.sh se detiene y
+# la nombra; con todas registradas, llega al merge. Corre el script real en un repo de juguete con foro falso.
+GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude" "$RPDIR/csbin"
 cp "$RPDIR/adap.sh" "$GREPO/.claude/estandar-pruebas-adaptador.sh"
+( cd "$GREPO" && git init -q && git config user.email t@t && git config user.name t && git checkout -q -b develop \
+  && git commit -q --allow-empty -m base && git checkout -q -b feat/x && git commit -q --allow-empty -m x ) >/dev/null 2>&1
+printf '#!/usr/bin/env bash\nexit 0\n' > "$RPDIR/csbin/gitleaks"
+printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; esac\n' > "$RPDIR/csbin/gh"; chmod +x "$RPDIR/csbin"/*
+cierra_slice() { ( cd "$GREPO" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --message "cierra el slice de prueba" 2>&1 ); }
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x"   # falta P2
-gate_out="$( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate 2>&1 )"; grc=$?
-{ [ $grc -ne 0 ] && printf '%s' "$gate_out" | grep -q 'P2'; } \
-  && ok "cerrar-slice gate · repo adoptado con prueba sin fila → frena y la nombra (historia real)" \
-  || bad "cerrar-slice gate: no frenó/no nombró P2; rc=$grc got: $gate_out"
+o="$(cierra_slice)"; rc=$?
+{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'P2' && ! printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice · repo con una prueba sin auditar → se detiene y la nombra" || bad "cerrar-slice: no se detuvo por la prueba sin auditar; rc=$rc got: $o"
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
-( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate ) >/dev/null 2>&1 \
-  && ok "cerrar-slice gate · repo con TODAS las pruebas registradas → pasa" \
-  || bad "cerrar-slice gate: con todo registrado aún frenó"
-grep -q 'gate-registro.sh' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
-  && grep -qE '^_sonda_registro_gate' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
-  && ok "cerrar-slice · sourcea gate-registro.sh e invoca el gate antes del merge" || bad "cerrar-slice: no sourcea/invoca el gate"
+o="$(cierra_slice)"; rc=$?
+{ [ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice · repo con todas las pruebas registradas → llega al merge" || bad "cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o"
 rm -rf "$RPDIR"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 write_state 19
@@ -333,16 +340,15 @@ write_state_lg 100 100 true;  is_deny   "$(run_limite "$TP")" && ok "lg: ventana
 write_state_lg 100 0   false; is_deny   "$(run_limite "$TP")" && ok "lg: ventana agotada + overage deshabilitado → FRENA"               || bad "lg: NO frenó sin overage y sin ventana"
 write_state 19   # restablece el state.json de ventana para lo que siga
 
-# --- Frescura por updated_at (NO mtime): el daemon reescribe el archivo cada run aunque PRESERVE una
-# lectura vieja (stale), así que el mtime quedaría fresco y ocultaría datos rancios. Regresión real del
-# fix 2026-10-21 (preservar la última lectura oauth). ------------------------------------------------
+# --- Frescura: cuenta updated_at (cuándo se leyó), no el mtime: el daemon reescribe el archivo aunque conserve una
+# lectura vieja. ---
 LG_OLD="$(date -u -v-40M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '40 min ago' +%Y-%m-%dT%H:%M:%SZ)"
 LG_NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 LG_RECENT="$(date -u -v-2M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '2 min ago' +%Y-%m-%dT%H:%M:%SZ)"
 write_state_raw() { mkdir -p "$FAKEHOME/.cache/cortex"; printf '%s' "$1" > "$FAKEHOME/.cache/cortex/state.json"; }
 # preservado VIEJO (mtime fresco, updated_at 40min, agotado total) → NO frena (updated_at manda sobre mtime)
 write_state_raw "{\"updated_at\":\"$LG_OLD\",\"stale\":true,\"five_hour\":{\"percent\":100},\"extra_usage\":{\"enabled\":false}}"
-is_silent "$(run_limite "$TP")" && ok "lg: preservado VIEJO (updated_at 40min, mtime fresco) → NO frena (fix mtime→updated_at)" || bad "lg: frenó con lectura preservada vieja (mtime engañó)"
+is_silent "$(run_limite "$TP")" && ok "lg: preservado VIEJO (updated_at 40min, mtime fresco) → NO frena " || bad "lg: frenó con lectura preservada vieja (mtime engañó)"
 # preservado RECIENTE (updated_at 2min, agotado total) → SÍ frena (una lectura real reciente aún vale; no sobre-fail-open por el flag stale)
 write_state_raw "{\"updated_at\":\"$LG_RECENT\",\"stale\":true,\"five_hour\":{\"percent\":100},\"extra_usage\":{\"enabled\":false}}"
 is_deny "$(run_limite "$TP")" && ok "lg: preservado RECIENTE (updated_at 2min, agotado) → FRENA (no sobre-fail-open por stale)" || bad "lg: NO frenó con lectura reciente agotada"
@@ -352,10 +358,7 @@ is_silent "$(run_limite "$TP")" && ok "lg: no-data (five_hour null) → NO frena
 # linea_cuota marca el motivo de auth cuando la lectura es preservada
 LC_OUT="$( export XDG_CACHE_HOME="$FAKEHOME/.cache" HOME="$FAKEHOME"; write_state_raw "{\"updated_at\":\"$LG_OLD\",\"stale\":true,\"auth\":{\"state\":\"expired\"},\"five_hour\":{\"percent\":55}}"; . "$HOOKS/delegacion-comun.sh"; linea_cuota )"
 printf '%s' "$LC_OUT" | grep -q 'login expirado' && ok "linea_cuota: lectura preservada con auth=expired → marca 'login expirado'" || bad "linea_cuota: no marcó el login expirado (got: $LC_OUT)"
-# (dg-frescura) MEDIO auditoría 2026-10-22: el GATE de delegación medía frescura por MTIME → un snapshot que el
-# daemon reescribe cada run PRESERVANDO una lectura vieja (updated_at viejo / stale:true) quedaba "fresco" por
-# mtime → el gate clasificaba con un pct RANCIO como 'incluido'. Ahora por updated_at/stale (igual que linea_cuota).
-# FALLA contra el código viejo (daba 'incluido' con un snapshot rancio de mtime fresco).
+# (dg-frescura) El gate no trata como cubierto por la ventana lo que mide un snapshot rancio o marcado stale.
 (
   export HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache"
   . "$HOOKS/delegacion-comun.sh"
