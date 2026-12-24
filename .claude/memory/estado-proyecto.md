@@ -369,7 +369,8 @@ metadata:
    - ❓ Pregunta para unjordi: `proteger-fuente-cerebro.sh` todavía vigila variables del juez retirado (`CLAUDE_*JUEZ*`, `AXON_OLLAMA_URL`, `CLAUDE_GIT_GUARD_*`). Quitarlas cambia un control de supervisión: solo con su OK expreso.
    - ❓ `corpus-fp/correr-misc.sh` marca 2 controles sin efecto (`aviso-drift` y los hooks tier both): prueban un comportamiento retirado con el cerebro por-repo. Falta quitarlos.
 4. ⬜ PR #511 de AliazCIA (timer que renueva el token en Linux): dictamen entregado a claudio (pedirle cambios); no se integra ni se cierra sin que unjordi lo vea.
-5. ⬜ **Frenos de checkpoint.** ✅ El aviso y el freno miden contra el punto donde el CLI compacta de verdad, con `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` incluido (2026-12-24). Siguen las notas del 18-nov, 3-dic y 10-dic.
+5. ⬜ **Frenos de checkpoint.** ✅ El aviso y el freno miden contra el punto donde el CLI compacta de verdad, con `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` incluido (2026-12-24). ✅ Freno en tres escalones: 80 y 92 % piden checkpoint; 97 % pide checkpoint y pregunta (notas 18-nov y 3-dic). ✅ Hooks vivos en subcarpetas (nota 10-dic).
+   - ⬜ Lo de Windows de la nota `2026-12-03-curar-cerebro-windows-paquete-viejo` (sigue abierta): "Curar" corre un `brain/` empaquetado viejo; el release debe traer el cerebro y no clonar [user: "CON EL .EXE DEL RELEASE, ya no quiero que esté clonando todo el tiempo"]; `jq` no ejecutable desde Git Bash se reporta como JSON inválido y sale 0; la cuota vieja se muestra como buena sin sesión. Y los scripts `win-ssh-*` dejan una terminal visible en Windows 11.
    - ❓ Pregunta para unjordi: el instalador pone 70 si no hay override; con ventana de 950K eso compacta en 651K. ¿Se queda en 70?
 6. ⬜ Resto del buzón; el orden lo fija unjordi.
 

@@ -33,14 +33,15 @@ input=$(cat 2>/dev/null || true)
 tp=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
 { [ -n "${tp:-}" ] && [ -f "$tp" ]; } || exit 0 # sin transcript → nada que medir
 
-ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 MEM="$ROOT/.claude/memory"
 [ -d "$MEM" ] || exit 0                          # repo sin el sistema de memoria → no incumbe
 # Sellos de throttle/debounce bajo ${CLAUDE_CONFIG_DIR:-~/.claude}/state/<cksum del ROOT>/, fuera del repo:
 # no ensucian el working tree ni dependen de .gitignore. El andamio del checkpoint (↓, en $MEM) sí vive en
 # el repo: es un artefacto durable, no un sello.
-# shellcheck source=estado-cerebro-comun.sh
-. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
 STATE="$(cortex_state_dir "$ROOT" 2>/dev/null)"
 [ -n "$STATE" ] || STATE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/$(printf '%s' "$ROOT" | cksum 2>/dev/null | awk '{print $1}')"  # fallback si la lib no está
 mkdir -p "$STATE" 2>/dev/null || true            # fail-open: sin dir escribible, los sellos degradan a sin-throttle

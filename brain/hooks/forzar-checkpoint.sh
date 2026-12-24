@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# forzar-checkpoint.sh — Stop hook. Al CRUZAR el CRIT_PCT (92%) de GOV (el punto REAL de compact) frena el
+# forzar-checkpoint.sh — Stop hook. Al CRUZAR el 80%, el 92% y el 97% de GOV (el punto REAL de compact) frena el
 # cierre del turno (decision:block) con la orden de invocar la skill checkpoint + systemMessage VISIBLE para el
 # usuario + sonido en la Mac. Convierte el aviso PASIVO de aviso-contexto (additionalContext, que un master metido en su tarea
 # ignora) en un FRENO del cierre del turno que el usuario SÍ ve.
 #
 # DOS disparadores del MISMO freno, independientes:
-#  (1) CONTEXTO: al cruzar el 92% frena, y sigue frenando en cada Stop hasta que el transcript, DESPUÉS del primer
+#  (1) CONTEXTO: al cruzar el 80% (AVISO_CONTEXTO_HIGH_PCT) y el 92% (AVISO_CONTEXTO_CRIT_PCT) frena, y sigue frenando en cada Stop hasta que el transcript, DESPUÉS del primer
 #      freno, muestre la skill checkpoint invocada (tool_use Skill con skill=checkpoint, o el /checkpoint tecleado)
-#      o un /compact. Tope: FORZAR_CHECKPOINT_MAX_FRENOS (3) sin eso → avisa sin frenar. Debajo del 92% → re-arma.
+#      o un /compact. Tope: FORZAR_CHECKPOINT_MAX_FRENOS (3) sin eso → avisa sin frenar. Debajo del 80% → re-arma.
+#      Tercer escalón al 97% (FORZAR_CHECKPOINT_TOPE_PCT): si el checkpoint se hizo pero nadie compactó y el
+#      contexto siguió creciendo, vuelve a frenar y pide DOS cosas: la skill checkpoint Y un AskUserQuestion que le
+#      proponga compactar al usuario (o que ya haya un /compact).
 #  (2) /COMPACT SIN CHECKPOINT: si el ÚLTIMO mensaje del asistente trae una LÍNEA que empieza con "/compact" y no
 #      hubo checkpoint reciente (Skill checkpoint / tecleado en los últimos 5 turnos o 5 min + hilo fresco), frena
 #      para que se haga /checkpoint ANTES de que el usuario pegue el /compact. Independiente del contexto (va
@@ -24,12 +27,13 @@ input=$(cat 2>/dev/null || true)
 tp=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
 { [ -n "${tp:-}" ] && [ -f "$tp" ]; } || exit 0
 
-ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 MEM="$ROOT/.claude/memory"
 [ -d "$MEM" ] || exit 0                           # repo sin el sistema de memoria → no incumbe
 
-# shellcheck source=estado-cerebro-comun.sh
-. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
 STATE="$(cortex_state_dir "$ROOT" 2>/dev/null)"
 [ -n "$STATE" ] || STATE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/$(printf '%s' "$ROOT" | cksum 2>/dev/null | awk '{print $1}')"
 mkdir -p "$STATE" 2>/dev/null || true
@@ -144,11 +148,17 @@ mc_medir "$tp" "$ROOT" || exit 0
 CRIT_PCT="${AVISO_CONTEXTO_CRIT_PCT:-92}"
 case "$CRIT_PCT" in ''|*[!0-9]*) CRIT_PCT=92 ;; esac
 pctw=$(( mc_ctx * 100 / mc_gov ))
-band=0
-[ "$pctw" -ge "$CRIT_PCT" ] && band=1
+TOPE_PCT="${FORZAR_CHECKPOINT_TOPE_PCT:-97}"
+case "$TOPE_PCT" in ''|*[!0-9]*) TOPE_PCT=97 ;; esac
+HIGH_PCT="${AVISO_CONTEXTO_HIGH_PCT:-80}"
+case "$HIGH_PCT" in ''|*[!0-9]*) HIGH_PCT=80 ;; esac
+band=0; umbral="$HIGH_PCT"
+[ "$pctw" -ge "$HIGH_PCT" ] && band=1
+[ "$pctw" -ge "$CRIT_PCT" ] && band=2 && umbral="$CRIT_PCT"
+[ "$band" = 2 ] && [ "$pctw" -ge "$TOPE_PCT" ] && band=3 && umbral="$TOPE_PCT"
 
 # Estado por sesión: «banda frenos línea» (línea = largo del transcript en el primer freno de este cruce;
-# frenos = cuántos van; frenos=0 en banda 1 = cruce ya atendido).
+# frenos = cuántos van; frenos=0 con banda > 0 = cruce ya atendido).
 last_band=0; frenos=0; linea=0
 [ -f "$FCK_F" ] && read -r last_band frenos linea < "$FCK_F" 2>/dev/null
 case "${last_band:-}" in ''|*[!0-9]*) last_band=0 ;; esac
@@ -157,21 +167,25 @@ case "${linea:-}" in ''|*[!0-9]*) linea=0 ;; esac
 
 if [ "$band" = 0 ]; then printf '0 0 0\n' > "$FCK_F" 2>/dev/null; exit 0; fi
 
-if [ "$last_band" = 1 ]; then
+# Bajar un escalón sin compact no abre otro cruce: solo bajar del primero (arriba) re-arma.
+[ "$last_band" -gt "$band" ] && band="$last_band"
+if [ "$last_band" = "$band" ]; then
   [ "$frenos" -gt 0 ] || exit 0                    # este cruce ya quedó atendido
-  # ¿Desde el primer freno se invocó la skill checkpoint o hubo un /compact?
-  if tail -n +"$((linea + 1))" "$tp" 2>/dev/null | jq -e -s '
-       any(.[];
-         (.isCompactSummary == true)
-         or (.type == "assistant" and ([.message.content[]? | select(.type == "tool_use" and .name == "Skill")
-               | .input.skill // "" | select(. == "checkpoint" or endswith(":checkpoint"))] | length > 0))
+  # Desde el primer freno: ¿hubo un /compact, o la skill checkpoint (y, en el 97%, también una pregunta al usuario)?
+  if tail -n +"$((linea + 1))" "$tp" 2>/dev/null | jq -e -s --argjson band "$band" '
+       def usa(n): .type == "assistant" and any(.message.content[]?; .type == "tool_use" and .name == n);
+       def ckpt: (usa("Skill") and any(.message.content[]?; .name == "Skill"
+                    and ((.input.skill // "") | . == "checkpoint" or endswith(":checkpoint"))))
          or (.type == "user" and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
-               | test("<command-name>/checkpoint</command-name>"))))' >/dev/null 2>&1; then
-    printf '1 0 0\n' > "$FCK_F" 2>/dev/null; exit 0
+               | test("<command-name>/checkpoint</command-name>")));
+       any(.[]; .isCompactSummary == true)
+       or (any(.[]; ckpt) and ($band < 3 or any(.[]; usa("AskUserQuestion"))))' >/dev/null 2>&1; then
+    printf '%s 0 0\n' "$band" > "$FCK_F" 2>/dev/null; exit 0
   fi
   if [ "$frenos" -ge "$MAX_FRENOS" ]; then
-    printf '1 0 0\n' > "$FCK_F" 2>/dev/null
-    msg="⚠️ forzar-checkpoint: ${frenos} frenos sin que se invocara la skill checkpoint; dejo de frenar este cruce. Contexto al ${pctw}%."
+    printf '%s 0 0\n' "$band" > "$FCK_F" 2>/dev/null
+    _falta="que se invocara la skill checkpoint"; [ "$band" = 3 ] && _falta="el checkpoint y la pregunta de compactar"
+    msg="⚠️ forzar-checkpoint: ${frenos} frenos sin ${_falta}; dejo de frenar este cruce. Contexto al ${pctw}%."
     jq -n --arg m "$msg" '{systemMessage:$m}'
     exit 0
   fi
@@ -180,17 +194,21 @@ else
   frenos=1
   linea=$(wc -l < "$tp" 2>/dev/null | tr -d ' '); case "$linea" in ''|*[!0-9]*) linea=0 ;; esac
 fi
-printf '1 %s %s\n' "$frenos" "$linea" > "$FCK_F" 2>/dev/null || true
+printf '%s %s %s\n' "$band" "$frenos" "$linea" > "$FCK_F" 2>/dev/null || true
 
 govk=$(( mc_gov / 1000 ))
 _de="${govk}K"; [ "$mc_govsrc" = corte ] && _de="tu punto de compact, ${govk}K"
-reason="🚨 CONTEXTO al ${pctw}% de ${_de} (umbral ${CRIT_PCT}%), freno ${frenos} de ${MAX_FRENOS}. ANTES DE CUALQUIER OTRA COSA invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO). Editar el hilo o la bitácora a mano no cuenta: este freno se repite hasta que la skill aparezca en el transcript."
+reason="🚨 CONTEXTO al ${pctw}% de ${_de} (umbral ${umbral}%), freno ${frenos} de ${MAX_FRENOS}. ANTES DE CUALQUIER OTRA COSA invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO). Editar el hilo o la bitácora a mano no cuenta: este freno se repite hasta que la skill aparezca en el transcript."
+_lbl="$(basename "$ROOT" 2>/dev/null) · contexto ${umbral}% — haz /checkpoint"
+if [ "$band" = 3 ]; then
+  reason="🚨 CONTEXTO al ${pctw}% de ${_de} (umbral ${TOPE_PCT}%), freno ${frenos} de ${MAX_FRENOS}: el auto-compact está por entrar y nadie ha compactado. ANTES DE CUALQUIER OTRA COSA, las dos: (1) invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO); (2) pregúntale al usuario con AskUserQuestion si compacta ya. Después deja el \`/compact <instrucciones>\` en tu mensaje final, en un bloque de código. Este freno se repite hasta ver las dos en el transcript."
+  _lbl="$(basename "$ROOT" 2>/dev/null) · contexto ${TOPE_PCT}% — hay que compactar"
+fi
 
 # Sonido en la Mac (fuera de 22:00-08:00), best-effort y DESPRENDIDO (no cuelga el Stop). En la Mac
 # aviso-claude.sh; desde otra máquina (cachy) el chime enruta a la Mac. Sin esos scripts → no-op silencioso.
 _hora=$(date +%H 2>/dev/null); case "$_hora" in ''|*[!0-9]*) _hora=12 ;; esac
 if [ "$frenos" = 1 ] && [ "$_hora" -ge 8 ] && [ "$_hora" -lt 22 ]; then
-  _lbl="$(basename "$ROOT" 2>/dev/null) · contexto ${CRIT_PCT}% — haz /checkpoint"
   ( "$HOME/code/PowerScripts/macos/aviso-claude.sh" "$_lbl" >/dev/null 2>&1 \
     || CHIME_TEXTO="$_lbl" "$HOME/.claude/bin/chime" >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 fi

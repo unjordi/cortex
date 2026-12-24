@@ -10,3 +10,16 @@ cortex_state_dir() {
   printf '%s/state/%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" \
     "$(printf '%s' "$1" | cksum 2>/dev/null | awk '{print $1}')"
 }
+
+# cortex_raiz [pista] -> raíz del proyecto donde vive la memoria. CLAUDE_PROJECT_DIR es la carpeta donde arrancó la
+# sesión; si es una SUBCARPETA del repo no tiene `.claude/memory` y los hooks callarían: entonces se sube al toplevel
+# de git, solo si ahí sí está. En cualquier otro caso devuelve la carpeta de partida.
+cortex_raiz() {
+  local r="${CLAUDE_PROJECT_DIR:-${1:-}}" t
+  [ -n "$r" ] || r="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  if [ ! -d "$r/.claude/memory" ]; then
+    t="$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)"
+    [ -n "$t" ] && [ -d "$t/.claude/memory" ] && r="$t"
+  fi
+  printf '%s' "$r"
+}

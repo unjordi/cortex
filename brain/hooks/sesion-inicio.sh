@@ -11,7 +11,10 @@
 # cerebro portable): va en el sesion-inicio del propio repo consumidor, no en esta versión genérica.
 set -u
 
-ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 # Corre en TODA sesión (hook global), también en ~/Downloads y otras carpetas que NO son repo. El "cerebro
 # del repo" (rama, norma de git, ritual de memoria) solo aplica DENTRO de un repo git → fuera, calla
 # (rc 0, sin inyección).

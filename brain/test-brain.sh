@@ -25,6 +25,7 @@ INSTALLER="$SCRIPT_DIR/install-brain.sh"
 # cortex_state_dir: ruta determinista del dir de estado del cerebro, calculada IGUAL que los hooks (misma
 # función), para que las baterías de sellos no la busquen con find (find encontraría otra cosa o nada).
 . "$HOOKS/estado-cerebro-comun.sh" 2>/dev/null
+unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE   # la configuración de quien corre la suite no decide el resultado
 
 # CONTADOR inmune a subshells: muchos bloques corren sus aserciones dentro de `( … )`, donde un
 # `PASS=$((PASS+1))` ocurre en el proceso hijo y muere con él (el padre nunca lo ve); un `bad` dentro de
@@ -3401,7 +3402,6 @@ echo "== (b6) aviso-contexto: HUB que HACE — umbral ALTO/CRÍTICO, dispara el 
 # punto real (autoCompactWindow si el auto-compact está ACTIVO; si no, la ventana del modelo) y NO miente
 # cuando autoCompactEnabled=false. Cada aserción marcada [↯viejo] FALLA contra un hook que gotee por escalón
 # de 5% y nunca dispare un checkpoint, y pasa con este contrato.
-unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE                          # la de quien corre la suite no decide el resultado
 ACHOME="$(mktemp -d "${TMPDIR:-/tmp}/brain-achome.XXXXXX")"   # HOME aislado: la capa user real no contamina
 BRAINREPO="$SCRIPT_DIR/.."                                     # trae bin/checkpoint-mecanico.js → el disparo es REAL
 # ac_run <ctx> <window|''> <settingsjson|''> [sid] → deja el mensaje en $ACMSG y el root usado en $ACLAST
@@ -3849,11 +3849,17 @@ fck_tx 930; O1="$(fck_run fckA)"
 { [ "$(fck_dec "$O1")" = block ] && printf '%s' "$O1" | jq -r '.reason // ""' | grep -q 'skill=checkpoint'; } \
   && ok "fck (1): cruce 92% → decision:block + orden de invocar la skill checkpoint" \
   || bad "fck (1): no bloqueó al cruzar el 92%; got: $O1"
-# (2) debajo del 92% (850/1000=85%) con sesión fresca → nada
-fck_tx 850; O2="$(fck_run fckB)"
+# (2) debajo del 80% con sesión fresca → nada
+fck_tx 790; O2="$(fck_run fckB)"
 [ "$(fck_dec "$O2")" = none ] \
-  && ok "fck (2): 85% (debajo del 92%) → no bloquea" \
+  && ok "fck (2): 79% (debajo del primer escalón) → no bloquea" \
   || bad "fck (2): bloqueó debajo del umbral; got: $O2"
+# (2a) 80%: exige el checkpoint COMPLETO (la skill), no basta el volcado mecánico; hecho, calla hasta el 92% y ahí vuelve
+fck_tx 850; O2a="$(fck_run fckH)"
+printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":860},"content":[{"type":"tool_use","name":"Skill","input":{"skill":"checkpoint"}}]}}' >> "$FCKREPO/tx.jsonl"; O2a2="$(fck_run fckH)"
+printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":930},"content":[{"type":"text","text":"sigo"}]}}' >> "$FCKREPO/tx.jsonl"; O2a3="$(fck_run fckH)"
+{ [ "$(fck_dec "$O2a")" = block ] && printf '%s' "$O2a" | jq -r '.reason' | grep -q 'umbral 80%.*skill=checkpoint'; } && ok "fck (2a): al 80% frena y exige la skill checkpoint" || bad "fck (2a): al 80% no frenó; got: $O2a"
+{ [ "$(fck_dec "$O2a2")" = none ] && [ "$(fck_dec "$O2a3")" = block ]; } && ok "fck (2a): con el checkpoint del 80% hecho deja pasar, y al 92% vuelve a frenar" || bad "fck (2a): got: $O2a2 | $O2a3"
 # (3) MISMO cruce otra vez SIN haber invocado la skill → vuelve a frenar (freno 2 de 3)
 fck_tx 930; O3="$(fck_run fckA)"
 { [ "$(fck_dec "$O3")" = block ] && printf '%s' "$O3" | jq -r '.reason' | grep -q 'freno 2 de 3'; } \
@@ -3911,6 +3917,36 @@ fck_tx 930; O4="$(fck_run fckA)"
 [ "$(fck_dec "$O4")" = block ] \
   && ok "fck (4): tras bajar (compact) y volver a cruzar → bloquea otra vez (re-arma)" \
   || bad "fck (4): no re-detonó tras el re-arm; got: $O4"
+# (4b) 97%: se hizo el checkpoint al 92% pero nadie compactó y el contexto siguió creciendo → frena otra vez y pide
+# checkpoint Y pregunta. (Sesión real del 18-nov: 5 h por encima del 92% sin otro freno, hasta el auto-compact.)
+fck_add2() { printf '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":%s,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[%s]}}\n' "$1" "$2" >> "$FCKREPO/tx.jsonl"; }
+FCKSK='{"type":"tool_use","name":"Skill","input":{"skill":"checkpoint"}}'; FCKAQ='{"type":"tool_use","name":"AskUserQuestion","input":{"questions":[]}}'; FCKTX='{"type":"text","text":"sigo"}'
+fck_a97() { fck_tx 930; fck_run "$1" >/dev/null; fck_add2 930 "$FCKSK"; fck_run "$1" >/dev/null; fck_add2 960 "$FCKTX"; T0="$(fck_run "$1")"; fck_add2 975 "$FCKTX"; T1="$(fck_run "$1")"; }
+fck_a97 fckT1
+{ [ "$(fck_dec "$T0")" = none ] && [ "$(fck_dec "$T1")" = block ] && printf '%s' "$T1" | jq -r '.systemMessage' | grep -q 'AskUserQuestion'; } \
+  && ok "fck (4b): checkpoint al 92% sin compact → calla al 96% y frena al 97% pidiendo checkpoint y pregunta" \
+  || bad "fck (4b): no volvió a frenar al 97%; got: $T0 | $T1"
+fck_add2 976 "$FCKSK"; T2="$(fck_run fckT1)"; fck_add2 977 "$FCKAQ"; T3="$(fck_run fckT1)"; T4="$(fck_run fckT1)"
+{ [ "$(fck_dec "$T2")" = block ] && [ "$(fck_dec "$T3")" = none ] && [ "$(fck_dec "$T4")" = none ]; } \
+  && ok "fck (4b): al 97% el checkpoint solo no basta; con la pregunta deja pasar" || bad "fck (4b): el 97% no exigió las dos cosas; got: $T2 | $T3 | $T4"
+fck_a97 fckT5; fck_add2 976 "$FCKAQ"; T5="$(fck_run fckT5)"
+[ "$(fck_dec "$T5")" = block ] && ok "fck (4b): al 97% la pregunta sin checkpoint tampoco basta" || bad "fck (4b): aceptó la pregunta sin checkpoint; got: $T5"
+fck_a97 fckT6; printf '{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"resumen"}}\n' >> "$FCKREPO/tx.jsonl"; fck_add2 400 "$FCKTX"; T6="$(fck_run fckT6)"
+fck_add2 930 "$FCKTX"; T7="$(fck_run fckT6)"
+{ [ "$(fck_dec "$T6")" = none ] && [ "$(fck_dec "$T7")" = block ]; } && ok "fck (4b): un compact atiende el cruce del 97% y re-arma los dos" || bad "fck (4b): el compact no atendió o no re-armó; got: $T6 | $T7"
+# (4c) la sesión arrancó en una SUBCARPETA del repo: la memoria está en la raíz y el freno y el aviso siguen vivos
+git -C "$FCKREPO" init -q >/dev/null 2>&1; mkdir -p "$FCKREPO/sub/dir"
+fck_sub() { printf '{"transcript_path":"%s","session_id":"%s"}' "$FCKREPO/tx.jsonl" "$2" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO/sub/dir" bash "$HOOKS/$1.sh"; }
+fck_tx 930; O4c="$(fck_sub forzar-checkpoint fckSub)"
+[ "$(fck_dec "$O4c")" = block ] && ok "fck (4c): sesión arrancada en una subcarpeta → el freno actúa" || bad "fck (4c): el freno calló desde una subcarpeta; got: $O4c"
+fck_sub aviso-contexto fckSub | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null | grep -q 'RAYANDO' && ok "fck (4c): y el aviso de contexto también" || bad "fck (4c): el aviso calló desde una subcarpeta"
+printf '# Hilo mental actual\n> Última actualización: 2026-12-24\nHILO-DE-LA-RAIZ\n' > "$FCKREPO/.claude/memory/hilo-mental-actual.md"
+printf '{"source":"compact","session_id":"fckSub"}' | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO/sub/dir" bash "$HOOKS/rehidratar-hilo.sh" 2>/dev/null | grep -q 'HILO-DE-LA-RAIZ' && ok "fck (4c): tras compactar en una subcarpeta se reinyecta el hilo de la raíz" || bad "fck (4c): no reinyectó el hilo de la raíz desde una subcarpeta"
+[ ! -e "$FCKREPO/sub/dir/.claude" ] && ok "fck (4c): y nadie siembra un .claude en la subcarpeta" || bad "fck (4c): sembraron un .claude en la subcarpeta"
+FCKNM="$FCKH/sinmem"; mkdir -p "$FCKNM/sub"; git -C "$FCKNM" init -q >/dev/null 2>&1; fck_tx 930
+O4d="$(printf '{"transcript_path":"%s","session_id":"fckNM"}' "$FCKREPO/tx.jsonl" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKNM/sub" bash "$HOOKS/forzar-checkpoint.sh")"
+[ -z "$O4d" ] && ok "fck (4c): repo sin memoria en ningún lado → calla" || bad "fck (4c): frenó en un repo sin memoria; got: $O4d"
+rm -f "$FCKREPO/.claude/memory/hilo-mental-actual.md"
 # (5) AISLAMIENTO DEL SONIDO (no-racy): el path del sonido en el hook es RELATIVO a $HOME, y el test corre
 # fck_run con HOME=$FCKH → el ~/code/PowerScripts/macos/aviso-claude.sh REAL de unjordi es INALCANZABLE (el
 # disparo real es async en 2º plano; no se asevera su timing — solo que NUNCA pudo tocar el real). Si de día
