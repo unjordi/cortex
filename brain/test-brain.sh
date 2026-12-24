@@ -3401,6 +3401,7 @@ echo "== (b6) aviso-contexto: HUB que HACE — umbral ALTO/CRÍTICO, dispara el 
 # punto real (autoCompactWindow si el auto-compact está ACTIVO; si no, la ventana del modelo) y NO miente
 # cuando autoCompactEnabled=false. Cada aserción marcada [↯viejo] FALLA contra un hook que gotee por escalón
 # de 5% y nunca dispare un checkpoint, y pasa con este contrato.
+unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE                          # la de quien corre la suite no decide el resultado
 ACHOME="$(mktemp -d "${TMPDIR:-/tmp}/brain-achome.XXXXXX")"   # HOME aislado: la capa user real no contamina
 BRAINREPO="$SCRIPT_DIR/.."                                     # trae bin/checkpoint-mecanico.js → el disparo es REAL
 # ac_run <ctx> <window|''> <settingsjson|''> [sid] → deja el mensaje en $ACMSG y el root usado en $ACLAST
@@ -3489,14 +3490,33 @@ ac_run 180000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCom
   && ok "b6c: ctx 20% de autoCompactWindow (modelo 1M conocido) → SILENCIO (bajo el umbral)" \
   || bad "b6c: disparó por debajo del umbral; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
-# ctx 760K: 84% de autoCompactWindow (900K) en un modelo 1M → cruza ALTO, mide y NOMBRA contra ACW.
+# ctx 760K con autoCompactWindow 900K en un modelo 1M: el CLI corta en 867K → va al 87% de ahí.
 ac_run 760000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCompactEnabled":true}'
-printf '%s' "$ACMSG" | grep -q '~84% de autoCompactWindow 900K' \
-  && ok "b6c: 760K/900K=84% nombrado como autoCompactWindow (el punto real), no la ventana 1M del modelo" \
-  || bad "b6c: no midió/nombró contra autoCompactWindow; got: $ACMSG"
+printf '%s' "$ACMSG" | grep -q '~87% de tu punto de compact 867K' \
+  && ok "b6c: 760K → 87% del punto de compact (867K), no de autoCompactWindow ni de la ventana del modelo" \
+  || bad "b6c: no midió contra el punto de compact; got: $ACMSG"
 printf '%s' "$ACMSG" | grep -q 'ventana del modelo: 1000K' \
   && ok "b6c: la ventana del modelo (1000K) va como dato extra honesto" || bad "b6c: perdió la ventana del modelo como dato extra; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
+
+# (c2) El override adelanta el corte: con 95 el aviso crítico llega antes de los 883K donde el CLI corta de verdad.
+acov() { ac_run "$1" "" "{\"model\":\"claude-opus-4-8\",\"autoCompactWindow\":950000,\"env\":{\"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE\":\"$2\"}}"; rm -rf "$(dirname "$ACLAST")"; }
+acov 815000 95; printf '%s' "$ACMSG" | grep -q 'RAYANDO' && printf '%s' "$ACMSG" | grep -q '~92% de tu punto de compact 883K' \
+  && ok "b6c2: override 95 en settings, 815K → aviso crítico contra 883K" || bad "b6c2: override 95 a 815K no dio el aviso crítico; got: $ACMSG"
+acov 700000 95; [ -z "$ACMSG" ] && ok "b6c2: override 95, 700K → silencio" || bad "b6c2: override 95 avisó a 700K; got: $ACMSG"
+acov 800000 100; printf '%s' "$ACMSG" | grep -q 'punto de compact 917K' && ok "b6c2: override 100 → el corte es 917K, no 950K" || bad "b6c2: override 100 no dio 917K; got: $ACMSG"
+acov 600000 70; printf '%s' "$ACMSG" | grep -q 'punto de compact 651K' && ok "b6c2: override 70, 600K → avisa antes de los 651K" || bad "b6c2: override 70 calló a 600K; got: $ACMSG"
+# el entorno del proceso manda sobre settings
+ACMSG=""; export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70; acov 600000 100; unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+printf '%s' "$ACMSG" | grep -q 'punto de compact 651K' && ok "b6c2: el override del entorno manda sobre el de settings" || bad "b6c2: ignoró el override del entorno; got: $ACMSG"
+# (c3) contra la realidad: la línea compact_boundary es la que escribe el CLI (2.1.352), con otro número de tokens
+acmed() { local r; r="$(mktemp -d "${TMPDIR:-/tmp}/brain-acm.XXXXXX")"; mkdir -p "$r/.claude/memory"
+  printf '%s' '{"model":"claude-opus-4-8","autoCompactWindow":950000,"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"95"}}' > "$r/.claude/settings.json"
+  printf '%s\n' '{"parentUuid":null,"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","level":"info","compactMetadata":{"trigger":"'"$2"'","preTokens":'"$1"',"postTokens":39554,"durationMs":75733}}' '{"message":{"usage":{"cache_read_input_tokens":820000}}}' > "$r/t.jsonl"
+  printf '{"session_id":"m","transcript_path":"%s"}' "$r/t.jsonl" | env HOME="$ACHOME" CLAUDE_BRAIN_DIR="$BRAINREPO" CLAUDE_PROJECT_DIR="$r" bash "$HOOKS/aviso-contexto.sh" | jq -r '.hookSpecificOutput.additionalContext // empty'; rm -rf "$r"; }
+o="$(acmed 760000 auto)"; printf '%s' "$o" | grep -q 'cortó en 760K, no en 883K' && ok "b6c3: el último compact automático cayó lejos de lo calculado → lo dice" || bad "b6c3: calló un corte real lejos del calculado; got: $o"
+o="$(acmed 884500 auto)"; case "$o" in *'cortó en'*) bad "b6c3: avisó con un corte real que cuadra; got: $o" ;; *'883K'*) ok "b6c3: el corte real cuadra → sin advertencia" ;; *) bad "b6c3: no emitió el aviso; got: $o" ;; esac
+o="$(acmed 500000 manual)"; case "$o" in *'cortó en'*) bad "b6c3: tomó un /compact manual como corte del CLI; got: $o" ;; *'883K'*) ok "b6c3: un /compact manual no cuenta como corte del CLI" ;; *) bad "b6c3: no emitió el aviso; got: $o" ;; esac
 
 # ── (d) RESPETA autoCompactEnabled=false — no miente sobre el auto-compact ──
 # 850K = 85% de la ventana del modelo (claude-opus-4-8 = 1M CONOCIDO). Con el auto-compact APAGADO, ACW no
@@ -3839,6 +3859,13 @@ fck_tx 930; O3="$(fck_run fckA)"
 { [ "$(fck_dec "$O3")" = block ] && printf '%s' "$O3" | jq -r '.reason' | grep -q 'freno 2 de 3'; } \
   && ok "fck (3): mismo cruce sin skill checkpoint → frena otra vez (freno 2 de 3)" \
   || bad "fck (3): dejó pasar el cruce sin que se invocara la skill; got: $O3"
+# (2b) el freno llega ANTES del corte real: ventana 950K con override 95 → el CLI corta en 883K
+printf '{"autoCompactWindow":950000,"model":"claude-opus-4-8","env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"95"}}\n' > "$FCKCFG/settings.json"
+fck_tx 815000; O2b="$(fck_run fckOv1)"; fck_tx 700000; O2c="$(fck_run fckOv2)"
+printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
+[ "$(fck_dec "$O2b")" = block ] && ok "fck (2b): override 95, 815K → frena con margen antes de los 883K" || bad "fck (2b): override 95 a 815K no frenó; got: $O2b"
+[ "$(fck_dec "$O2c")" = none ] && ok "fck (2b): override 95, 700K → no frena" || bad "fck (2b): frenó a 700K; got: $O2c"
+fck_tx 930
 fck_add() { printf '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":930,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[%s]}}\n' "$1" >> "$FCKREPO/tx.jsonl"; }
 # (3b) editar el hilo a mano y appendear a la bitácora NO cuenta → sigue frenando
 fck_tx 930; fck_run fckC >/dev/null

@@ -183,7 +183,8 @@ fi
 printf '1 %s %s\n' "$frenos" "$linea" > "$FCK_F" 2>/dev/null || true
 
 govk=$(( mc_gov / 1000 ))
-reason="🚨 CONTEXTO al ${pctw}% de ${govk}K (umbral ${CRIT_PCT}%), freno ${frenos} de ${MAX_FRENOS}. ANTES DE CUALQUIER OTRA COSA invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO). Editar el hilo o la bitácora a mano no cuenta: este freno se repite hasta que la skill aparezca en el transcript."
+_de="${govk}K"; [ "$mc_govsrc" = corte ] && _de="tu punto de compact, ${govk}K"
+reason="🚨 CONTEXTO al ${pctw}% de ${_de} (umbral ${CRIT_PCT}%), freno ${frenos} de ${MAX_FRENOS}. ANTES DE CUALQUIER OTRA COSA invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO). Editar el hilo o la bitácora a mano no cuenta: este freno se repite hasta que la skill aparezca en el transcript."
 
 # Sonido en la Mac (fuera de 22:00-08:00), best-effort y DESPRENDIDO (no cuelga el Stop). En la Mac
 # aviso-claude.sh; desde otra máquina (cachy) el chime enruta a la Mac. Sin esos scripts → no-op silencioso.
