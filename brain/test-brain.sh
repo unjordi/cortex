@@ -1465,7 +1465,6 @@ git -C "$LRREPO" worktree add -q "$LRROOT/wt-en" feat/en-wt >/dev/null 2>&1
 lrout="$(cd "$LRREPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
 printf '%s' "$lrout" | grep -q 'borraría: feat/hecha'      && ok "b3c: rama squash-integrada → se barrería"                  || bad "b3c: no marcó feat/hecha para borrar; got: $lrout"
 printf '%s' "$lrout" | grep -q 'CONSERVADA.*feat/viva'     && ok "b3c: rama con trabajo sin integrar → conservada"            || bad "b3c: no conservó feat/viva; got: $lrout"
-printf '%s\n' "$lrout" | grep -v '^limpiar-ramas:' | grep -q 'miDevelop' && bad "b3c: tocó la base/rama actual miDevelop; got: $lrout" || ok "b3c: la base/rama actual (miDevelop) NO se lista para borrar ni conservar"
 # A-1: keep/respaldo y feat/en-wt NUNCA deben tratarse como candidatas a borrar/conservar — pero SÍ deben
 # nombrarse en el resumen de omitidas (transparencia, "no silent caps").
 printf '%s' "$lrout" | grep -qE '(borrar[ií]a|borrada|CONSERVADA[^$]*):? keep/respaldo' && bad "b3c: keep/respaldo tratada como candidata a borrar/conservar (protegida)" || ok "b3c: keep/* protegida (no se trata como candidata)"
@@ -1475,6 +1474,11 @@ printf '%s' "$lrout" | grep -q 'retenida(s) por worktree:.*feat/en-wt' && ok "b3
 git -C "$LRREPO" merge-base --is-ancestor feat/en-wt miDevelop 2>/dev/null && ok "b3c(teeth): feat/en-wt ES ancestro de base (zombie real) → solo la protección de worktree la salva" || bad "b3c(teeth): feat/en-wt no era ancestro (test mal armado)"
 # teeth: sin la protección, keep/respaldo sería zombie (ancestro de base) — confirma que la protección es la que lo salva
 git -C "$LRREPO" merge-base --is-ancestor keep/respaldo miDevelop 2>/dev/null && ok "b3c(teeth): keep/respaldo ES ancestro de base (zombie real) → solo la protección lo conserva" || bad "b3c(teeth): keep/respaldo no era ancestro (test mal armado)"
+# parado en otra rama, a la base solo la protege ser la base (no está abierta en ningún worktree)
+git -C "$LRREPO" checkout -q feat/viva >/dev/null 2>&1
+( cd "$LRREPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas --no-fetch >/dev/null 2>&1 )
+git -C "$LRREPO" rev-parse -q --verify refs/heads/miDevelop >/dev/null && ! git -C "$LRREPO" rev-parse -q --verify refs/heads/feat/hecha >/dev/null \
+  && ok "b3c: parado en otra rama, el barrido borra la integrada y nunca la base" || bad "b3c: parado en otra rama, el barrido borró la base o dejó la integrada"
 rm -rf "$LRROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1504,7 +1508,6 @@ git -C "$LR2REPO" checkout -q miDevelop >/dev/null 2>&1
 # teeth: ambas remotas existen ANTES del barrido
 git -C "$LR2REPO" ls-remote --exit-code --heads origin feat/hecha >/dev/null 2>&1 && ok "b3c2(teeth): la remota de feat/hecha existe antes del barrido" || bad "b3c2(teeth): la remota de feat/hecha no existía (test mal armado)"
 lr2out="$(cd "$LR2REPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas --no-fetch 2>&1)"
-printf '%s' "$lr2out" | grep -q 'remota borrada: origin/feat/hecha' && ok "b3c2: 1a — reportó el borrado de la remota huérfana" || bad "b3c2: no reportó el borrado de la remota; got: $lr2out"
 ! git -C "$LR2REPO" ls-remote --exit-code --heads origin feat/hecha >/dev/null 2>&1 && ok "b3c2: 1a — la remota de feat/hecha YA no existe (se borró de verdad)" || bad "b3c2: la remota de feat/hecha seguía existiendo tras el barrido"
 git -C "$LR2REPO" ls-remote --exit-code --heads origin feat/viva >/dev/null 2>&1 && ok "b3c2: 1a — la remota de feat/viva (trabajo vivo) NO se tocó" || bad "b3c2: BORRÓ la remota de una rama con trabajo vivo (PÉRDIDA DE DATOS)"
 # la local viva también se conserva
@@ -1553,9 +1556,6 @@ git -C "$C2REPO" fetch -q --prune origin >/dev/null 2>&1
   && ok "b3c4(teeth): ninguna de las dos tiene contraparte LOCAL (son las invisibles de C-2)" || bad "b3c4(teeth): había local, el caso de C-2 no se ejercita"
 # ── dry-run: las remota-only aparecen NOMBRADAS, cada una con su veredicto
 c2dry="$(cd "$C2REPO" && CLAUDE_INTEGRACION_BASE="$C2RAMA_BASE" bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
-printf '%s' "$c2dry" | grep -q 'origin/feat/D' \
-  && ok "FIX-2: la remota sin local feat/D YA NO es invisible (aparece en la salida)" \
-  || bad "FIX-2: origin/feat/D no aparece por ningún lado — sigue fuera del universo del barredor; got: $c2dry"
 printf '%s' "$c2dry" | grep -q 'borraría: origin/feat/D' \
   && ok "FIX-2: feat/D se clasifica como INTEGRADA (residuo) por señal squash-safe" \
   || bad "FIX-2: no clasificó feat/D como integrada; got: $c2dry"
@@ -1585,6 +1585,30 @@ git -C "$C2REPO" ls-remote --exit-code --heads origin feat/C >/dev/null 2>&1 \
     && bad "FIX-2: bz_remota_integrada declaró integrada una rama con trabajo propio (¿coló la señal (b)?)" \
     || ok "FIX-2: bz_remota_integrada solo admite señales POSITIVAS squash-safe (razón=$BZ_RRAZON)"
 )
+# ── las otras formas de haberse integrado, y lo que nunca se borra. Todas sin local; el barrido corre sin fetch.
+c2g() { git -C "$C2REPO" "$@" >/dev/null 2>&1; }
+c2rama() { local b="$1" f; shift; c2g checkout -q -b "$b" "$C2RAMA_BASE"; for f in "$@"; do printf '%s\n' "$f" > "$C2REPO/$f.txt"; c2g add "$f.txt"; c2g commit -qm "$f"; done; c2g push -q -u origin "$b"; c2g checkout -q "$C2RAMA_BASE"; }
+c2rama feat/ancestro anc; c2g merge --no-ff -m "merge" feat/ancestro
+c2rama feat/conpie p1 p2; c2g merge --squash feat/conpie; c2g commit -qm "squash
+
+Rama: feat/conpie"
+c2rama feat/conpr q1 q2; c2g merge --squash feat/conpr; c2g commit -qm "squash sin pie"
+printf 'feat/conpr\t%s\n' "$(git -C "$C2REPO" rev-parse feat/conpr)" > "$C2ROOT/prs"
+c2rama feat/movida mov; c2g merge --squash feat/movida; c2g commit -qm "squash movida"
+c2rama DevelopBeto; c2rama keep/respaldo
+c2g push -q origin "$C2RAMA_BASE"; c2g branch -D feat/ancestro feat/conpie feat/conpr feat/movida DevelopBeto keep/respaldo
+C2NUEVO="$(git -C "$C2BARE" -c user.name=colega -c user.email=c@t commit-tree -p feat/movida -m "trabajo nuevo del colega" 'feat/movida^{tree}')"
+git -C "$C2BARE" update-ref refs/heads/feat/movida "$C2NUEVO"   # un colega siguió la rama; este clon no lo sabe
+[ "$(git -C "$C2BARE" for-each-ref --format=x refs/heads/feat/ancestro refs/heads/feat/conpie refs/heads/feat/conpr refs/heads/feat/movida refs/heads/DevelopBeto refs/heads/keep/respaldo | wc -l | tr -d ' ')" = 6 ] \
+  && ok "FIX-2(teeth): las seis remotas existen antes del barrido" || bad "FIX-2(teeth): escenario mal armado"
+c2mas="$(cd "$C2REPO" && CLAUDE_BZ_PRCACHE="$C2ROOT/prs" CLAUDE_INTEGRACION_BASE="$C2RAMA_BASE" bash "$HOOKS/limpiar.sh" ramas --no-fetch 2>&1)"
+for _b in "feat/ancestro:por merge" "feat/conpie:por squash con su pie Rama:" "feat/conpr:por su PR mergeado"; do
+  git -C "$C2BARE" rev-parse -q --verify "refs/heads/${_b%%:*}" >/dev/null && bad "FIX-2: no barrió ${_b%%:*}, integrada ${_b#*:}; got: $c2mas" || ok "FIX-2: remota sin local integrada ${_b#*:} → se barre"
+done
+[ "$(git -C "$C2BARE" rev-parse -q --verify refs/heads/feat/movida)" = "$C2NUEVO" ] && ok "FIX-2: la remota que avanzó desde el último fetch se conserva con el trabajo nuevo" || bad "FIX-2: BORRÓ una remota con trabajo que este clon no había visto; got: $c2mas"
+for _b in DevelopBeto keep/respaldo; do
+  git -C "$C2BARE" rev-parse -q --verify "refs/heads/$_b" >/dev/null && ok "FIX-2: $_b remota, sin local y sin commits propios → nunca se borra" || bad "FIX-2: BORRÓ $_b del servidor; got: $c2mas"
+done
 # ── ESCAPE: LIMPIAR_RAMAS_SIN_REMOTAS=1 salta la pasada entera (control de que la pasada es opcional)
 git -C "$C2REPO" checkout -q -b feat/E "$C2RAMA_BASE" >/dev/null 2>&1
 printf 'e\n' > "$C2REPO/e.txt"; git -C "$C2REPO" add e.txt >/dev/null 2>&1; git -C "$C2REPO" commit -qm "trabajo E" >/dev/null 2>&1
@@ -1726,6 +1750,12 @@ n_a4=$(grep -c 'rama represada' "$A4REPO2/.claude/memory/bitacora.md")
 n_a4b=$(grep -c 'rama represada' "$A4REPO2/.claude/memory/bitacora.md")
 [ "$n_a4" = "$n_a4b" ] && ok "FIX-5: dedupe por punta — la 2ª corrida no repite el aviso ($n_a4 líneas)" \
   || bad "FIX-5: duplicó el reporte ($n_a4 → $n_a4b)"
+git -C "$A4REPO2" checkout -q feat/sinpr >/dev/null 2>&1
+GIT_COMMITTER_DATE="@$((OLDTS2+86400))" git -C "$A4REPO2" commit -q --allow-empty -m "un avance más" --date "@$((OLDTS2+86400))" >/dev/null 2>&1
+git -C "$A4REPO2" checkout -q develop >/dev/null 2>&1
+( cd "$A4REPO2" && HOME="$A4HOME2" CLAUDE_CONFIG_DIR="$A4HOME2/.claude" CLAUDE_INTEGRACION_BASE=develop CLAUDE_BZ_STCACHE="$A4ST" bash "$HOOKS/limpiar.sh" ramas --no-fetch >/dev/null 2>&1 )
+n_a4c=$(grep -c 'rama represada' "$A4REPO2/.claude/memory/bitacora.md")
+[ "$n_a4c" = $((n_a4b+1)) ] && ok "FIX-5: la rama que avanzó y volvió a envejecer se reporta de nuevo, solo ella" || bad "FIX-5: tras avanzar una rama hubo $((n_a4c-n_a4b)) avisos nuevos y debía ser 1"
 # sin foro que consultar, el reporte lo DICE en vez de inventar un estado
 A4STATE="$( CLAUDE_CONFIG_DIR="$A4HOME2/.claude" cortex_state_dir "$(git -C "$A4REPO2" rev-parse --show-toplevel)" )/.ramas-huerfanas-estado"
 [ -f "$A4STATE" ] && : > "$A4STATE"
@@ -1760,11 +1790,11 @@ printf '%s' "$f5nf" | grep -q 'no pude actualizar origin' \
 # la corrida entera completa en tiempo acotado. Sin el tope colgaba ~75s/rama (connect TCP por defecto).
 git -C "$F5REPO" checkout -q -b feat/candidata develop >/dev/null 2>&1
 printf 'c\n' > "$F5REPO/c.txt"; git -C "$F5REPO" add c.txt >/dev/null 2>&1; git -C "$F5REPO" commit -qm c >/dev/null 2>&1
-git -C "$F5REPO" checkout -q develop >/dev/null 2>&1
+git -C "$F5REPO" checkout -q develop >/dev/null 2>&1; git -C "$F5REPO" merge -q --no-ff -m m feat/candidata >/dev/null 2>&1   # integrada: al barrerla se consulta su remota
 _f5t0=$(date +%s)
-(cd "$F5REPO" && HOME="$F5ROOT/home" CLAUDE_INTEGRACION_BASE=develop LIMPIAR_RAMAS_FETCH_TIMEOUT=6 LIMPIAR_RAMAS_LS_REMOTE_TIMEOUT=6 bash "$HOOKS/limpiar.sh" ramas >/dev/null 2>&1)
+f5cand="$(cd "$F5REPO" && HOME="$F5ROOT/home" CLAUDE_INTEGRACION_BASE=develop LIMPIAR_RAMAS_FETCH_TIMEOUT=6 LIMPIAR_RAMAS_LS_REMOTE_TIMEOUT=6 bash "$HOOKS/limpiar.sh" ramas 2>&1)"
 _f5dt=$(( $(date +%s) - _f5t0 ))
-[ "$_f5dt" -lt 40 ] \
+printf '%s' "$f5cand" | grep -q 'feat/candidata: no se pudo consultar' && [ "$_f5dt" -lt 40 ] \
   && ok "b3-fetch: con rama candidata + origin muerto el barrido NO cuelga (${_f5dt}s < 40; ls-remote acotado)" \
   || bad "b3-fetch: el barrido colgó (${_f5dt}s) — ls-remote sin tope por rama"
 rm -rf "$F5ROOT"
@@ -1787,7 +1817,8 @@ git -C "$RBREPO" branch DevelopUnjordi >/dev/null 2>&1   # mini-develop sacada d
   [ "$(bz_resolver_base "$RBREPO")" = "DevelopUnjordi" ] && ok "b3d: mini-develop preferida sobre develop (HEAD en ramita)" || bad "b3d: NO detectó DevelopUnjordi; got: $(bz_resolver_base "$RBREPO")"
   # (2) HEAD parado en la propia mini → esa misma
   git -C "$RBREPO" checkout -q DevelopUnjordi >/dev/null 2>&1
-  [ "$(bz_resolver_base "$RBREPO")" = "DevelopUnjordi" ] && ok "b3d: HEAD en la mini → base = la mini" || bad "b3d: HEAD en mini no se resolvió a sí misma; got: $(bz_resolver_base "$RBREPO")"
+  git -C "$RBREPO" branch DevelopAna >/dev/null 2>&1
+  [ "$(bz_resolver_base "$RBREPO")" = "DevelopUnjordi" ] && ok "b3d: con la mini de otra persona también local → base = la mini donde está HEAD" || bad "b3d: con dos minis no tomó la de HEAD; got: $(bz_resolver_base "$RBREPO")"
   # (3) override explícito SIEMPRE gana
   [ "$(CLAUDE_INTEGRACION_BASE=otra bz_resolver_base "$RBREPO")" = "otra" ] && ok "b3d: CLAUDE_INTEGRACION_BASE gana sobre la auto-detección" || bad "b3d: el override no ganó"
 )
@@ -1821,11 +1852,11 @@ git -C "$BZREPO" push -q -u origin miDevelop >/dev/null 2>&1
   git -C "$BZREPO" checkout -q -b feat/viva miDevelop >/dev/null 2>&1
   printf 'trabajo-vivo\n' > "$BZREPO/viva.txt"; git -C "$BZREPO" add viva.txt >/dev/null 2>&1; git -C "$BZREPO" commit -qm "commit propio no integrado" >/dev/null 2>&1
   git -C "$BZREPO" push -q -u origin feat/viva >/dev/null 2>&1
-  git -C "$BZREPO" push -q origin --delete feat/viva >/dev/null 2>&1   # remota borrada (rename/limpieza)
+  git -C "$BZBARE" update-ref -d refs/heads/feat/viva   # borrada en el servidor; este clon aún la cree viva
   git -C "$BZREPO" checkout -q miDevelop >/dev/null 2>&1
   # teeth: la rama SÍ tiene commit propio ('+') y su remota YA no existe → antes (b) la borraba
   git -C "$BZREPO" cherry miDevelop feat/viva 2>/dev/null | grep -q '^+' && ok "b3e(teeth): feat/viva tiene commit propio no equivalente ('+')" || bad "b3e(teeth): test mal armado, feat/viva sin '+'"
-  ! git -C "$BZREPO" ls-remote --exit-code --heads origin feat/viva >/dev/null 2>&1 && ok "b3e(teeth): la remota de feat/viva YA no existe (gatillo de la regla b)" || bad "b3e(teeth): la remota seguía existiendo"
+  ! git -C "$BZREPO" ls-remote --exit-code --heads origin feat/viva >/dev/null 2>&1 && git -C "$BZREPO" rev-parse -q --verify 'feat/viva@{upstream}' >/dev/null && ok "b3e(teeth): la remota de feat/viva ya no existe y su upstream aún resuelve (lo que dispara la regla b)" || bad "b3e(teeth): el escenario no llega a la regla (b)"
   bz_es_zombie "$BZREPO" feat/viva miDevelop && bad "b3e: A5 REGRESIÓN — remota gone CON commits únicos se declaró zombie (PÉRDIDA DE DATOS)" || ok "b3e: remota gone CON commits únicos no equivalentes → NO zombie (conserva)"
   # CASO 2 — remota gone SIN commits propios (squash-mergeada, patch-equivalente) → zombie (se barre)
   git -C "$BZREPO" checkout -q -b feat/hecha miDevelop >/dev/null 2>&1
@@ -1833,7 +1864,7 @@ git -C "$BZREPO" push -q -u origin miDevelop >/dev/null 2>&1
   git -C "$BZREPO" push -q -u origin feat/hecha >/dev/null 2>&1
   git -C "$BZREPO" checkout -q miDevelop >/dev/null 2>&1
   git -C "$BZREPO" merge --squash feat/hecha >/dev/null 2>&1; git -C "$BZREPO" commit -qm "squash feat/hecha" >/dev/null 2>&1   # integra su parche
-  git -C "$BZREPO" push -q origin --delete feat/hecha >/dev/null 2>&1   # remota borrada al mergear
+  git -C "$BZBARE" update-ref -d refs/heads/feat/hecha   # borrada en el servidor al mergear
   bz_es_zombie "$BZREPO" feat/hecha miDevelop && ok "b3e: remota gone SIN commits únicos (patch-equivalente) → zombie (se barre)" || bad "b3e: no barrió una rama genuinamente integrada con remota gone"
 )
 rm -rf "$BZROOT"
@@ -2034,9 +2065,6 @@ git -C "$C3REPO" push -q origin develop; git -C "$C3REPO" push -q origin --delet
 bz_es_zombie "$C3REPO" feat/c3 develop barrido \
   && bad "b3h-c3: PÉRDIDA DE DATOS — (e) dio por integrada una rama con un commit LOCAL único anterior al squash (solo el date-check, sin contención)" \
   || ok "b3h-c3 (C3): commit local único anterior al squash (unpushed) → CONSERVA (date-check ≤ squash pero contenido NO en base)"
-[ "$BZ_RAZON" != e ] \
-  && ok "b3h-c3 (C3): BZ_RAZON NO es 'e' para la rama con trabajo local no integrado" \
-  || bad "b3h-c3: (e) disparó pese al commit local no contenido en la base"
 rm -rf "$C3ROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2056,7 +2084,6 @@ git -C "$DIREPO" merge --squash feat/multi >/dev/null 2>&1; git -C "$DIREPO" com
 DICACHE="$DIROOT/prcache"; printf 'feat/multi\t%s\n' "$DI_OID" > "$DICACHE"
 diout="$(cd "$DIREPO" && PATH="$SBIN" bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
 printf '%s' "$diout" | grep -q 'borraría: feat/multi' && ok "b3i (2026-10-22): sin gh/glab pero con la señal (p) por CONTENIDO (modo=barrido) → feat/multi INTEGRADA y se poda (el contenido lo prueba offline; ya no queda INDETERMINADA)" || bad "b3i: (p) no reportó integrada sin gh/glab; got: $diout"
-printf '%s' "$diout" | grep -q 'CONSERVADA (trabajo sin integrar): feat/multi' && bad "b3i: afirmó 'trabajo sin integrar' cuando su contenido SÍ está en develop (mentira)" || ok "b3i: NO afirma 'trabajo sin integrar' a secas (su contenido está integrado)"
 diout2="$(cd "$DIREPO" && PATH="$SBIN" CLAUDE_BZ_PRCACHE="$DICACHE" bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
 printf '%s' "$diout2" | grep -q 'borraría: feat/multi' && ok "b3i: con el PR-cache inyectado (equivalente a tener gh/glab) → integrada, se poda" || bad "b3i: con PR-cache inyectado no podó feat/multi; got: $diout2"
 rm -rf "$DIROOT"
@@ -2087,7 +2114,6 @@ bz_es_zombie "$C1A" feat/compartida miDevelop && ok "b3j(teeth): feat/compartida
 git -C "$C1A" ls-remote --exit-code --heads origin feat/compartida >/dev/null 2>&1 && ok "b3j(teeth): la remota feat/compartida existe ANTES del barrido (con el commit del colega)" || bad "b3j(teeth): remota no existía, test mal armado"
 c1out="$(cd "$C1A" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas 2>&1)"
 printf '%s' "$c1out" | grep -q 'ADELANTE del tip local' && ok "b3j: C-1 — reportó que la remota va ADELANTE del tip local (NO se borra)" || bad "b3j: no avisó que la remota va adelante; got: $c1out"
-git -C "$C1A" ls-remote --exit-code --heads origin feat/compartida >/dev/null 2>&1 && ok "b3j: C-1 — la remota feat/compartida SIGUE existiendo (el commit del colega SOBREVIVIÓ)" || bad "b3j: C-1 REGRESIÓN — la remota se borró, PÉRDIDA DE DATOS del colega"
 git -C "$C1A" fetch -q origin >/dev/null 2>&1
 git -C "$C1A" log origin/feat/compartida --format=%s 2>/dev/null | grep -q "trabajo nuevo del colega" && ok "b3j: el commit del colega sigue en la remota" || bad "b3j: PÉRDIDA DE DATOS — el commit del colega ya no aparece en la remota"
 rm -rf "$C1ROOT"

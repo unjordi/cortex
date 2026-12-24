@@ -120,3 +120,85 @@ d887f3745a410ab4aed87a5901c32523c12d97f38bb846c27d039a373cbfb6c2	M1: entorno-maq
 faefdff54248f89e30422abfc8f59dc6aa0cee567805ee41025491d2c63beae6	entorno-maquina-guard: ignoró el -C (analizó el cwd en vez del repo del commit); got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 17b386344dd9f46dd35b38930f19915e28c0e1567c21b38f4079da9a80da063b	entorno-maquina-guard: 'commit -a' no vio lo modificado, o avisó de algo que no entra; got: $o / $o2	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
 b5e993bc3cdede9321184f4a36ba3b8cfcfb4ac43973ed8596b2e3e410075075	entorno-maquina-guard: 'commit -- <ruta>' revisó de más o de menos; got: $o / $o2	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
+d4eeca84c488cbcd9c4cae83e49beab9084322f0b359e945a9f076a06fbb10f9	b3c: no marcó feat/hecha para borrar; got: $lrout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a2c248c1f38f6db7b3909bbf5a0418859c7368c4201f869cf04d8d352c841986	b3c: no conservó feat/viva; got: $lrout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2233aac4bc03c6fb107a3251a24ef5f2a1ff494d9ac149ce26547a02fd5e543a	b3c: keep/respaldo tratada como candidata a borrar/conservar (protegida)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0943af07b30b4b763c05cd7497b2b9abb1d3df8b2572502c5561a4c0fe380475	b3c: keep/respaldo no aparece en el resumen de omitidas; got: $lrout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3b0ebaf01bf185e00e675d87396de880433c460f1ffa59e1100a7c0adcbf031d	b3c: feat/en-wt está checked-out en un worktree → NO debe tratarse como candidata (branch -D la rehúsa); got: $lrout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+504b0187e410b9f4a2b232d0d568b767426faa8f1c1004960a7b5a930c7e7222	b3c: feat/en-wt no aparece en el resumen de omitidas; got: $lrout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+90945abb57c109e72f9e52a890bfb5f4d463969d6e5cbc8f6564eb22763616fa	b3c(teeth): feat/en-wt no era ancestro (test mal armado)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ac63e2d470895cc51451ac6c99640af7f02db65d17b21e92c40e7233fcc032f1	b3c(teeth): keep/respaldo no era ancestro (test mal armado)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+840b9f3eb44354be340d066f9110983559edcbf9fb8b746cdb37530c8703b46e	b3c: parado en otra rama, el barrido borró la base o dejó la integrada	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+c91f58a8d8a6ad9f297a2deb2abe84534d8c71ae5a07f46fcbac8d1534548fab	b3c2(teeth): la remota de feat/hecha no existía (test mal armado)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5740b7452ceb2123489098596674d11dc758d8afa0978c7e4418859783cbf8f6	b3c2: la remota de feat/hecha seguía existiendo tras el barrido	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9551a229e7592b4d52b05cf7d88f6ee5f2a1101f19acb21fa93ab9a21b971cd4	b3c2: BORRÓ la remota de una rama con trabajo vivo (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0b1f0e5c63e954b5cb64f5bd122ca818f87ded2b1d44c42cf5720236eebffae7	b3c2: borró la local viva	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f786d6dfa3ee0bb06c39e5d89c193415d2c6080d017de31be2d0eeba97e4662d	b3c4(teeth): faltaba alguna remota (test mal armado)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0aaaedf9d8cbd424a213027028a675299e647c1e28aafa0978b43fe49fe3776f	b3c4(teeth): había local, el caso de C-2 no se ejercita	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a1159848576b97cc0449a27b4f8eedcc2987153e07db2c3cadd6e59ad1e8f654	FIX-2: no clasificó feat/D como integrada; got: $c2dry	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+395ae8c76a5b91e09be0ffa1a85bae6693d418ecb1b4f4c44c6a0716bd4771e4	FIX-2: propone borrar feat/C, que tiene trabajo jamás integrado (población B)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+35096bd36c7794750786a6b4b28df492f3f6a1eccc08a5bbbe5138e2b87e3b22	FIX-2: feat/C no se reportó; got: $c2dry	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+51f8ab9e203a1c0e36dcf69d9813eb8c6dae2c354612371cd8d4bb9f52bcf5e4	FIX-2: el resumen no cuenta las remotas sin local; got: $c2dry	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9ba697faa69b37eb72a43c349cec9693c900017d8206478ae7dd94f942c75098	FIX-2: ¡el dry-run borró origin/feat/D!	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a482efccac54238b876d8d48ece9ad379ff3ddd3a4310931d8386158fbcec8b0	FIX-2: origin/feat/D sobrevivió al barrido real; got: $c2real	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+773b4130460cfab5d1f2c6f96cbf6ba63c4f40cf9318536c35917de013cb76f2	FIX-2: BORRÓ trabajo jamás integrado (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7bc5af424e7a26161567c1ddcf9bae11b42d59f168995b5e7b0abaa92935a627	FIX-2: bz_remota_integrada declaró integrada una rama con trabajo propio (¿coló la señal (b)?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4a593dfa89c87f22f97d918ee2a1af4d3571653b99d951ff638e06cdb9399dfd	FIX-2(teeth): escenario mal armado	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+d9f043fc98a00610abd572ecc91e78ca81bf636945002af14e1a41df731d5116	FIX-2: no barrió ${_b%%:*}, integrada ${_b#*:}; got: $c2mas	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+bf42ac3bd0a99f5b66ba51b13a974feaeb4b275102e4df33103c7047de42607c	FIX-2: BORRÓ una remota con trabajo que este clon no había visto; got: $c2mas	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+64382f9beaf1b6c9d5fb15cb8fcbbc75302af22a8309cbd7e900987b29de5479	FIX-2: BORRÓ $_b del servidor; got: $c2mas	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+7e89e2ba961529da55e51867735ceda9fe89f94f6d2982c3ba088cccd950d034	FIX-2: el escape no funcionó; got: $c2skip	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+310c9480990d5ca647cc9d4ccc861f8331bd5c666716b1b5042ae4712003181e	b3c3: no la detectó; got: $lr3dry	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ac5de192a64741e4a84ace4667257758a457253f0d78eb949671645566285253	b3c3: reportó la rama RECIENTE (aún en curso) — no debía	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+352506716d9eac86fc9c4f3253353e2ebd5aaeb6c34d1752e3c99c0aa254c48c	b3c3: dry-run mutó la bitácora	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5fff3b153db71cec1f3e011c256150f3d863b894cbb0983b1b8024ead10f38a7	b3c3: ¡BORRÓ la rama represada! (pérdida de datos)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4b4f20448f8a81faced359e26ce8598205b157ac4c197ab2f7c0a370e45c9cc3	b3c3: no la anotó en la bitácora	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d216bd6d036fb5febfd9de3db3c6f2a846cafe22483c885cd29f511715d1e00c	b3c3: anotó la rama reciente (no debía)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6b07a048dc67520538fb12dce3f5b1fac6ed04047a82dca730a4319f9cf2c7f3	FIX-5: feat/normal-vieja (28d, sin integrar) no se reportó — el detector sigue inerte fuera de worktree-agent-*	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+45d095c01f4cc63b9746de55497e5e48cfbffa1a61afa05fb6a86dff0fd32012	FIX-5: con el filtro de patrón puesto, feat/normal-vieja no debía reportarse	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7858f99ce7c1812430c89ed2f91139ac0e11cbec70d768a863b6d36a78aae63a	FIX-5: con el filtro puesto dejó de reportar hasta lo que matchea; got: $lr3filt	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fda9576f3ffaae7e4188b4b7fdcfec4299be86df0adfc057b664c396bfe057c2	b3c3: repitió el aviso (spam de bitácora); antes=$n_lineas_antes después=$n_lineas_despues	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+39dc1405e08716de618f86da145129ba8acd6765deea35fe19294c2ac5359565	b3c3: LIMPIAR_RAMAS_DIAS_HUERFANA=999 debía silenciar el aviso (nada es tan vieja)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1b6b28ddca8487da25d491a1104a53f2a5bb333a8ef629f3ec57d13caffad18c	FIX-5: no barrió feat/integrada; got: $a4out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f5c7058689241c3fab32a687102771daec318f90522402e3a92d335e0683ef0b	FIX-5: BORRÓ una rama represada — pérdida de datos	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+36a3ecc2f6b3ba47951ee4e36bd7bfd4a67f050ebdb588919347a90a595457aa	FIX-5: no reportó feat/sinpr con su motivo; bitácora: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a8a404a9138ec559091efd70268b7f2617f01d3bb7c39a631e1af64bb10ddd29	FIX-5: no distinguió el PR cerrado; bitácora: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8c0c84492d5a7df18c5f1e49b9aecb66ff4bd080b892f0a5829fa36d6f948d6c	FIX-5: reportó como represada una rama que SÍ estaba integrada (ruido)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ea800bdc7a5807f591795f979ac49434fe3108a747a9eb9ad7c03319a8d4a41a	FIX-5: duplicó el reporte ($n_a4 → $n_a4b)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9ca3378760db996d13c3b9f626c4458f694df175bc327c7bc0710275b3cec107	FIX-5: tras avanzar una rama hubo $((n_a4c-n_a4b)) avisos nuevos y debía ser 1	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9183c823bc175a23dad91ab0f7dbdd650868e4169c636b3ffcf7600a1c170c58	FIX-5: afirmó un estado de PR que no pudo consultar; got: $a4nd	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2e0e8c7abaeaa6a83a1841c2e46c50581381795a073eb02dda5ccd303b8b69ca	b3-fetch: no reportó el fallo del fetch; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+59e675f419da5dfd46c5b9d5457a676e17a0532d12f3c1a123da1f1480ff2629	b3-fetch: --no-fetch disparó el aviso de fallo (no se intentó el fetch)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b02736ea4eec26e4a81f1b7760c77a11cd8a8ebc1c95d2eec7763f0f1f5b0ae2	b3-fetch: el barrido colgó (${_f5dt}s) — ls-remote sin tope por rama	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+009b38d18962926d6c0dafd59e80a0206bb756c37256007634b1c49520105438	b3d: NO detectó DevelopUnjordi; got: $(bz_resolver_base 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+90f24e095a6da828c82f4ee06cada47fed610e452b69022aa2eeb18eb748b348	b3d: con dos minis no tomó la de HEAD; got: $(bz_resolver_base 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+275e2acba20e8b6f110fec36314d586553ede1a2c7d5c1d5f68579d9f734f563	b3d: el override no ganó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5c85a184f51930018dbab57035e65b9a86ba260cf791aa56cf3a08fa84817565	b3d: regresión, no cayó a develop; got: $(bz_resolver_base 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2a1416831cbc81c04f874cfc173541413d7a0094b7b6c7f74a8197faa70d5767	b3e(teeth): test mal armado, feat/viva sin '+'	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+94e083152f7c60c6858f7094a63b95b139ed6f71b3d34a8a7c01bad1b1ce747b	b3e(teeth): el escenario no llega a la regla (b)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+b0714fe2bf4f6c8b63892f727a886bad1b888ce50c0eb9ae0400d1feb93931ae	b3e: A5 REGRESIÓN — remota gone CON commits únicos se declaró zombie (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+50afb599c76b49a6c9ed9e441b8ac33cdb2f65bf07fe0056e0faa7590a36dd23	b3e: no barrió una rama genuinamente integrada con remota gone	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ce04e4c5a3482576fcd8ea0f45e5177a2ef528dd69d45befc7d04feb66d6bd7a	b3g(teeth): el squash emparejó patch-id — test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c77d19409c55d9b6fb02d75289638f68ff92b5d288e3bc3c40d6ec31cf9bbb61	b3g(teeth): sin (d) declaró zombie — no reproduce el bug	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b2a8c4c9cff3d5b3bb0b696083525ad47a207ad13afd2cee89633325e9225967	b3g: (d) no podó una rama con PR mergeado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ccb0497e1a8f49aa4e92c6d1143a71c9ffbfdca04c2e03eea3977e0320bd6f77	b3g: podó una rama SIN PR mergeado (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3101d9418b743323d1dc1955b7579f13cae5ae7818ab8f58cb5387451a70589f	b3g: BORRÓ trabajo post-merge (commit más allá del head del PR)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+291cbd64324d3dbe51bed58b3c56be8385d8b93aae66bfdbed1ea4907c6f3a44	b3g-ind: glab-falla dio BZ_RAZON='$BZ_RAZON' (esperaba indeterminado)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fce407660e4ddbfc6f0a3683e22c992aa7de942827dc59d9af74acb056b02692	b3g-ind control: glab OK dio BZ_RAZON='$BZ_RAZON' (esperaba vivo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+eda8f4398763194c8a62070f3b8216095dec2e8bb224a3cea1ad94e87fbfc10f	b3g(p): no podó feat/pa por (p) en modo=barrido (razón='$BZ_RAZON')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dfc0baa2b68e94e4c13ca1acb5c09f1a5ac2c723070953989b306deb3038e466	b3g(p): SIN modo=barrido declaró zombie por (p) — la señal NO debe estar activa por default (razón='$BZ_RAZON')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8ad550f95729e0a11ca27dca6aaea00a3a9369fb2a931ec316bbaed229a20302	b3g(p): marcó zombie una rama con trabajo real no-en-develop (merge-tree debía DIFERIR del árbol de base)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9f6558549a511b795129866358e135748a6d08ca036c351025817a92304ef6f4	b3g-p2(teeth): test mal armado, la punta sigue siendo no-op	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b32a0e4f98f9488fac059365b5b321eed9c9c527ea4902b71200eec982233ec3	b3g-p2: (p) no cazó feat/hx vía scan de historia (razón='$BZ_RAZON')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3e65d0d901b4cbe4a9c99b022cd784435d61ffafb357c7db806c384e364e8f65	b3g-p2: marcó zombie feat/hy — su cambio (g.txt) NUNCA estuvo en develop (razón='$BZ_RAZON')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ceb8d89a13343919fd86a87d355943fe233760754c1efff50540654469a170ac	b3h(teeth): test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+35b467ad259289bb94811a735cfb6780e7f9bc707dc0bb099751cc5b66b899ae	b3h: (e) no podó el squash multi-commit con la línea 'Rama:' presente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1b3df3800b04092da827469b4b9c35bfe0ff43f2f803fcb792549a70e9da1e72	b3h: BZ_RAZON inesperado; got: $BZ_RAZON	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+53f241e2bc94249e4a1ca64da5db5291836515ef6aee5cebc5641535883f7b80	b3h: SAFETY — podó una rama SIN la línea 'Rama:' (falso positivo del grep)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4d97af6a7b85fdfdc533bea970f229eee0258907ea91e5e02058a0c3d3183ac2	b3h-c3: PÉRDIDA DE DATOS — (e) dio por integrada una rama con un commit LOCAL único anterior al squash (solo el date-check, sin contención)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+31bdc6f6200a4b3af48a42730bb7f5accf4222c77ff08a1eb45ebf1196f05524	b3i: (p) no reportó integrada sin gh/glab; got: $diout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dadba8a218aef3a7371ec7a608071fb1d9db95bcbe3566e53c1d3b01c6907e31	b3i: con PR-cache inyectado no podó feat/multi; got: $diout2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3eb1ed56f50cb17643cad8b82ad7bbefef59a1cd905597b144c34163952c981e	b3j(teeth): test mal armado, no detectó zombie	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8213ff9556b67fca4de141f096b4b3c3e798a5665cc17bc811dad182ddb39b59	b3j(teeth): remota no existía, test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+42e04fb385ef7d7dae37a825b9f0127149068e4ae720e7cf73044db70d629353	b3j: no avisó que la remota va adelante; got: $c1out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+be87b6e363e7716c817811a7207d8a4dcc62543cbf6c1e191f7b54e37fbaf4b1	b3j: PÉRDIDA DE DATOS — el commit del colega ya no aparece en la remota	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
