@@ -1056,7 +1056,7 @@ printf 'y\n' > "$G7REPO/g.txt"; git -C "$G7REPO" add g.txt >/dev/null 2>&1; git 
 git -C "$G7REPO" checkout -q miDevelop >/dev/null 2>&1
 git -C "$G7REPO" worktree add -q "$G7ROOT/wt-viva" feat/viva >/dev/null 2>&1
 out="$(cd "$G7REPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
-printf '%s' "$out" | grep -q 'zombie.*feat/hecha' && ok "G7: ramita squash-mergeada a rama personal (base configurable) → zombie por cherry" || bad "G7: no detectó zombie por cherry; got: $out"
+printf '%s' "$out" | grep -q 'zombie.*feat/hecha' && ok "G7: ramita squash-mergeada a rama personal (base configurable) → zombie" || bad "G7: no detectó como zombie la ramita squash-mergeada a la rama personal; got: $out"
 printf '%s' "$out" | grep -q 'DEJADO.*feat/viva'  && ok "G7: ramita viva no integrada → conservada"                                     || bad "G7: no conservó la ramita viva; got: $out"
 rm -rf "$G7ROOT"
 
@@ -1092,15 +1092,16 @@ git -C "$GVREPO" worktree add -q "$GVROOT/wt-sq" feat/sq >/dev/null 2>&1
 # fila 6 — commits SIN integrar → conservar (DEJADO vivo)
 gv_commit feat/viva viva
 git -C "$GVREPO" worktree add -q "$GVROOT/wt-viva" feat/viva >/dev/null 2>&1
-gvout="$(cd "$GVREPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
+# HORAS=0: aquí protege no tener commits propios, no la edad
+gvout="$(cd "$GVREPO" && CLAUDE_WT_RECIEN_HORAS=0 CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
 # fila 1
 if printf '%s' "$gvout" | grep -qE 'ACTIVO.*feat/recien' && ! printf '%s' "$gvout" | grep -qE 'zombie.*feat/recien'; then
   ok "b3-grave 1: recién arrancado (0 commits, limpio) → ACTIVO, NO zombie (el GRAVE; el viejo lo borraba)"
 else bad "b3-grave 1: no protegió al recién arrancado (o salió como zombie); got: $gvout"; fi
 # fila 2
-printf '%s' "$gvout" | grep -qE 'ACTIVO.*feat/sucia' \
-  && bad "b3-grave 2: una rama 0-commits SUCIA no debe tomar ACTIVO (va al camino SUCIO)" \
-  || ok "b3-grave 2: trabajando sin commit (sucio) → NO ACTIVO (lo maneja el camino SUCIO, clean-gate)"
+printf '%s' "$gvout" | grep -qE 'SUCIO \(no se tocaría\).*feat/sucia' \
+  && ok "b3-grave 2: trabajando sin commit (sucio) → se conserva y se reporta SUCIO" \
+  || bad "b3-grave 2: una rama sin commits con el árbol sucio no se reportó SUCIO; got: $gvout"
 # filas 3,4,5 — integrados por ff / merge-commit / squash → DEBEN barrerse (anti-regresión de claudio)
 for b in ff mc sq; do
   if printf '%s' "$gvout" | grep -qE "zombie.*feat/$b"; then ok "b3-grave 3-5: integrado por $b → zombie (se barre; reflog lo distingue del recién nacido)"
@@ -1112,7 +1113,7 @@ printf '%s' "$gvout" | grep -qE 'DEJADO.*feat/viva' \
   || bad "b3-grave 6: no conservó la rama con commits sin integrar; got: $gvout"
 rm -rf "$GVROOT"
 
-# (b3-uso) Un agente trabaja en su worktree y el barrido (que lanza su propio arranque de sesión) no se lo borra; lo
+# (b3-uso) Un agente trabaja en su worktree y el barrido no se lo borra; lo
 # integrado y vacío sí se barre. Se mira la CARPETA y la RAMA después de barrer de verdad, no el reporte. El clon tiene
 # su mini un commit atrás de origin, como queda tras un fetch sin pull. La ruta lleva acento y espacio.
 echo ""
@@ -1120,7 +1121,7 @@ echo "== (b3-uso) limpiar-worktrees: no borra un worktree en uso ni recién crea
 USTMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/brain-uso.XXXXXX")" && pwd -P)"; USROOT="$USTMP/código wt"; mkdir -p "$USROOT"; USO="$USROOT/origen"; USR="$USROOT/repo"
 usg() { git -c user.email=t@t -c user.name=t "$@" >/dev/null 2>&1; }
 usc() { printf '%s\n' "$2" > "$1/$2.txt"; usg -C "$1" add "$2.txt"; usg -C "$1" commit -qm "$2"; }   # dir · nombre → un commit
-usbarre() { ( cd "$1" && shift && env -u LC_ALL -u LANG "$@" bash "$HOOKS/limpiar.sh" worktrees 2>&1 ); }   # dir · VAR=x…
+usbarre() { ( cd "$1" && shift && env -u LC_ALL -u LC_CTYPE -u LANG "$@" bash "$HOOKS/limpiar.sh" worktrees 2>&1 ); }   # dir · VAR=x…
 usrama() { git -C "$USR" rev-parse -q --verify "refs/heads/$1" >/dev/null; }
 usg init -q -b develop "$USO"; usc "$USO" base; usg -C "$USO" checkout -q -b DevelopAna; usc "$USO" a
 usg clone -q -b DevelopAna "$USO" "$USR"; usg -C "$USR" branch develop origin/develop
@@ -1134,7 +1135,7 @@ mkdir -p "$USROOT/ocupada/sub"
 ( cd "$USROOT/ocupada/sub" && exec sleep 120 ) >/dev/null 2>&1 & USPID=$!
 [ "$(git -C "$USR" rev-list --count DevelopAna..feat/nueva 2>/dev/null)" = 1 ] && [ -d "$USROOT/sola" ] && kill -0 "$USPID" 2>/dev/null \
   && ok "b3-uso(teeth): feat/nueva sale de origin/DevelopAna con la mini local atrás, y hay un proceso en feat/ocupada" || bad "b3-uso(teeth): escenario mal armado"
-usout="$(usbarre "$USROOT/nueva")"   # desde DENTRO del worktree nuevo, como el arranque de sesión del agente
+usout="$(usbarre "$USR" CLAUDE_WT_RECIEN_HORAS=0)"   # sin nadie adentro de feat/nueva y sin contar su edad: la protege la base remota
 [ -d "$USROOT/nueva" ] && ok "b3-uso: el worktree recién creado desde origin/<mini> sobrevive con la mini local atrás" || bad "b3-uso: BORRÓ el worktree recién creado; got: $usout"
 [ -d "$USROOT/ocupada" ] && ok "b3-uso: el worktree con un proceso adentro sobrevive aunque su rama ya esté integrada" || bad "b3-uso: BORRÓ un worktree con un proceso adentro; got: $usout"
 [ -d "$USROOT/sola" ] && bad "b3-uso: dejó de barrer un worktree integrado sin nadie adentro; got: $usout" || ok "b3-uso: el worktree integrado y sin nadie adentro se barre"
@@ -1855,18 +1856,20 @@ git -C "$C2REPO" init -q >/dev/null 2>&1
 git -C "$C2REPO" symbolic-ref HEAD refs/heads/develop >/dev/null 2>&1
 git -C "$C2REPO" config user.email t@t >/dev/null 2>&1; git -C "$C2REPO" config user.name tester >/dev/null 2>&1
 printf 'base\n' > "$C2REPO/a.txt"; git -C "$C2REPO" add a.txt >/dev/null 2>&1; git -C "$C2REPO" commit -qm base >/dev/null 2>&1
-git -C "$C2REPO" branch DevelopUnjordi >/dev/null 2>&1
-git -C "$C2REPO" branch keep/no-tocar >/dev/null 2>&1
+# Las tres ramas traen un commit ya integrado y su árbol está limpio: sin la protección por nombre se borrarían. Son dos
+# minis para que la base sea develop (con una sola, la mini sería la base y la protegería otra regla).
+for _b in DevelopUnjordi DevelopAna keep/no-tocar; do
+  git -C "$C2REPO" checkout -q -b "$_b" develop >/dev/null 2>&1
+  printf 'x\n' > "$C2REPO/${_b##*/}.txt"; git -C "$C2REPO" add . >/dev/null 2>&1; git -C "$C2REPO" commit -qm "$_b" >/dev/null 2>&1
+  git -C "$C2REPO" checkout -q develop >/dev/null 2>&1; git -C "$C2REPO" merge -q --ff-only "$_b" >/dev/null 2>&1
+done
 git -C "$C2REPO" worktree add -q "$C2ROOT/wt-mini" DevelopUnjordi >/dev/null 2>&1
 git -C "$C2REPO" worktree add -q "$C2ROOT/wt-keep" keep/no-tocar >/dev/null 2>&1
-printf 'trabajo del dia\n' > "$C2ROOT/wt-mini/pendiente.md"
 c2out="$(cd "$C2REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
 printf '%s' "$c2out" | grep -q 'PROTEGIDA.*wt-mini' && ok "b3k: C-2 — el worktree de la mini-develop (DevelopUnjordi) queda PROTEGIDO" || bad "b3k: NO protegió el worktree de la mini; got: $c2out"
 printf '%s' "$c2out" | grep -q 'PROTEGIDA.*wt-keep' && ok "b3k: C-2 — el worktree de keep/no-tocar queda PROTEGIDO" || bad "b3k: NO protegió keep/*; got: $c2out"
-printf '%s' "$c2out" | grep -qi 'zombie.*wt-mini\|zombie.*wt-keep' && bad "b3k: C-2 REGRESIÓN — listó un worktree protegido como zombie" || ok "b3k: ninguno de los dos se lista como zombie"
 ( cd "$C2REPO" && bash "$HOOKS/limpiar.sh" worktrees >/dev/null 2>&1 )
 [ -d "$C2ROOT/wt-mini" ] && ok "b3k: C-2 — el DIRECTORIO del worktree de la mini SOBREVIVE al barrido real" || bad "b3k: C-2 REGRESIÓN — el worktree de la mini fue BORRADO (PÉRDIDA DE DATOS)"
-[ -f "$C2ROOT/wt-mini/pendiente.md" ] && ok "b3k: C-2 — el archivo sin commitear SOBREVIVE" || bad "b3k: C-2 REGRESIÓN — se perdió el archivo sin commitear"
 [ -d "$C2ROOT/wt-keep" ] && ok "b3k: C-2 — el worktree de keep/* SOBREVIVE" || bad "b3k: C-2 REGRESIÓN — se borró el worktree de keep/*"
 rm -rf "$C2ROOT"
 
@@ -1890,6 +1893,9 @@ printf '%s' "$c3out" | grep -q 'SUCIO' && ok "b3l: C-3 — reportó SUCIO en vez
 [ -d "$C3ROOT/wt-uno" ] && ok "b3l: C-3 — el directorio del worktree SOBREVIVE (no se forzó --force)" || bad "b3l: C-3 REGRESIÓN — el worktree fue destruido pese a estar sucio (PÉRDIDA DE DATOS)"
 [ -f "$C3ROOT/wt-uno/.env" ] && ok "b3l: C-3 — el .env untracked SOBREVIVE" || bad "b3l: C-3 REGRESIÓN — se perdió el .env untracked"
 [ -f "$C3ROOT/wt-uno/borrador.md" ] && ok "b3l: C-3 — el borrador untracked SOBREVIVE" || bad "b3l: C-3 REGRESIÓN — se perdió el borrador"
+c3out="$(cd "$C3REPO" && bash "$HOOKS/limpiar.sh" worktrees --purgar-sucios 2>&1)"
+{ [ ! -d "$C3ROOT/wt-uno" ] && printf '%s' "$c3out" | grep -q 'pese a 3 archivo'; } \
+  && ok "b3l: con --purgar-sucios sí se borra, y dice cuántos archivos se llevó" || bad "b3l: --purgar-sucios no borró el worktree sucio o no lo dijo; got: $c3out"
 rm -rf "$C3ROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1983,8 +1989,12 @@ git -C "$A2REPO" init -q >/dev/null 2>&1
 git -C "$A2REPO" symbolic-ref HEAD refs/heads/develop >/dev/null 2>&1
 git -C "$A2REPO" config user.email t@t >/dev/null 2>&1; git -C "$A2REPO" config user.name tester >/dev/null 2>&1
 printf 'base\n' > "$A2REPO/a.txt"; git -C "$A2REPO" add a.txt >/dev/null 2>&1; git -C "$A2REPO" commit -qm base >/dev/null 2>&1
-git -C "$A2REPO" branch feat/x develop >/dev/null 2>&1
+git -C "$A2REPO" checkout -q -b feat/x develop >/dev/null 2>&1
+printf 'x\n' > "$A2REPO/x.txt"; git -C "$A2REPO" add x.txt >/dev/null 2>&1; git -C "$A2REPO" commit -qm x >/dev/null 2>&1
+git -C "$A2REPO" checkout -q develop >/dev/null 2>&1; git -C "$A2REPO" merge -q --ff-only feat/x >/dev/null 2>&1
 git -C "$A2REPO" worktree add -q "$A2ROOT/wt-x" feat/x >/dev/null 2>&1
+( cd "$A2REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1 ) | grep -q 'zombie:.*wt-x' \
+  && ok "b3m(teeth): sin el typo, wt-x es un worktree que el barrido borraría" || bad "b3m(teeth): test mal armado, wt-x no es barrible"
 ( cd "$A2REPO" && bash "$HOOKS/limpiar.sh" worktrees --dryrun >/dev/null 2>&1 )
 a2rc=$?
 [ "$a2rc" = 2 ] && ok "b3m: A-2 — '--dryrun' (typo) aborta con rc=2" || bad "b3m: A-2 — rc inesperado ($a2rc), no abortó"
@@ -2004,13 +2014,15 @@ printf 'y\n' > "$A4REPO/g.txt"; git -C "$A4REPO" add g.txt >/dev/null 2>&1; git 
 git -C "$A4REPO" checkout -q develop >/dev/null 2>&1
 git -C "$A4REPO" worktree add -q "$A4ROOT/wt-viva" feat/viva >/dev/null 2>&1
 : > "$A4REPO/.claude/memory/bitacora.md"
+( cd "$A4REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run >/dev/null 2>&1 )
+[ ! -s "$A4REPO/.claude/memory/bitacora.md" ] && ok "b3n: el --dry-run no anota el pendiente en la bitácora" || bad "b3n: el --dry-run escribió en la bitácora: $(cat "$A4REPO/.claude/memory/bitacora.md")"
 for i in 1 2 3; do ( cd "$A4REPO" && bash "$HOOKS/limpiar.sh" worktrees >/dev/null 2>&1 ); done
 n_bloques=$(grep -c 'worktrees pendientes tras barrido' "$A4REPO/.claude/memory/bitacora.md" 2>/dev/null || echo 0)
 [ "$n_bloques" = 1 ] && ok "b3n: A-4 — 3 corridas → EXACTAMENTE 1 bloque en la bitácora (antes: N idénticos)" || bad "b3n: A-4 — se re-appendeó el pendiente ($n_bloques bloques)"
 rm -rf "$A4ROOT"
 
 echo ""
-echo "== (b3n2) limpiar-worktrees: A-4 — un veredicto INDETERMINADO no escribe pendiente en la bitácora (no es una afirmación real) =="
+echo "== (b3n2) limpiar-worktrees: A-4 — sin poder consultar el foro (INDETERMINADO) se conserva y no escribe pendiente en la bitácora (no es una afirmación real) =="
 A4BROOT="$(mktemp -d "${TMPDIR:-/tmp}/brain-a4b.XXXXXX")"; A4BREPO="$A4BROOT/repo"; mkdir -p "$A4BREPO/.claude/memory"
 git -C "$A4BREPO" init -q >/dev/null 2>&1
 git -C "$A4BREPO" symbolic-ref HEAD refs/heads/develop >/dev/null 2>&1
@@ -2020,10 +2032,11 @@ printf 'base\n' > "$A4BREPO/a.txt"; git -C "$A4BREPO" add a.txt >/dev/null 2>&1;
 git -C "$A4BREPO" checkout -q -b feat/multi develop >/dev/null 2>&1
 for n in 1 2 3; do printf 'x\n' > "$A4BREPO/f$n.txt"; git -C "$A4BREPO" add "f$n.txt" >/dev/null 2>&1; git -C "$A4BREPO" commit -qm "c$n" >/dev/null 2>&1; done
 git -C "$A4BREPO" checkout -q develop >/dev/null 2>&1
-git -C "$A4BREPO" merge --squash feat/multi >/dev/null 2>&1; git -C "$A4BREPO" commit -qm "squash sin convencion" >/dev/null 2>&1
 git -C "$A4BREPO" worktree add -q "$A4BROOT/wt-multi" feat/multi >/dev/null 2>&1
 : > "$A4BREPO/.claude/memory/bitacora.md"
-( cd "$A4BREPO" && PATH="$SBIN" bash "$HOOKS/limpiar.sh" worktrees >/dev/null 2>&1 )
+a4bout="$(cd "$A4BREPO" && PATH="$SBIN" bash "$HOOKS/limpiar.sh" worktrees 2>&1)"
+{ printf '%s' "$a4bout" | grep -q 'INDETERMINADO.*wt-multi' && [ -d "$A4BROOT/wt-multi" ]; } \
+  && ok "b3n2: sin gh/glab, el worktree sale INDETERMINADO y se conserva" || bad "b3n2: sin gh/glab, no salió INDETERMINADO o se borró; got: $a4bout"
 grep -q 'worktrees pendientes' "$A4BREPO/.claude/memory/bitacora.md" 2>/dev/null && bad "b3n2: A-4 — escribió un pendiente FALSO para un veredicto INDETERMINADO" || ok "b3n2: A-4 — NO escribió pendiente para un veredicto indeterminado (no miente en la bitácora)"
 rm -rf "$A4BROOT"
 
@@ -2054,7 +2067,7 @@ out_csm="$(cd "$CSTOY/r" && PATH="$CSMSG_BIN:$PATH" bash "$CSMSG_SH" --id 7 --me
   && ok "cerrar-slice: mensaje corto SIN traza → NO aborta; ARMA «Rama: feat/iva» (del forge) + «MR: !7» (del --id) y planea el merge" \
   || bad "cerrar-slice: abortó por el mensaje o no armó la traza; got: $out_csm"
 out_csm2="$(cd "$CSTOY/r" && PATH="$CSMSG_BIN:$PATH" bash "$CSMSG_SH" --id 8 --message "corrige el calculo del IVA en las facturas del periodo fiscal vigente. Rama: fix/x, MR: !8" --forge glab --dry-run 2>/dev/null)"
-{ printf '%s' "$out_csm2" | grep -q 'dry-run' && [ "$(printf '%s' "$out_csm2" | grep -c 'Rama:')" -le 1 ]; } \
+{ printf '%s' "$out_csm2" | grep -q 'dry-run' && [ "$(printf '%s' "$out_csm2" | grep -o 'Rama:' | grep -c .)" = 1 ]; } \
   && ok "cerrar-slice: mensaje con traza propia → se respeta (no re-arma ni duplica Rama:)" \
   || bad "cerrar-slice: duplicó o perdió la traza propia; got: $out_csm2"
 # (2026-10-22) ESCRITOR multi-rama: una rama CONTENEDORA (épica/integración) debe llevar un `Rama:` por CADA
@@ -2066,7 +2079,8 @@ CSEP="$(mktemp -d "${TMPDIR:-/tmp}/csep.XXXXXX")"
   && git checkout -q -b feat/a && echo a > a.txt && git add a.txt && git commit -qm a \
   && git checkout -q develop && git checkout -q -b feat/b && echo b > b.txt && git add b.txt && git commit -qm b \
   && git checkout -q develop && git checkout -q -b epic/afinado \
-  && git merge -q --no-ff feat/a -m "merge a" && git merge -q --no-ff feat/b -m "merge b" ) >/dev/null 2>&1
+  && git merge -q --no-ff feat/a -m "merge a" && git merge -q --no-ff feat/b -m "merge b" \
+  && git branch feat/ya-en-develop develop && git checkout -q -b feat/ajena develop && echo z > z.txt && git add z.txt && git commit -qm z && git checkout -q epic/afinado ) >/dev/null 2>&1
 CSEPB="$(mktemp -d)"; printf '#!/usr/bin/env bash\nexit 0\n' > "$CSEPB/gitleaks"; chmod +x "$CSEPB/gitleaks"
 # glab FALSO: solo target_branch=develop (SIN source_branch → _rama_del_mr cae al --branch epic/afinado). La
 # base-check ya no se mockea por env (MEDIO mock-env 2026-10-22); antes este stub era `exit 1` + BASE_MOCK.
@@ -2075,6 +2089,8 @@ csep_out="$(cd "$CSEP" && PATH="$CSEPB:$PATH" bash "$CSMSG_SH" --id 9 --message 
 { printf '%s' "$csep_out" | grep -qF 'Rama: epic/afinado' && printf '%s' "$csep_out" | grep -qF 'Rama: feat/a' && printf '%s' "$csep_out" | grep -qF 'Rama: feat/b'; } \
   && ok "b3cs-msg (2026-10-22): una contenedora lleva un «Rama:» por CADA sub-rama contenida (épica → las 3, no solo la contenedora)" \
   || bad "b3cs-msg (2026-10-22): no nombró todas las sub-ramas contenidas; got: $(printf '%s' "$csep_out" | tr '\n' '|')"
+{ printf '%s' "$csep_out" | grep -q 'correría' && ! printf '%s' "$csep_out" | grep -qE 'feat/(ya-en-develop|ajena)'; } \
+  && ok "b3cs-msg: la traza no nombra ramas que ya estaban en develop ni las que la épica no contiene" || bad "b3cs-msg: la traza nombró una rama que no entra con este merge; got: $(printf '%s' "$csep_out" | tr '\n' '|')"
 # #4-BAJO (R4 2026-10-23): una línea `Rama: a, b` (VARIAS ramas en una línea) YA presente NO debe duplicarse.
 # El viejo _ya tomaba solo el 1er token CON su coma (`feat/a,`) → ni feat/a (quedaba `feat/a,`) ni feat/b se
 # reconocían → ambas se RE-agregaban (traza duplicada). Ahora _ya parte por coma+espacio → las reconoce. FALLA
@@ -2092,22 +2108,6 @@ printf '%s' "$csprog_out" | grep -qF 'Rama: feat/a' \
   || bad "cerrar-slice R5-7: «programa:» se tomó por «Rama:» y suprimió la traza de feat/a; got: $(printf '%s' "$csprog_out" | grep -i rama: | tr '\n' '|')"
 rm -rf "$CSEP" "$CSEPB"
 rm -rf "$CSMSG_BIN"
-# (b3cs-forge, E3 2026-10-13 / claudio): cerrar-slice decide el forge por el HOST del origin, NO por "cuál CLI
-# está instalada". En esta Mac glab ESTÁ instalado → el código viejo (command -v glab primero) usaría glab
-# para un repo de GitHub. Prueba el EFECTO extrayendo _forge_por_origin del script real. Falla contra b2abe80
-# (la función no existía → el `= gh` da vacío).
-CSFN="$(sed -n '/^_forge_por_origin() {/,/^}/p' "$CSMSG_SH")"
-_forge_de() { local R o; R="$(mktemp -d "${TMPDIR:-/tmp}/csf.XXXXXX")"; git -C "$R" init -q 2>/dev/null; [ -n "$1" ] && git -C "$R" remote add origin "$1" 2>/dev/null; o="$(cd "$R" && bash -c "$CSFN"'; _forge_por_origin' 2>/dev/null)"; rm -rf "$R"; printf '%s' "$o"; }
-[ "$(_forge_de 'https://github.com/unjordi/cortex.git')" = gh ] \
-  && ok "cerrar-slice forge (E3): origin github.com → gh (aunque glab esté instalado — decide por el HOST, no por la CLI)" \
-  || bad "cerrar-slice forge (E3): un origin de GitHub no resolvió a gh"
-[ "$(_forge_de 'git@gitlab.pisa.mx:mx/foo.git')" = glab ] \
-  && ok "cerrar-slice forge (E3): origin gitlab (self-hosted) → glab" \
-  || bad "cerrar-slice forge (E3): un origin de GitLab no resolvió a glab"
-[ -z "$(_forge_de 'https://bitbucket.org/x/y.git')" ] \
-  && ok "cerrar-slice forge (E3): host desconocido → vacío (el llamador da error claro; NO adivina por la CLI)" \
-  || bad "cerrar-slice forge (E3): adivinó un forge para un host desconocido"
-
 # (b3cs-base, C2 auditoría 2026-10-22) cerrar-slice SOLO integra a develop: resuelve la base del MR/PR y ABORTA
 # si no es develop (un release develop→main es OTRO acto, SIN squash) o si no puede verificarla. FALLA contra
 # 6ce9913 (que no consultaba la base → mergeaba a main aplastando la historia + borrando la rama).
@@ -2116,7 +2116,7 @@ CSB_MSG="corrige el calculo del IVA en las facturas sumando el impuesto por line
 # La base ya NO se mockea por env (MEDIO mock-env 2026-10-22): un gh FALSO por PATH devuelve el baseRefName
 # deseado ($1); vacío = base irresoluble (gh sin salida) → el script ABORTA ("no pude verificar la base").
 csb() {
-  if [ -n "$1" ]; then printf '#!/usr/bin/env bash\ncase "$*" in *checks*) echo "[]" ;; *) echo %s ;; esac\n' "$1" > "$CSB_BIN/gh"
+  if [ -n "$1" ]; then printf '#!/usr/bin/env bash\ncase "$*" in *checks*) echo "[]" ;; *headRefName*) echo feat/x ;; *) echo %s ;; esac\n' "$1" > "$CSB_BIN/gh"
   else printf '#!/usr/bin/env bash\nexit 0\n' > "$CSB_BIN/gh"; fi
   chmod +x "$CSB_BIN/gh"
   ( cd "$CSTOY/r" && PATH="$CSB_BIN:$PATH" bash "$CSMSG_SH" --id 5 --message "$CSB_MSG" --forge gh --dry-run 2>&1 )
@@ -2124,15 +2124,22 @@ csb() {
 o="$(csb main)";    rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -qi 'RELEASE'; }        && ok "C2: cerrar-slice + base=main → ABORTA (release, no mergea con squash)" || bad "C2: cerrar-slice no abortó ante base=main; rc=$rc got: $o"
 o="$(csb master)";  rc=$?; [ "$rc" -ne 0 ]                                                       && ok "C2: cerrar-slice + base=master → ABORTA (alias de release)" || bad "C2: cerrar-slice no abortó ante base=master; got: $o"
 o="$(csb '')";      rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -qi 'verificar la base'; } && ok "C2: cerrar-slice + base IRRESOLUBLE → ABORTA (no mergea a ciegas)" || bad "C2: cerrar-slice no abortó ante base irresoluble; got: $o"
+o="$(csb DevelopAna)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q "apunta a 'DevelopAna'"; } && ok "C2: cerrar-slice + base=una mini → ABORTA (solo integra a develop)" || bad "C2: cerrar-slice no abortó ante base=DevelopAna; got: $o"
 o="$(csb develop)"; rc=$?; { [ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q 'dry-run'; }           && ok "C2 control: cerrar-slice + base=develop → PROCEDE (el único destino que integra)" || bad "C2 control: cerrar-slice abortó un merge legítimo a develop; got: $o"
+# Un secreto en la ramita, o una prueba nueva sin su contraprueba citada, detienen el merge: el script llama a los dos filtros.
+printf '#!/usr/bin/env bash\necho "Finding: api-key"; exit 1\n' > "$CSB_BIN/gitleaks"
+o="$(csb develop)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -q 'correría'; } && ok "cerrar-slice: gitleaks encuentra un secreto → no integra" || bad "cerrar-slice: integró con un secreto detectado; rc=$rc got: $o"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$CSB_BIN/gitleaks"
+( cd "$CSTOY/r" && mkdir -p tests && echo 'exit 0' > tests/test-nuevo.sh && git add tests && git commit -qm prueba ) >/dev/null 2>&1
+o="$(csb develop)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'no trae su contraprueba' && ! printf '%s' "$o" | grep -q 'correría'; } && ok "cerrar-slice: prueba nueva sin contraprueba citada → no integra" || bad "cerrar-slice: integró una prueba nueva sin contraprueba; rc=$rc got: $o"
+git -C "$CSTOY/r" reset -q --hard HEAD~1 >/dev/null 2>&1
+# Un id o un repo que no son literales no llegan al foro.
+for _c in '#5||--id debe ser un ENTERO' '5|org/$REPO|sin expandir'; do
+  IFS='|' read -r _i _r _esp <<<"$_c"
+  o="$(cd "$CSTOY/r" && PATH="$CSB_BIN:$PATH" bash "$CSMSG_SH" --id "$_i" --repo "$_r" --message "$CSB_MSG" --forge gh --dry-run 2>&1)"; rc=$?
+  { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -qF -- "$_esp"; } && ok "cerrar-slice: --id '$_i' --repo '$_r' → se detiene y dice por qué" || bad "cerrar-slice: aceptó --id '$_i' --repo '$_r'; rc=$rc got: $o"
+done
 rm -rf "$CSB_BIN"
-# MEDIO mock-env (auditoría 2026-10-22): producción NO lee ninguna perilla de mock — base y CI salen SOLO del
-# forge. Falla contra el código con las perillas (CLAUDE_CERRAR_SLICE_BASE_MOCK / _CI_MOCK): un agente que las
-# seteara en el env de sesión podía forzar base=develop o un veredicto de CI VERDE y mergear a ciegas.
-{ ! grep -q 'CLAUDE_CERRAR_SLICE_BASE_MOCK\|CLAUDE_CERRAR_SLICE_CI_MOCK' "$CSMSG_SH"; } \
-  && ok "b3cs: cerrar-slice.sh NO lee ninguna env de mock en producción (base/CI solo del forge)" \
-  || bad "b3cs: cerrar-slice.sh aún lee una perilla de mock (BASE_MOCK/CI_MOCK) en producción"
-
 # (b3cs-mini) El dueño de una mini Develop<Usuario> la integra a develop y su mini SIGUE existiendo; una ramita se
 # borra al integrarse. Se mira el comando que el script arma (dry-run), en los dos foros. El forge falso responde
 # la rama de origen de $1; quien manda es esa, no la de --branch.
@@ -2153,6 +2160,7 @@ for _f in gh:--delete-branch glab:--remove-source-branch; do
   _fo="${_f%%:*}"; _fl="${_f#*:}"
   o="$(csmi "$_fo" feat/x --branch feat/x)"
   case "$o" in *" merge 5 "*"$_fl"*) ok "cerrar-slice ($_fo): una ramita → el merge lleva $_fl" ;; *) bad "cerrar-slice ($_fo): una ramita perdió $_fl; got: $o" ;; esac
+  case "$o" in *" merge 5 "*"--squash "*) ok "cerrar-slice ($_fo): el merge a develop va con --squash" ;; *) bad "cerrar-slice ($_fo): el merge a develop no lleva --squash; got: $o" ;; esac
   o="$(csmi "$_fo" DevelopAna --branch feat/x)"
   case "$o" in *"$_fl"*) bad "cerrar-slice ($_fo): el merge BORRARÍA la mini DevelopAna; got: $o" ;; *" merge 5 "*) ok "cerrar-slice ($_fo): la mini DevelopAna → el merge va sin $_fl" ;; *) bad "cerrar-slice ($_fo): no armó el merge de la mini; got: $o" ;; esac
 done
@@ -2204,38 +2212,18 @@ csfc_b="$(cd "$CSFC/bar-gh" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 8 --
 { printf '%s' "$csfc_b" | grep -q 'dry-run' && printf '%s' "$csfc_b" | grep -qE 'glab[[:space:]]+mr[[:space:]]+merge' && printf '%s' "$csfc_b" | grep -qE -- '-R[[:space:]]+org/foo-gl' && ! printf '%s' "$csfc_b" | grep -qE 'gh[[:space:]]+pr[[:space:]]+merge'; } \
   && ok "b3cs-clon: cwd github + --repo gitlab → el forge se decide desde el CLON (glab mr merge -R org/foo-gl), no del cwd" \
   || bad "b3cs-clon: no decidió glab desde el clon gitlab; got: $(printf '%s' "$csfc_b" | tr '\n' '|')"
+# Sin --repo ni --forge, y con las dos CLIs instaladas: manda el host del origin; uno desconocido no se adivina.
+_mk_clon propio 'git@gitlab.pisa.mx:mx/foo.git'
+_mk_clon raro 'https://bitbucket.org/x/y.git'
+for _c in 'bar-gh|gh pr merge 7|github.com' 'propio|glab mr merge 7|un GitLab propio'; do
+  IFS='|' read -r _d _esp _q <<<"$_c"
+  o="$( ( cd "$CSFC/$_d" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>/dev/null ) | tr -s '[:space:]' ' ')"
+  case "$o" in *" $_esp "*) ok "cerrar-slice: sin --forge, origin en $_q → $_esp" ;; *) bad "cerrar-slice: sin --forge, origin en $_q no llevó a '$_esp'; got: $o" ;; esac
+done
+o="$(cd "$CSFC/raro" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>&1)"; rc=$?
+{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q -- '--forge glab|gh' && ! printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice: sin --forge, host desconocido → se detiene y pide --forge" || bad "cerrar-slice: adivinó un forge para un host desconocido; rc=$rc got: $o"
 rm -rf "$CSFC" "$CSFC_BIN"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== (b3cs-ci) cerrar-slice _ci_veredicto (glab): el veredicto sale del estado REAL del CI, sin perilla de mock =="
-# C1: un `jq … // "NONE"` que diera "" ante glab-falla caería a SINCI → mergearía A CIEGAS bajo --wait-ci. Por
-# eso se valida el JSON ANTES (type==object): sin objeto → INDET. Ya NO se mockea el veredicto por env (MEDIO
-# mock-env 2026-10-22, se quitó CLAUDE_CERRAR_SLICE_CI_MOCK): se EXTRAE la función _ci_veredicto REAL y se
-# ejercita con un glab FALSO por PATH (parsing REAL, ambas direcciones). FALLA contra un código que diera SINCI
-# ante glab-falla, y contra el código con la perilla de mock (que cortocircuitaba el parseo).
-CSCI_SH="$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh"
-CSCIFN="$(sed -n '/^_ci_veredicto() {/,/^}/p' "$CSCI_SH")"
-_ciV() { # $1 = JSON que el glab FALSO devuelve, o 'FAIL' = glab sale ≠0 (sin red/token)
-  local BIN; BIN="$(mktemp -d "${TMPDIR:-/tmp}/csci.XXXXXX")"
-  if [ "$1" = FAIL ]; then printf '#!/usr/bin/env bash\nexit 3\n' > "$BIN/glab"
-  else printf '#!/usr/bin/env bash\necho %s\n' "'$1'" > "$BIN/glab"; fi
-  chmod +x "$BIN/glab"
-  PATH="$BIN:$PATH" FORGE=glab ID=1 bash -c "$CSCIFN"$'\n_ci_veredicto' 2>/dev/null
-  rm -rf "$BIN"
-}
-[ "$(_ciV FAIL)" = INDET ] \
-  && ok "b3cs-ci: glab FALLA (sin red/token) → INDET (NUNCA SINCI; no mergea a ciegas)" || bad "b3cs-ci: glab-falla no dio INDET (got '$(_ciV FAIL)')"
-[ "$(_ciV 'no soy json')" = INDET ] \
-  && ok "b3cs-ci: salida NO-objeto de glab → INDET" || bad "b3cs-ci: salida no-objeto no dio INDET"
-[ "$(_ciV '{"pipeline":null}')" = SINCI ] \
-  && ok "b3cs-ci: JSON válido .pipeline null → SINCI (sin regresión del caso sin-CI)" || bad "b3cs-ci: .pipeline null no dio SINCI"
-[ "$(_ciV '{"pipeline":{"status":"success"}}')" = VERDE ] \
-  && ok "b3cs-ci: pipeline success → VERDE (ambas direcciones)" || bad "b3cs-ci: pipeline success no dio VERDE"
-[ "$(_ciV '{"pipeline":{"status":"failed"}}')" = ROJO ] \
-  && ok "b3cs-ci: pipeline failed → ROJO" || bad "b3cs-ci: pipeline failed no dio ROJO"
-[ "$(_ciV '{"pipeline":{"status":"running"}}')" = PENDIENTE ] \
-  && ok "b3cs-ci: pipeline running → PENDIENTE" || bad "b3cs-ci: pipeline running no dio PENDIENTE"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -2362,6 +2350,7 @@ git -C "$M4REPO" checkout -q -b feat/p develop >/dev/null 2>&1
 printf 'p\n' > "$M4REPO/p.txt"; git -C "$M4REPO" add p.txt >/dev/null 2>&1; git -C "$M4REPO" commit -qm p >/dev/null 2>&1
 git -C "$M4REPO" checkout -q develop >/dev/null 2>&1
 git -C "$M4REPO" worktree add -q "$M4ROOT/wt-p" feat/p >/dev/null 2>&1
+git -C "$M4REPO" worktree list --porcelain 2>/dev/null | grep -q 'wt-p' && ok "b3p(teeth): el worktree wt-p quedó registrado" || bad "b3p(teeth): test mal armado, no hay worktree"
 rm -rf "$M4ROOT/wt-p"
 m4out="$(cd "$M4REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
 printf '%s' "$m4out" | grep -q 'wt-p' && bad "b3p: M-4 REGRESIÓN — el worktree prunable sigue apareciendo en el reporte (no se podó antes de listar); got: $m4out" || ok "b3p: M-4 — el worktree prunable ya NO aparece (se podó antes de listar)"
@@ -8051,7 +8040,8 @@ case "$*" in
     case "$(cat "$CSCI_STATE" 2>/dev/null)" in
       VERDE)     echo '[{"bucket":"pass"}]' ;;
       SINCI)     echo '[]' ;;
-      ROJO)      echo '[{"bucket":"fail"}]' ;;
+      ROJO)      echo '[{"bucket":"pass"},{"bucket":"fail"}]' ;;
+      CANCELADO) echo '[{"bucket":"pass"},{"bucket":"cancel"}]' ;;
       PENDIENTE) echo '[{"bucket":"pending"}]' ;;
       *)         echo boom >&2; exit 2 ;;                        # INDET: salida NO-JSON
     esac; exit 0 ;;
@@ -8062,8 +8052,11 @@ GHCI
   cat > "$CSBIN/glab" <<'GLCI'
 #!/usr/bin/env bash
 # `mr view -F json`: la base y el pipeline salen del mismo objeto. INDET = un estado que el script no conoce.
+# CAIDA y BASURA: contesta la base y, al preguntar por el CI (2ª consulta), se cae o devuelve algo que no es JSON.
+n=$(( $(cat "$CSCI_STATE.n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$CSCI_STATE.n"
+case "$n:$(cat "$CSCI_STATE" 2>/dev/null)" in 1:*) ;; *:CAIDA) exit 3 ;; *:BASURA) echo 'no soy json'; exit 0 ;; esac
 case "$(cat "$CSCI_STATE" 2>/dev/null)" in
-  VERDE) p='{"status":"success"}' ;; SINCI) p=null ;; ROJO) p='{"status":"failed"}' ;;
+  VERDE) p='{"status":"success"}' ;; SINCI) p=null ;; ROJO) p='{"status":"failed"}' ;; CANCELADO) p='{"status":"canceled"}' ;;
   PENDIENTE) p='{"status":"running"}' ;; *) p='{"status":"raro"}' ;;
 esac
 printf '{"source_branch":"feat/x","target_branch":"develop","pipeline":%s}\n' "$p"
@@ -8080,12 +8073,12 @@ GLCI
     git remote add origin "$CSWTOY/o.git"; git push -q origin develop
     git checkout -q -b feat/x; printf 'x\n' > x.txt; git add x.txt; git commit -qm x ) >/dev/null 2>&1
   _cs() { local v="$1" f="$2"; shift 2   # estado · forge · banderas → el comando de merge que arma (vacío si aborta)
-    printf '%s' "$v" > "$CSST"
+    printf '%s' "$v" > "$CSST"; rm -f "$CSST.n"
     ( cd "$CSWTOY/r" && CSCI_STATE="$CSST" CERRAR_SLICE_CI_TIMEOUT=0 PATH="$CSBIN:$PATH" \
         bash "$CS" --id 999 --forge "$f" --branch feat/x --message "$_csmsg" --dry-run "$@" 2>"$CSST.err" ) | tr -s '[:space:]' ' '; }
   for _fo in gh glab; do
     for _fl in '' --wait-ci --auto-merge; do
-      for v in VERDE SINCI ROJO INDET PENDIENTE; do
+      for v in VERDE SINCI ROJO CANCELADO INDET PENDIENTE; do
         case "$v:$_fl" in VERDE:*|SINCI:*|PENDIENTE:--auto-merge) _esp=mergea ;; *) _esp=aborta ;; esac
         # shellcheck disable=SC2086
         case "$(_cs "$v" "$_fo" $_fl)" in *" merge 999 "*) _got=mergea ;; *) _got=aborta ;; esac
@@ -8097,6 +8090,11 @@ GLCI
     _cs PENDIENTE "$_fo" >/dev/null
     if grep -q -- '--wait-ci' "$CSST.err" && grep -q -- '--auto-merge' "$CSST.err"; then ok "cerrar-slice ($_fo) CI PENDIENTE sin bandera → dice que uses --wait-ci o --auto-merge"
     else bad "cerrar-slice ($_fo) CI PENDIENTE sin bandera: no dice qué hacer; got: $(tail -1 "$CSST.err")"; fi
+  done
+  for v in CAIDA BASURA; do
+    o="$(_cs "$v" glab)"
+    if [ -z "$o" ] && grep -q 'no pude determinar el estado del CI' "$CSST.err"; then ok "cerrar-slice (glab) $v al consultar el CI → no mergea a ciegas"
+    else bad "cerrar-slice (glab) $v al consultar el CI: no se detuvo por eso; got: $o $(tail -1 "$CSST.err")"; fi
   done
   case "$(_cs PENDIENTE gh --auto-merge) " in *" --auto "*) ok "cerrar-slice (gh) CI PENDIENTE con --auto-merge → encolado, no inmediato" ;; *) bad "cerrar-slice (gh) CI PENDIENTE con --auto-merge: no encola" ;; esac
   case "$(_cs PENDIENTE glab --auto-merge) " in *" --auto-merge "*) ok "cerrar-slice (glab) CI PENDIENTE con --auto-merge → encolado, no inmediato" ;; *) bad "cerrar-slice (glab) CI PENDIENTE con --auto-merge: no encola" ;; esac

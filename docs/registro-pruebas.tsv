@@ -45,8 +45,6 @@ cb88080f6a200f5272ccdd8d1deafe05ee97830000de9b18246841fa47398e91	correr-pruebas:
 aaca319a14fc8a9825b3ebbe10dbd30e70f495d691000f44c538c80fb98554ff	correr-pruebas: sin SDK cacheó igual	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 26091f33d56eb1e961f7ba14324602263b3ed424d0abbf2382c8878eacbdce84	registro: el cruce (awk) falló pero la sonda dio verde	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 e809ba5792b861880caaa74ffd70ab563dd15d46f5bd3b3b193d147da43bc0d7	correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-da6eb1818bec7681c5e71faade1c98bab56170fb122ee19f1128fccc09ae971e	cerrar-slice: no se detuvo por la prueba sin auditar; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
-f42bc245a5a5ff6b57920f2053d181629eb8585c33d6d978ba2fdc252d9466b3	cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
 2f7e0746dcb40ab3c316b95369f4d830beac1d1747cdc9d7fb53060a866bda35	lg: frenó con ventana fresca	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 9707b819b0f65c3b990a09063c1ef14feee85c6a9e32cac4308e880e86aa38f8	lg: frenó teniendo saldo de overage	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 a84b96f81e07e8bc04ec086cd17ce6bd37fa2e0d7ed5ec6228dd6ea5300592d3	lg: NO frenó con ambos agotados	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
@@ -58,8 +56,6 @@ b3fe846ecccfb822063ddd49d3695b0fc6328187313e59d373291140757fe7c7	lg: NO frenó c
 0217ed4064432849e44d9fa854efdb922c6a1c04147c02496b6bb0e565d8a784	dg-frescura: snapshot rancio dio DG_NIVEL='$DG_NIVEL' (esperaba metered)	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 6172d139a38c1b7831b82a0a3a447865b94153e9d91c86fde3d543f9a3bfab59	dg-frescura: stale:true dio '$DG_NIVEL'	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 74996b70535cd6c2c04ccfb6e61d19a19e5cc1985686d50e767344e929575576	dg-frescura control: fresco dio '$DG_NIVEL' (esperaba incluido)	Q2-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-4874377873c17d4fa1804a83a3d74934d065556c40d460363db0ebcab0f155e6	es_merge_mr: NO reconoció → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-f99fee3078b0f2d968ac4ebeec4ebaa6c9e49936f2643d882a3c0982d9437b3e	es_merge_mr: contó como merge → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 ea73e2f8cdea2d1bc780d5dbaa23a877fea2d2f3f9ef895c17aab951a3009d16	proteger-arbol avisó sin riesgo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 ef4045e58f3dea52ddda34d1063824a9ad4a24f5007ed699cbb226ed4d844caf	proteger-arbol NO avisó con commit en riesgo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 88c3b4325f783271dd40847fb3f834fa40bba58a6a0a1b524aba54ddb8575be4	proteger-arbol reaccionó a no-destructivo; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
@@ -202,3 +198,113 @@ dadba8a218aef3a7371ec7a608071fb1d9db95bcbe3566e53c1d3b01c6907e31	b3i: con PR-cac
 8213ff9556b67fca4de141f096b4b3c3e798a5665cc17bc811dad182ddb39b59	b3j(teeth): remota no existía, test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 42e04fb385ef7d7dae37a825b9f0127149068e4ae720e7cf73044db70d629353	b3j: no avisó que la remota va adelante; got: $c1out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 be87b6e363e7716c817811a7207d8a4dcc62543cbf6c1e191f7b54e37fbaf4b1	b3j: PÉRDIDA DE DATOS — el commit del colega ya no aparece en la remota	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+33949deff872385deb91c205fb0f168e381f59ca6b9815e7e92a3de4d7006ee4	cerrar-slice: no se detuvo por la prueba sin auditar; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d957b2cbdda3a7b3a1cd2b625221d657c2105f817670ff7d327851df4f739d29	cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+132883379e99c74ae06854ded667f1d9b4b381c2b11578e4477aadde2fc96d05	es_merge_mr: NO reconoció → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+86491c87b373370aa2b5b79b219a05390d98a91f3a3dce2083e11fc82b42febd	es_merge_mr: contó como merge → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6240faa653aa19c213e9ed0bba6c4b17fc81d65d5bd557c0b926637155cf00f4	G7: no detectó como zombie la ramita squash-mergeada a la rama personal; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+dfe832ab88477a76a1d05b712bdf146734d005166d2b691b73b5fffe1f2cc084	G7: no conservó la ramita viva; got: $out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f3482fd5654d6ef0f89735092a1f460a6a2b42e6b3a879940854e477f024f79d	b3-grave 1: no protegió al recién arrancado (o salió como zombie); got: $gvout	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4dd41f8866fbc7ed7d76ed6a6ead7b0e336fd8be85643846bf03ac416e395c24	b3-grave 2: una rama sin commits con el árbol sucio no se reportó SUCIO; got: $gvout	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+6f3d2341e2853902f8516b05f75de895042c9ed596e67400b4b8f63a693dcf7a	b3-grave 3-5: integrado por $b NO se barrió (REGRESIÓN: 0-ahead+limpio tratado como recién nacido); got: $gvout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5a992db8970bf4ee03729c5c33ed39e5e21b6bba2d0290fe3cc98ff1372e873b	b3-grave 6: no conservó la rama con commits sin integrar; got: $gvout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6155cd0948cc802e4159923751ebff597e30b3700340a29c416f8b3f1ca8c59e	b3-uso(teeth): escenario mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+be8d983ae07b0068364b9a46ccb92a81f427cebe18fdb00a5396f336921bb5f9	b3-uso: BORRÓ el worktree recién creado; got: $usout	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+627b88f0d1b571d0a58ac760136916209a4666b13e5ac63d49191233d9ddf84e	b3-uso: BORRÓ un worktree con un proceso adentro; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+21140ea9578b5789d75efd87c29b94c5a8ca23d76c0c0987ee48d89b0a322814	b3-uso: dejó de barrer un worktree integrado sin nadie adentro; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+41140d90ece8d0578b48eea653d6c005e905523f48cdb2df80de418b42be5ad8	b3-uso: el barrido de ramas borró la rama de un worktree conservado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e7c2fd48cbd7444589676aad9990f53067e7d861c5a7fba65afbfa18bfc849c5	b3-uso: la rama integrada sin worktree no se barrió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c9326eb132bebe8d61ece94519fed274b97e6e36c388ebb7549217363840031d	b3-uso: el proceso ya salió y el worktree integrado sigue sin barrerse; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+16a3f46b5e83bbdfe2d33fb1f30cdbbaf90417584126ad9ddf65ae6eb908eb6d	b3-uso: BORRÓ una rama recién creada desde otra mini; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+218a80181e40cef9088deb271941eb90e23c5b51932e956792488c4e0c8913d9	b3-uso: vencida la edad, el worktree integrado sin trabajo no se barre; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+de5834a32ef73034a78d439295f42aeb70a738a3c7ca3abd285cc861a629eebd	b3-uso: sin poder ver los procesos BORRÓ; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e0f91d2393aeb65dc4d9d3a0cc408d89880b034a88cf33682e10781497dfccad	b3-uso: tras el merge, no barrió el worktree integrado desde el que se lanzó; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2ed4ab6b8db6d3f23b3ca60e7ef086b6914c4f2555e4c18412d512b001d2f935	b3-uso: borrado el worktree desde el que se lanzó, no barrió su rama; got: $usout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+81116b8aa77571521a913885585e790561bec499b51d24b16fc81f13fb4cf5d2	b3k: NO protegió el worktree de la mini; got: $c2out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+498c5931da4e6b2ffc1c8635c513f0738b70526b6cd36d4c81f09a61729547cd	b3k: NO protegió keep/*; got: $c2out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+eebefb4d8daac87847aa248bf6bc853e2158e1487055793f8b1236814b310955	b3k: C-2 REGRESIÓN — el worktree de la mini fue BORRADO (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1697c185ab778219f9b85d5b49bb8bcf1627d2d44e5fc50fa0cdb3993881ac8e	b3k: C-2 REGRESIÓN — se borró el worktree de keep/*	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+a990cb2a3069e5cf69e2f3a08202a05530c221dede53689cea38013f2272a1b3	b3l(teeth): test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3bbd5288f16a1e0247e02765bed269967b374bbd1321f37cca1c1708e87bd401	b3l(teeth): test mal armado, árbol limpio	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bff48ba0e5acd9e0c9df4cdb0a6051b17b6b91075019ed3c2ff0bd464770c616	b3l: no reportó SUCIO; got: $c3out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+46e6fa7e2513eb2d556d5cc9c6260a020592449f058513d5521305237ac6d44b	b3l: C-3 REGRESIÓN — el worktree fue destruido pese a estar sucio (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b2e83b128a36d7d67a72fffc78fb4f4cb53217ab56373b5de6b867a6850f6aaf	b3l: C-3 REGRESIÓN — se perdió el .env untracked	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b6cfd241bf850c65095869843bd5ee74908bae5a6fc06eeb39d8d6f3b172493d	b3l: C-3 REGRESIÓN — se perdió el borrador	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0a42e4651e693d017205f8d2281859485e974604840f3259cb8c035c0dc8b404	b3l: --purgar-sucios no borró el worktree sucio o no lo dijo; got: $c3out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f7854c5b5b8d433f9d4f4ce19caae7e03b42ccbf60d3a8b68fbf7fe4a60598c0	b3l2(teeth): test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+60e33f8039e13cc7e95989c8177d56cdf046c1aaf8a5f2b0847b1cdddde28630	b3l2(teeth): test mal armado, árbol limpio	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+60ce81a3fc4fd46d426609d0ef45104f466fb2a5521320ce37d872e2722e0294	b3l2: regresión de C-3; got: $a1out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a60a5073e93a4968b5a4359f5bdf2350c946d18f8792b0690f88b88397cb170f	b3l2: se destruyó trabajo sin commitear	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c19b045303db2df22487d22c9bdba643e3283fe0cb75cacca3df5ec7a6e7d2c6	FIX-6: no quedó rastro del worktree sucio en la bitácora — la rama se congela sin que nadie se entere	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0bb96840c372a3c516c92c78e54fd6f6307f1ef657f82a56eeca56adfbf8a971	FIX-6: el pendiente no explica por qué importa; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+949dd14c720a0f494ba90f6057ec5ebefaebdd5b3d34ecd03006b4cb76c58e1f	FIX-6: el pendiente del sucio se re-appendeó ($a1n veces)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+374a6426f765c7d4c11cc4497c31fa400633ae8d466c1d44fb9b1aa66bf4323d	FIX-6 control: dejó de borrar worktrees zombie limpios	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+442e5508ff5a27ddb04c8a15374b691af0a6423e3a1748e7d1deab9df9754963	FIX-6 control: anotó pendiente de un worktree que SÍ se borró (ruido)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f8c80ec898c258420e3d8716ab40fb71d02e563be20b16bc7c0786579bdf1e81	A.3: el resumen del dry-run NO cuadra con el real — dry:[$_sumdry] real:[$_sumreal]	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+97acadaeb35ea6452a87986df7db69f26af4cd494076b4391ce1329248ea0601	A.3(teeth): el dry-run contó el zombie SUCIO como 'zombie' (el bug); got: $_sumdry	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7eba6198b77c86dea2f967b0bbc72caeae0bd2139310a6651bed2824c882edad	A.3(teeth): el dry-run no contó el árbol sucio como 'sucio'; got: $_sumdry	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+163755d96a59ce949afa4ae6c2f9f15411742a85847e9b7c8674f5868774cf1f	b3m(teeth): test mal armado, wt-x no es barrible	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+a583d0d87c77aa47c7157879f9031d4779d4892adcad2db8892dd69d9537a348	b3m: A-2 — rc inesperado ($a2rc), no abortó	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f65c640af2eae9b8982f76d3cc961731fb48a3466ac4bbe2890cc731623e109a	b3m: A-2 REGRESIÓN — el typo borró el worktree (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+0725b6d646b730f0e27d94158b84b3bf7917ed8af71bb6212a2c26f605b21a5b	b3n: el --dry-run escribió en la bitácora: $(cat 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+de8a6c97e577edcecdd0f7d1ae00405e92388826234db293ee0aca628141c62d	b3n: A-4 — se re-appendeó el pendiente ($n_bloques bloques)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3d4a22e8914a27ab352745341a9dfb9c74402399d92f93fa06441c44f3624e12	b3n2: sin gh/glab, no salió INDETERMINADO o se borró; got: $a4bout	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+21987b19ff143a8d054b085a9786ad554d8d56de85909ed14f465a43476cfc55	b3n2: A-4 — escribió un pendiente FALSO para un veredicto INDETERMINADO	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+6c7c50da5453c6d32c7b2f8570e01339aac4abd9752b250b53a80245953d5acf	cerrar-slice: abortó por el mensaje o no armó la traza; got: $out_csm	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8d1cf61eea344675e51bb5cd82b1c85b19c7c948271ac277cd3c335310ac6187	cerrar-slice: duplicó o perdió la traza propia; got: $out_csm2	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+764287919f53772c4188a67498d6656bc7d12caf2423b3288bf48a6c577c6acb	b3cs-msg (2026-10-22): no nombró todas las sub-ramas contenidas; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+28e5bdb5f458ed90d62668c93cd964c3f679c7f5df2035843b45f5119e67d0f6	b3cs-msg: la traza nombró una rama que no entra con este merge; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f17e11cda7ff4394bfb6dc1e768cad70a579aedcfedaba3c1d34fce09c907a17	cerrar-slice #4-BAJO: duplicó una rama de una línea «Rama: a, b»; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c6cd84fbd1cc90c8b8b8baa46052f21483678a83b6a44079a32be0194ff15e6b	cerrar-slice R5-7: «programa:» se tomó por «Rama:» y suprimió la traza de feat/a; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e5f7486eabcd1ac3e159c93ac69de396815b53247376acc15f306c227c96371c	C2: cerrar-slice no abortó ante base=main; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+46ecaeb51e788b642d218054d3946e841a0bb9e8d99238c139c3e6afd734634b	C2: cerrar-slice no abortó ante base=master; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e6153800b651b1670ba583632b1fd5b058fc0b00fc1e2286404a393b4bcb59b4	C2: cerrar-slice no abortó ante base irresoluble; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e2b1b6dbb193e196d2d97977d5b9570434cb9ac5058bff0814b2b49973667f45	C2: cerrar-slice no abortó ante base=DevelopAna; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+b3dae03d533ebf9c44a1bce0f0b2845778a9823f9d4a6d61806df9d3190e20ca	C2 control: cerrar-slice abortó un merge legítimo a develop; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d6fb4bf58bc6083d557ca959e261c0e4b63ed50e6aadb7227d5fc887842e0dc7	cerrar-slice: integró con un secreto detectado; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+859ae9652bb65fa4586cbaee7e6d9baa6cfecfcf512f74fbd3ba78b1e8b1293f	cerrar-slice: integró una prueba nueva sin contraprueba; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4211faae7058a50dfa19c0c31d4191b66383cc47611026e1b9de24efffd2a169	cerrar-slice: aceptó --id '$_i' --repo '$_r'; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+93ba9982e383e7421c88decf262192635ea42782582589b1da1042c34e7bc89d	cerrar-slice ($_fo): una ramita perdió $_fl; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+128f585d4ab7e6cf3cf84b3177cbc2faf48f34000c9a27a406c3aeb5ac4ed0e5	cerrar-slice ($_fo): el merge a develop no lleva --squash; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+ba3bbacdcb4a2e9e89714829c0680c931bda51558c0b2aa40df1c757f5ff895c	cerrar-slice ($_fo): el merge BORRARÍA la mini DevelopAna; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e28776094ec3d414703a4d22124a21eb7972fe6749525db52000c5f9d36880bb	cerrar-slice ($_fo): no armó el merge de la mini; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f26ebc04dec681218a2b1477c4202b8395a006ffbc992d4849c29565288f1250	cerrar-slice --abrir: una ramita perdió el borrado; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6506bc9681422dac4153b44938d98567ecc576a3f9838b47ddba0dd5991887e4	cerrar-slice --abrir: el MR de la mini nace marcado para borrarla; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d8725b8b0960e7fc1372b0e3226631659ed87e995023557f244b5ef38c0fa728	cerrar-slice --abrir: no armó el MR de la mini; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7b6ae53df34a1fdebcfc5f5d254adc017b0126a350a379e5d7cb35eb924f87b3	cerrar-slice ($_fo) con '${_fl:-sin bandera}': el merge no lleva $_esp; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+918cff001c85cdb98c15e11cb42af1b18bbfa3925948b47d8f55db039d129936	cerrar-slice (gh) sin bandera: encoló; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c1c55c5759ead427e59b5de6b1f268245fd995a272237ad83099332e2e8c601a	cerrar-slice (gh) sin bandera: no armó el merge; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4dbb3b4ae1185d0572fcbade4d5471075644951718389f9b14820a9347922310	b3cs-clon: no decidió gh desde el clon github; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c5d603d63dfdb198ffb172c9615fb54f4fd7667dc9605ff47fce58fdfa035490	b3cs-clon: no decidió glab desde el clon gitlab; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b4b4a61308a55a0232e7f9cd1f4340f4cb1d4503e361915e16236290d7f274db	cerrar-slice: sin --forge, origin en $_q no llevó a '$_esp'; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9aca919d25a1d4c5ce5a73f8815249acdec0602e77fe1c681983d4597562090a	cerrar-slice: adivinó un forge para un host desconocido; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+43873b53222342acf41ae6d0da1a0d25a35726b8a13988046e7fe26140c45251	b3o: M-2 — no cayó a develop; got: $m2base	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a0c58665615d859394224319e97868e7f8216a2cd69a066cb9081c298ca7b131	b3o: M-2 — no avisó la ambigüedad; got: $m2aviso	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7eb61077b698a6268273652dde805d23dcc4595489cb5c0407333b0572b5990d	b3o: M-2 — limpiar.sh ramas no propagó el aviso; got: $m2out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0bacff1e0ebab51302f42088a0303fdc8cafbdabc200eda25602ea06f1e791a7	b3o2(teeth): había develop, el fallback no se ejercita	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+cea50e4eed5b42f64002dedf7e10bb77fa1730af9a7c9686f9fc806cb173ef62	b3o2(teeth): había origin/HEAD, el fallback no se ejercita	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e180757defef4a64da974583678083444f87141eaead691cd5d1229d6836838a	FIX-3: base irresoluble devolvió '$c3base' (vacía = C-3 vivo: toda señal falla muda y (b) borra trabajo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5280a9941dc927b9ebc85a61d6da28399f721a223f25af61c77e6146134874da	FIX-3: feat/valioso (trabajo jamás integrado) se declaró ZOMBIE — PÉRDIDA DE DATOS	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+65bbcdaacd7d20a90c480f9fffacd5a7e6384ed828f49e0945e80e950860b649	FIX-3: limpiar-ramas propone borrar feat/valioso — en modo real sería branch -D; got: $c3out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f289b6a97bb8befdbe3afde2597aab1b84496069f5bee72afd8ec63d8f7ac04e	FIX-3: el resumen no reporta la base resuelta; got: $c3out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b185c65f787ca8d8f721f5a5fda7b35592d75dc5134412593e85e0ca9d867a02	FIX-3: el barrido REAL BORRÓ feat/valioso — pérdida de datos confirmada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4ed3b1da9ca4645f57ec11a23ccff7f8ded0151da899e6ec9cf649810194b7fc	FIX-3: base que no resuelve → limpiar-ramas corrió igual (rc=0) y evaluó con una base fantasma	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d83671e26c2fb342436552a86c40d112db40be42a5e58bf3f7251958f8313b3f	FIX-3: abortó sin explicar; got: $c3abort	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+15a20cd6ca324e8bb12a27693608a4306d56a6322abd87606d4a412bee7e5177	FIX-3: con base irresoluble llegó a proponer/ejecutar borrados	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9269487b335a410cd70814cc07dc46f4b4216e320408926156d9bfb096299cb5	FIX-3: el aborto igual se llevó feat/valioso	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2ffe38c4bbbda62d06f6ac164363be59499f04257e7d0061751129ae47a8c5ae	FIX-3: limpiar-worktrees NO abortó con base irresoluble (rc=$c3wrc); got: $c3wout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ab5eb0a4f37872918db9454a031948cfa290dd592b61e65476db9982e8b90b06	FIX-3 control: abortó con una base perfectamente resoluble (rc=$c3ok)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b74c38b217d67d4261260e44245d03e797a3e2cfb16d6e2a0c78d6f4253a224a	FIX-3 control: el candado dejó de barrer residuo real; got: $c3okout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fd9183e06a4f06e199767a1a97e06526413aa64d6ebd8b4c8d687a33a486d54d	b3p(teeth): test mal armado, no hay worktree	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+910831e7c424dcdc438ceeafe6a6a4a860d482096a6ed3e82a49540957840627	b3p: M-4 REGRESIÓN — el worktree prunable sigue apareciendo en el reporte (no se podó antes de listar); got: $m4out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ad24e884cdfe1d148deb061315518cfe5d8e0b0467c4e439129dde9cad443527	b3p: M-4 — el registro del worktree prunable NO se limpió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+94fe0652b1ec497832b09b9192b73ec9e6f358c82cd8aa2fa3d95ab478f26563	b3q(teeth): test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bd82f32b8889eebba9a63f902ca787a064b47afa352d5befaafaa7a80c136636	b3q: M-6 REGRESIÓN — el worktree PRINCIPAL se propuso como zombie corriendo desde uno enlazado; got: $m6out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5a6d4492f997475273fa6a7b67d92c59eeebdc00508b74ba0e418e80e7dad021	b3r(teeth): test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5d2d9d0499d0bb65f6351c709f6c8314712dda88922ef64a0dfa157b4381aab7	b3r: M-3 — el worktree detached sigue invisible; got: $m3out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+19822147dc127726a3dbb96937ebb7ac0128193c68a56e2597338d84891246c1	cerrar-slice ($_fo) CI $v, ${_fl:-sin bandera}: $_got y debía ser $_esp; $(tail -1 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+03bb35b176d3444fdd3cdcbe024cf18ca55d8d55ddf8e389f3b51b73455574ca	cerrar-slice ($_fo) CI PENDIENTE sin bandera: no dice qué hacer; got: $(tail -1 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8b3ca2569ae41c0e3157bad24fb60b817b0ba61e399f6ad64526afdd34ced561	cerrar-slice (glab) $v al consultar el CI: no se detuvo por eso; got: $o $(tail -1 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+ccc9fcd63e4194ad33375854d4d0ce357ca9af2ea321aa40823552a07310e572	cerrar-slice (gh) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6871b77a31b2260f5fd4cea566aca27d94472b04e1afac2db48b19192f5979c9	cerrar-slice (glab) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d160ab552a4fc848082f7ce80cfb7d98af3224eb2e12155e10bcb2178c85c336	cerrar-slice: no encuentro $CS	Q1-Q5,R1-R11,E1-E12	CONSERVAR	leido	2026-12-24
