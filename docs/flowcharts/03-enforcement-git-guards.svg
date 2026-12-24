@@ -44,7 +44,7 @@
 <text xml:space="preserve" text-anchor="start" x="542.12" y="-2379.5" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🧵 forzar&#45;checkpoint</text>
 <polygon fill="#1b1712" stroke="none" points="1174.88,-2370.75 1174.88,-2396.5 3194.12,-2396.5 3194.12,-2370.75 1174.88,-2370.75"/>
 <polygon fill="none" stroke="#5fa89e" points="1174.88,-2370.75 1174.88,-2396.5 3194.12,-2396.5 3194.12,-2370.75 1174.88,-2370.75"/>
-<text xml:space="preserve" text-anchor="start" x="1616.38" y="-2380.25" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re&#45;arma tras compact (GLOBAL)</text>
+<text xml:space="preserve" text-anchor="start" x="1583.38" y="-2380.25" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 80%, 92% y 97% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re&#45;arma tras compact (GLOBAL)</text>
 <polygon fill="#2b2622" stroke="none" points="15.88,-2345 15.88,-2370.75 3194.12,-2370.75 3194.12,-2345 15.88,-2345"/>
 <polygon fill="none" stroke="#5fa89e" points="15.88,-2345 15.88,-2370.75 3194.12,-2370.75 3194.12,-2345 15.88,-2345"/>
 <text xml:space="preserve" text-anchor="start" x="1564.88" y="-2355.35" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="12.00" fill="#d97757">🔔 Automático</text>
