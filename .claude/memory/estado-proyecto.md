@@ -358,7 +358,9 @@ metadata:
 ### ❓ PREGUNTAS ABIERTAS del retiro de merge-develop-guard (cortex-master, medidas 2026-12-23)
 - ❓ **El servidor no frena un push directo a base en todos los repos.** Según la API de GitHub, `develop` de cortex está protegida pero no exige PR, y ni `develop` ni `main` incluyen a los admins; PowerScripts (privado, plan gratis) no admite protección. Ahí el freno es la regla de auto mode. No se probó con un push real. Opción: exigir PR e incluir admins en `develop` y `main` de cortex. La decisión la lleva claudio-master a unjordi.
 - ✅ **`cerrar-slice.sh` conserva las minis `Develop<Usuario>`** (2026-12-23, pedido de claudio-master): ni el merge ni el MR que abre `--abrir` llevan el flag de borrado; manda la rama que dice el forge. `integracion/*` y `epic/*` se siguen borrando.
-- ❓ **`acg_despoja_comillas` toma como ejecutable un `bash -c \"…\"` escapado dentro de un mensaje.** `git commit -m "nunca bash -c \"git reset --hard HEAD~1\""` hace avisar en falso a `proteger-arbol` (solo aviso). Pasa igual con la lib anterior a #536.
+- ✅ **`proteger-arbol` ya no avisa por un `bash -c \"…\"` o `eval \"…\"` citado dentro de un mensaje** (2026-12-24). [user vía claudio: "podemos ir atacando proteger-arbol y cerrar-slice.sh"]
+- ✅ **`cerrar-slice.sh` con glab mergea en el instante si no lleva `--auto-merge`** (2026-12-24): pasa `--auto-merge=false`, porque glab 1.103.0 encola por default si el MR tiene pipeline.
+- ✅ [decidido 2026-12-24, no se toca] MR de GitLab de una mini que ya se abrió marcado para borrar la rama. [user vía claudio: "lo del MR ya marcado me parece inocuo"]
 
 ### 📬 TRIAGE buzón nov-dic 2026 (medido por claudio 2026-12-23 vs origin/develop 7855c175 — pendiente de verificar y atender; todas untracked en feedbackUsuarios/)
 > Orden/prioridad las fija unjordi. Aquí quedan DURABLES para no perderlas (antes solo vivían en el chat). Cada una se VERIFICA antes de cerrar.

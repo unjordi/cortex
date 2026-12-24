@@ -199,7 +199,8 @@ original no queda de ancestro. Es el método que el mecanismo existe para suplir
 Con tu OK para integrar (quien corre `cerrar-slice` es quien integra), puedes encolar el merge con
 `--auto-merge` (glab) / `--auto` (gh): lanza el gate y el merge se dispara solo al pasar el pipeline, sin
 que vigiles el verde a mano. `cerrar-slice.sh --auto-merge` lo arma. Es cómodo cuando nadie más aprueba el
-MR (1–3 devs). Sin la flag, el script mergea al instante (espera el verde con `--wait-ci` si quieres). El
+MR (1–3 devs). Sin la flag, el script mergea al instante, sin mirar
+cómo va el pipeline (usa `--wait-ci` si quieres esperar el verde). El
 candado server-side definitivo sigue siendo proteger las ramas + `squash_option=always` (GitLab).
 
 ### El mensaje-resumen (`--squash-message`) — redáctalo bien, es lo que queda en develop
@@ -222,7 +223,9 @@ es la lista de commits que el squash debía RESUMIR, no un resumen.
 - ✅ *"El middleware ahora valida el claim `exp` contra el reloj del servidor en lugar del cliente,
   eliminando la ventana de replay de 30 s. Rama: fix/token-exp · MR: !123"* → habla del CÓDIGO, con traza.
 
-> Gotcha `glab` vs `gh`: para encolar, la flag de `glab` es `--auto-merge` y la de `gh` es `--auto`.
+> Gotcha `glab` vs `gh`: para encolar, la flag de `glab` es `--auto-merge` y la de `gh` es `--auto`. `glab mr merge`
+> a secas TAMBIÉN encola si el MR tiene pipeline; para mergear en el instante lleva `--auto-merge=false` (el script
+> ya lo pone).
 >
 > Gotchas de commit (gotchas): el mensaje largo va por **heredoc** (`git commit -F -`) o un
 > archivo ÚNICO en `/tmp` — **NUNCA dentro del repo** (se cuela al árbol) ni reutilizando uno viejo

@@ -38,7 +38,10 @@ command -v jq >/dev/null 2>&1 || { echo "ERROR: se requiere jq para las pruebas"
 
 # $HOME falso aislado (se limpia al salir)
 FAKEHOME="$(mktemp -d "${TMPDIR:-/tmp}/brain-test.XXXXXX")"
-cleanup() { rm -rf "$FAKEHOME" "$CALLLOG"; }
+# stderr de toda la suite → archivo (se muestra al salir). Un helper que no existe da salida VACÍA, y un aserto de
+# "silencio" pasaría sin haber probado nada: el lint del final lo busca aquí.
+ERRLOG="$(mktemp "${TMPDIR:-/tmp}/brain-test-err.XXXXXX")"; exec 3>&2 2>"$ERRLOG"
+cleanup() { exec 2>&3; cat "$ERRLOG" >&2; rm -rf "$FAKEHOME" "$CALLLOG" "$ERRLOG"; }
 trap cleanup EXIT
 
 echo "==> cortex test — \$HOME falso: $FAKEHOME"
@@ -561,10 +564,6 @@ for _r53 in \
     "M1/R5-3: '${_r53:0:38}…' reinyecta el -c (push visible)" \
     "M1/R5-3: FN — la reinyección no cubrió el flag largo/value-eater/-- : $_r53"
 done
-# control R5-3: un push a RAMITA dentro de un -c con flags largos NO debe disparar (no es base)
-is_silent "$(gb 'bash --noprofile -c "git push origin feat/x"')" \
-  && ok "M1/R5-3 control: 'bash --noprofile -c \"git push origin feat/x\"' (ramita) → silencio" \
-  || bad "M1/R5-3 control: FP — un push a ramita vía -c con flag largo disparó"
 
 # proteger-arbol: MISMOS dos casos, con la dirección del filtro OPUESTA.
 PAM1BARE="$(mktemp -d "${TMPDIR:-/tmp}/brain-pam1.XXXXXX")/remote.git"
@@ -1151,7 +1150,7 @@ done
 # `git -C .` (dir actual) debe resolverse al cwd del comando (payload/PROJECT_DIR), no al del hook → detecta pa/viva.
 o="$(paz 'git -C . branch -D pa/viva')"
 printf '%s' "$o" | grep -q 'NO integrados' \
-  && ok "proteger-arbol M5: 'git -C . branch -D <viva>' → AVISA (`-C .` resuelto al cwd del comando; el viejo lo resolvía al cwd del hook y callaba)" \
+  && ok "proteger-arbol M5: 'git -C . branch -D <viva>' → AVISA (el dir del comando)" \
   || bad "proteger-arbol M5: 'git -C . branch -D' no detectó el borrado; got: $o"
 # wrappers/abs-path (ya cubiertos por el substring `git branch`, aquí como cobertura explícita):
 for _m5w in '/usr/bin/git branch -D pa/viva' 'timeout 5 git branch -D pa/viva'; do
@@ -1181,6 +1180,23 @@ printf '%s' "$o" | grep -q 'ORFANAR' && ok "proteger-arbol: reset REAL tras cerr
 o="$(pa 'paste <(grep func a.sh) <(grep func b.ps1) > /tmp/cmp.txt')"
 [ -z "$o" ] && ok "proteger-arbol: process-substitution + redirect a /tmp sin git → silencio (FP isolation)" || bad "proteger-arbol reaccionó a un compound sin git; got: $o"
 
+# Un mensaje que CITA un `bash -c "…"` no corre nada; el `bash -c` de verdad sí. HEAD trae commits sin pushear.
+paj() { jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}' | CLAUDE_PROJECT_DIR="$PAREPO" bash "$HOOKS/proteger-arbol.sh"; }
+while IFS= read -r _c; do
+  o="$(paj "$_c")"
+  [ -z "$o" ] && ok "proteger-arbol: texto citado → silencio: $_c" || bad "proteger-arbol: avisó por un texto citado: $_c"
+done <<'CASOS'
+git commit -m "nunca bash -c \"git reset --hard HEAD~1\""
+git commit -m "nunca eval \"git reset --hard HEAD~1\""
+CASOS
+while IFS= read -r _c; do
+  o="$(paj "$_c")"
+  printf '%s' "$o" | grep -q 'ORFANAR' && ok "proteger-arbol: corre de verdad → AVISA: $_c" || bad "proteger-arbol: calló ante un reset que sí corre: $_c"
+done <<'CASOS'
+bash -c "git reset --hard HEAD~1"
+git commit -m "nota \"citada\"" && bash -lc 'git reset --hard HEAD~1'
+bash -c "echo \"hola\" && git reset --hard HEAD~1"
+CASOS
 rm -rf "$PABARE" "$PAREPO"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2423,6 +2439,15 @@ done
 csab() { ( cd "$CSTOY/r" && CSMI_RAMA="$1" PATH="$CSMI_BIN:$PATH" bash "$CSMSG_SH" --abrir --branch "$1" --forge glab --dry-run 2>&1 ) | grep 'mr create'; }
 o="$(csab feat/x)"; case "$o" in *--remove-source-branch*) ok "cerrar-slice --abrir (glab): una ramita → el MR nace con --remove-source-branch" ;; *) bad "cerrar-slice --abrir: una ramita perdió el borrado; got: $o" ;; esac
 o="$(csab DevelopAna)"; case "$o" in *--remove-source-branch*) bad "cerrar-slice --abrir: el MR de la mini nace marcado para borrarla; got: $o" ;; *"mr create"*) ok "cerrar-slice --abrir (glab): la mini DevelopAna → el MR nace sin --remove-source-branch" ;; *) bad "cerrar-slice --abrir: no armó el MR de la mini; got: $o" ;; esac
+# Cuándo entra el merge: sin bandera, en el instante; con --auto-merge, encolado. glab encola por su cuenta si no se le
+# dice lo contrario; gh no.
+for _c in 'glab||--auto-merge=false' 'glab|--auto-merge|--auto-merge' 'gh|--auto-merge|--auto'; do
+  IFS='|' read -r _fo _fl _esp <<<"$_c"
+  o="$(csmi "$_fo" feat/x --branch feat/x $_fl) "
+  case "$o" in *" merge 5 "*" $_esp "*) ok "cerrar-slice ($_fo) con '${_fl:-sin bandera}' → el merge lleva $_esp" ;; *) bad "cerrar-slice ($_fo) con '${_fl:-sin bandera}': el merge no lleva $_esp; got: $o" ;; esac
+done
+o="$(csmi gh feat/x --branch feat/x)"
+case "$o" in *--auto*) bad "cerrar-slice (gh) sin bandera: encoló; got: $o" ;; *" merge 5 "*) ok "cerrar-slice (gh) sin bandera → merge en el instante" ;; *) bad "cerrar-slice (gh) sin bandera: no armó el merge; got: $o" ;; esac
 rm -rf "$CSMI_BIN"
 
 # (b3cs-clon) con --repo <slug>, el forge y el gate de gitleaks se deciden DESDE el clon local de ESE slug,
@@ -9046,6 +9071,13 @@ o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'true' -- no-existe.sh 2>&1)
 rm -rf "$CPB"
 
 # ─────────────────────────────────────────────────────────────────────────────
+echo ""
+echo "== (lint) la suite no llama a comandos que no existen =="
+_noex="$(grep -E "test-brain\.sh: (line|línea) [0-9]+: .*(command not found|no se encontró la orden|orden no encontrada)" "$ERRLOG" | sort -u)"
+[ -z "$_noex" ] \
+  && ok "lint: todos los comandos que usa la suite existen (ningún aserto pasa por una salida vacía de un helper borrado)" \
+  || bad "lint: la suite llama a comandos que no existen, y sus asertos prueban el vacío: $_noex"
+
 echo ""
 echo "== (lint) ninguna prueba vive DESPUÉS de la línea del resultado =="
 # Una prueba (ok/bad) tras `echo ==> resultado` CORRE pero NO cuenta en el resumen → un fallo ahí daría
