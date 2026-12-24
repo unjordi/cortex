@@ -364,6 +364,7 @@ metadata:
 
 ### 🧭 PLAN VIGENTE de cortex-master (2026-12-24)
 1. 🔨 **Barrido que borra worktrees en uso** (notas 2026-11-14 y 2026-11-15). [user vía claudio: eligió "Barrido de worktrees"] Rama `fix/barrido-worktree-en-uso`.
+   - ⬜ **`cerrar-slice.sh` consulta el CI UNA vez siempre** (pedido de claudio-master 2026-12-24, entra con la tanda del barrido): desde #539 el camino por default puede mergear a develop con el pipeline en ROJO. Con la función que ya existe (`_ci_veredicto`), en gh y glab: VERDE o SINCI mergea; ROJO aborta siempre; PENDIENTE sin banderas aborta y dice que uses `--wait-ci` o `--auto-merge`, con `--wait-ci` espera y con `--auto-merge` encola; INDET aborta. Pruebas con forge falso por estado y por forge en las dos direcciones, contraprueba contra el script de hoy (ROJO sin banderas), y SKILL y norma al día.
 2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro` (112 de 1,153): lote 3 = barrido de ramas y worktrees.
 3. ⬜ Podar las funciones muertas de `analizar-comando-git.sh` y las variables del juez retirado en `proteger-fuente-cerebro.sh`, antes de auditar `(b1d-*)`, `(b4-lib)` y `(b-decis34)`.
 4. ⬜ PR #511 de AliazCIA (timer que renueva el token en Linux): dictamen entregado a claudio (pedirle cambios); no se integra ni se cierra sin que unjordi lo vea.
