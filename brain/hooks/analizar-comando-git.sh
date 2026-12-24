@@ -342,7 +342,7 @@ acg_es_merge_mr() {
   # TUNING mención-citada (corpus L47/L64/…, ≥5 casos): un `glab/gh … merge` solo cuenta como invocación
   # REAL si es el COMANDO de un segmento ejecutable — NO si aparece como DATO impreso (un echo/printf que CITA
   # el subcomando al loguear/documentar un caso — el FP recurrente) ni tras un REDIRECTOR (texto que se ESCRIBE
-  # a un archivo). Se recorre CADA segmento (parte por ; & | y newline, igual que acg_push_toca_base) y para
+  # a un archivo). Se recorre CADA segmento (parte por ; & | y newline) y para
   # cada uno: (1) si su comando es un emisor de texto (echo/printf/print, tras prefijos VAR=val) el subcomando
   # es DATO → se salta; (2) se trunca en el 1er redirector (<,>,<<,>>,<<<) ANTES de buscar el subcomando — un
   # merge REAL trae su subcomando SIEMPRE ANTES de cualquier redirección, así que truncar nunca pierde uno
