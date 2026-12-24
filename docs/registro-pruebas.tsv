@@ -308,3 +308,102 @@ bd82f32b8889eebba9a63f902ca787a064b47afa352d5befaafaa7a80c136636	b3q: M-6 REGRES
 ccc9fcd63e4194ad33375854d4d0ce357ca9af2ea321aa40823552a07310e572	cerrar-slice (gh) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 6871b77a31b2260f5fd4cea566aca27d94472b04e1afac2db48b19192f5979c9	cerrar-slice (glab) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 d160ab552a4fc848082f7ce80cfb7d98af3224eb2e12155e10bcb2178c85c336	cerrar-slice: no encuentro $CS	Q1-Q5,R1-R11,E1-E12	CONSERVAR	leido	2026-12-24
+3b2ce6e5b837bc259c58ec3999ea631b5673fa0ccad3d483ce3fb358ae329c44	target_dir: no cayó a CLAUDE_PROJECT_DIR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+20389e8ddfe2329863b0dd21768ab55246a0fcef3763ac2f3428cdaf10e7dc80	target_dir: cwd no ganó a PROJECT_DIR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b096d7cb975851d3e50665d9e7ae718c779cce12f3fefe56ffbfe2efc396f4fb	target_dir: -C no ganó a cwd	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+87747947f2077c19fb61b2f0d1154ee36cfae0e7a39d9fc854776502905094a5	target_dir: cd no ganó a cwd	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fbdf1803d313ad98838546bb5e9fa7705981f001c10fab897e41d464473e91bb	target_dir: -C no ganó a cd	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+78b44384b180ad9ab4b4cbf6a351aef317f3881ea2b243bf390a6c74b17f7016	target_dir: -C entrecomillado con espacio se cortó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e629cb46e1c7f50b974b80a2c478815857bdab84f46e9fcc42aad42a2038f98a	target_dir: el ~ de cd NO se expandió (FP 2026-09-08 vivo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7be7c3a0db09a3436e2c618dd47fa4ffef0a1c10fe54d4204de861d1f926f2cd	target_dir: el ~ de -C NO se expandió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+436658e0ae0209c907188752135aa12e85fa5afa0b465943b4ca15b309408a33	target_dir: '\$HOME/…' NO se expandió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1ff4c9f0903e2507871efe09289d54cde7c3a2f921dde9c61ab3b5c9e8f9ec22	target_dir: 'cd ~' pelón no dio \$HOME	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c6ac4fb4b3b95621434e014ada138bf3391377cec438e9e9066c02c3e23e1990	target_dir: expandió un ~usuario que no debía	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+705d0785a53ef1ac61f04735824c52ae039ea837a51ed1b65c36ef12dffb1e80	b4: slug_de_dir https mal	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6f5eac9ab5d45fe501469d87a4282f378fc6e29723ef5d686e3b0044445d6e47	b4: slug_de_dir ssh mal	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9bd42ce4d6d95c4651515c02fe5b38973ff1c82d94a20f207b33003208d61629	b4: no resolvió el --repo hermano a su clon	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b015d0594f45a5321aaf3fb99ff677c1f0ab44159d9dee41bebf6e38cf4e2eb8	b4: no resolvió el propio slug	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+522781aee65dc503541e065adb198b91dc61664cd96e0faeeb89f580e3a56dd7	b4: devolvió algo para un slug no-local	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8c79c6180e04b271aec7ef15eab0c078daef1452d9322ce8868d8a29b593d8ff	$3	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+63abb4a00e320a457fb31a4ac6637e830affe5bb3e2f0ee892e57616bf19ab85	M1: proteger-arbol FP — heredoc-escritor disparó; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d2b3ae9edc698a7458bb761ecf4e634f4ecebb1180a4b16e47495ce1baed8bb6	M1: proteger-arbol FN — heredoc-ejecutor quedó invisible; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f88eff4bcfbf10a3cb56bd6eabb96ed1d80f8385d4ff4fce53e521f1a6fba1e3	M2: proteger-arbol evaluó el repo de la sesión en vez del -C; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+c97f98255ff5948541ee0c3b8c0d5b31566c8916db20df9b876ba850535fe854	M2: proteger-arbol calló ante el riesgo en el repo del -C; got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f978d8fd6eadc74a2bc9fa9c0b7981382d2aa6b4e0c83951d8db35649e268465	CRÍTICO-1 (setup): la inyección de sintaxis no rompió la lib — el test no prueba nada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ab1ad117cc0be90e8935b3ae42c477ce4dc4c2a1bc3a963fe96df7a882f4ef41	CRÍTICO-1: REGRESIÓN — proteger-arbol con lib rota dejó de avisar sobre un reset destructivo real	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5a2207444ab035c1f13ec48c77da4d609a84c12c54476ddbf0e0cac912124d80	M9: no leyó el slug literal	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+db29ada0207d09fbce794fbb502efb0e2fcb7999dfc2dda48090fceed42208a3	M9: no detectó el valor opaco (regresó al bug viejo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+afc64a0b57a0dcb63448a57aee0ce6415e0bf76d96c3deed8be938edb5df712e	M9: inventó un slug sin --repo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b2e28320cb19a9764aeeafa7284b30c417c17aaa8b196a6336324bd76417f944	B/acg_dir_opaco: no detectó un cd a \$VAR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a476156cf5320d412b0eef08aefd56fe2e5a8a88f8193622e0d4446894db04e8	B/acg_dir_opaco: no detectó un pushd a \$VAR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3b474f0cbe1e20a9a1e9c38d9656a2da78f50e5cb455a2ed26a32fdce252979f	B/acg_dir_opaco: FP — un cd a ruta LITERAL marcado opaco	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2595db0a1ed4c2135c9cbc813e35f2dfdd97ad578ae76631d38392cd9531c95c	B/acg_dir_opaco: FP — un '-C \$M' (no cd/pushd) re-rompería el FP L167	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+cc70882a8290de50328f4ea72b0f39cf3b264609faa47bc4875951eaba3d8d6d	B/acg_target_dir: el '-C \$M' opaco contaminó el dir del merge (debió caer a pcwd)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8564a3e87ae9bd936e9e4b3745de1c15d5b8796886450c2fb43ad546ca86de63	B/acg_target_dir: rompió un -C \$HOME/… (regresión del fix de opacidad)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+11bc5804d56775316c44bb874041372dedfccfc5d326fd58a13a52b8a118aeac	proteger-arbol: avisó por un texto citado: $_c	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8e0771feef4866710edb6ca3b4d3611183a31845a4162c22b1e317b90514ac76	proteger-arbol: calló ante un reset que sí corre: $_c	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d849dbfdedf051e9954280c40661f0e22678ecd22d5c0021c46d12f40fe0639b	rehidratar-hilo (2026-10-22): no emitió la orden en una carpeta con .claude/ sin hilo; got: $rh_nohilo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+169ea6fa72ac215b7a0e041b42071881f7aab6d3e7532677c12ce2ef8c8d3224	rehidratar-hilo (2026-10-22): no creó estado-proyecto.md pese a tener .claude/	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+169439a463b04efeea8ff7303bfc215dffd4d8436d636355e8c11f01ee6ef869	rehidratar-hilo: una carpeta ajena no calló; got: $rhajena	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+24d36dceee74bd8c18fd4152c6b478d1d3405f1012eba5cb7fcb68d11eed8bb2	rehidratar-hilo: sembró estado-proyecto en una carpeta ajena	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e6ef54811485062a7b84ecdd0aa1f7c471f089ee13a69b73807e86ca31cbee0d	rehidratar-hilo: sembró estado-proyecto.md en ~/.claude (config dir) — BUG claudio 2026-10-22	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2d518d5544120e1e840031b5791f48700d334c71b05883f9cfd3230414b816bb	rehidratar-hilo: sembró en un ROOT/.claude que es el CLAUDE_CONFIG_DIR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3dafc3484beb87b840a19695f4c19291b6e1f2306661bd7da2b017b3b0b07729	rehidratar-hilo: sembró en un .claude/ que solo tiene settings.local.json	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bdcaded57498ae821bd816bc4b29aaece0b2c09e3f3c701fb135c7334f5283f7	rehidratar-hilo: no sembró en un .claude/ con contenido de proyecto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+29cd69f0141e9c73863aa9325d39eeaef080525243c69eb906ac62d04a95fd2e	rehidratar-hilo: un hilo VACÍO no debe reinyectarse como contenido	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+19d7276da93c5602edcd6d78efb13090affe624a8fa53f0934cb06bf6fc2025d	rehidratar-hilo: JSON SessionStart inválido; got: $rhout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ee21edf53efc3dafbec567f78af41e898ae88a4ddcd7132f1e5f7bf306606e93	rehidratar-hilo: no encontré el cuerpo del hilo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+66783d20cd4c0d3b164b24a850efb4548c65cfe36df6945aa0c44763309e1605	rehidratar-hilo: esperaba encabezado normal en fresco	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+df9b692c805ec070e37df1d11e1d46207a2107e3155a3948f6fc1b09a523a856	rehidratar-hilo: esperaba OBSOLETO en viejo	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+acda7eba31b21b8d23135eec5dc867c6806688337be67011de009e47cc039976	rehidratar-hilo: esperaba OBSOLETO por rama; got: $rhbranch	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+b11c129245b5fb961227603ffcf1426473b9ad624ae9aecef8347b2deaa9c2b9	rehidratar-hilo A8: hilo de la rama ACTUAL con mtime 13h+ se marcó OBSOLETO por edad (falso positivo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8fb7cb69f79e8e579d80fd69b5fb7662cb5df0dcffe3bb2f6f19fabce6ec5560	rehidratar-hilo A8: no reinyectó con encabezado normal; got: $rhsame_ctx	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+45c6256dae40ba7b54bd1a13f3c2a59ad2d593e891f97f58b7821c95da4e1abf	rehidratar-hilo Rec3: no avisó la pérdida o no dijo de qué transcript reconstruir; got: $rh3c	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+efce41c5fc6f092a403e0f723c42a2915de3d26ad050801010136508d4751d07	rehidratar-hilo Rec3: startup sin hilo debió ser silencio	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7a3464aee6c95e8dd86a499ab8fa730cf62f4df96d46a165c66ecb22a54b1e8a	rehidratar-hilo: con andamio presente NO debe avisar de pérdida (el andamio la cubre)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9134dca8d737c1fc19152b1989a754d8431068dca74511c0576eb2a0223d0be9	rehidratar-hilo faro: hilo chico NO debe llevar faro	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8cb885e794bedeb6c296469d4f0077751c3d879c5ec7dac259a8464178b874cb	rehidratar-hilo faro: esperaba faro en hilo grande (¿colgó el chequeo O(n²)?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c9f7be12bb9bd473d9bc0f034e5542fa2346538946a68cbda892883040ea35de	rehidratar-hilo faro: el §SIGUIENTE no quedó antes del árbol (sig=$pos_sig rel=$pos_rel)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4c47912a51447b1a324dab669e08de5285bb53aeccf91fbf887170f80ed55bba	rehidratar-hilo faro: el hilo de prueba quedó FUERA de (9000,13000) B ($rhf_11k_bytes B) — ajusta el relleno o el test deja de discriminar	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4b444277efc7013e9b047d372541fa5890ded59ab12e29da9a6d607d206bc27b	rehidratar-hilo faro: hilo ~11K NO disparó faro → default sigue en 13000, se trunca SIN faro entre 10K y 13K	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7bc6fb52c82982af2fcf2a0fcf79b112a1709f5e87f8e8b501ebeef0ceb89ca0	rehidratar-hilo watchdog: NO acotó el tiempo (${dur_wd}s ≥ 6) — el hook podría colgar el SessionStart	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a34ffffc7578ce91030a66b2851195aa7258c0627e7f5b1e755ea521a5cd4f21	rehidratar-hilo reconstruir: $src → la 1ª línea NO es la orden, o el hilo grande no llevó faro; got: $first	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+e68df4bf10e2d87de98a67cf2c3e866638b3aaf7cecd136cec64fa26d310a726	rehidratar-hilo reconstruir: startup NO debe llevar la orden (debe quedar igual que antes)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a95d6abcb7e6d2319b86e7bebdafed63814e0a0c960767d27399f52fb463ba90	rehidratar-hilo H11: el EOF tardó ${eof_s}s (≥1s — el watchdog retiene el pipe hasta el tope)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b3ccc2cd48be897868ae5658453a13268f0bf11ba35e32a0056488a2c8572193	b8-mig: NO cableó el @import de identidad	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d65f9fb57a13b8f095e9d95d5a203703b18584b85bab43923b426a420cf31d12	b8-mig: duplicó el @import (no idempotente)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+48cc5fc2ee8b06ca0987d7bd8fd94962933e2e86d759e446b4e4f0940f5fe782	b8-mig: cableó teniendo ya el @import	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+411286b2627ee3857e6e5d9c4f49bbc40a5ead4d84f69f7ab70c38620e7f7a81	b8-mig: creó CLAUDE.local.md sin identidad	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1ac962c8bce016ec709fdce8a7c7ff38ff3edde5693e41923c965da4b6312f54	b8-mig: CLAUDE.local.md quedó visible en git status (se colaría a un commit); pre_ign=$pre_ign	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ce9bcee71b997f75088bbb57fb5526e331a26fa73867aae38179d731ea93afb2	--limpiar-repo: el PLAN borró archivos (debía ser dry-run)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+07600caeecac62d0ba91f82d844ac826dbb175964a35b8f64f69e6f32e30a69c	--limpiar-repo: no retiró los hooks del cerebro	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c5cdff22d67d6088ba8d36ed2f7959706e0d5b4b93873a23592d49fa88f45a52	--limpiar-repo: borró el hook ajeno	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ec30833a8700b4a115bfe72f73f73594c438705b2d66af508f289690d271c1a0	--limpiar-repo: dejó .brain-version	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c97c3786fcccb17762bf13891d7bb0e104ffbf2b7d521a94a47aefedbcd3f6e0	--limpiar-repo: no retiró el artefacto del cerebro, o borró uno ajeno	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a1569dff1bf5b3c6cc3bf90407279e41211436883274971bf9c35a7949de466b	--limpiar-repo: dejó cableado del cerebro	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+516dbe663c1ec8e8c9c7acd5e4134f9f7b6edcbf7836fae7e6d866c62b083a08	--limpiar-repo: tocó entradas ajenas de settings	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1666b2c6e8084900504014c402dfa9f17bbaca50a3aeafb4079985b1519edb66	--limpiar-repo: no retiró la skill del cerebro idéntica	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f0e3ac75323cd7cfa72995733b19f8ddb5066e55c1be24524e898aea7febdc0a	--limpiar-repo: borró una skill del cerebro modificada localmente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bd144d9a92148306195bf9fae3959e60eb1028c770575dcd0d77fa477700727b	--limpiar-repo: borró una skill del proyecto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+05ad2630d922f31409d01eda2d732dc89315b14328bb427eed9c04f88c6ca396	--limpiar-repo: dejó una skill-copia-vieja del cerebro como DIFIERE (no miró la historia)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+32f01378cb82ec6d8688cce9147a78905ab16897b906c5ad7c41f845d1f3bd76	--limpiar-repo: tocó la memoria del proyecto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+36364d3a17958ddbb18effe74ef0c143e7533d48d2b24bd80c6af4eeb043c409	--limpiar-repo: dejó sellos de throttle viejos	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a0ce7544f1c25b7781d1ade6bfb5d6076a1f16aa116533abc81f6275f8f6d643	--limpiar-repo (B-01): el de-cableado se llevó el hermano ajeno de la misma entrada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+46033dbe336ca23c897a71bfec34853dd08f907b328a87f434c4890e88f3b90c	--limpiar-repo (lista exacta): borró/de-cableó un hook propio lookalike (regex sin anclar)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fe77f5c3c005dee6e499ac4aa992888a7423c9a006133c122bcb38e09e30322b	drift-skills-global: no detectó el edit-en-vivo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8aed4f5295d18a52ce19925d402f63e0200fc1b136e9991dca827b62083e225c	drift-skills-global: warned con copia limpia	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+75cc8724c32726d983adaf7604808f8080327dc136991c30913e109017b45bdd	drift-skills-global: marcó una skill local-only	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+305dfab8ab1aa0b36a04a0d735a1f078de2696efe0df0e8402389bf30aaeb523	drift-skills-global: habló sin manifiesto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d778faa058be2b602b85043881fd96f70beccdd1e53c24b5c07efaacfd369ab6	drift-hooks-global: no detectó el edit-en-vivo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4e31664161a8e24c46342d92755f9cce7b7139e0c30d51981808e5ab6377bd7e	drift-hooks-global: warned con copia limpia	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5155eb419a9a017454dd0dfbfe1b4b746cfd63e1ecb418dab847ef772d057ebd	drift-hooks-global: no vigiló una lib driftada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7062c080a1907757baf6d70eba9ac5a72360c0b25e2b7cda65e52de5911d40f1	drift-hooks-global: marcó un retirado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+30298aa447ca31e5dc708dd7a16517e69f3fbce5fb3cfc65fb9d0ca26ea66320	drift-hooks-global: habló sin manifiesto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3118bb6c588ffcbc890f485567b8703a3c5feb0c909edde8c499525aebd65b99	drift-norms-global: habló sin CLAUDE.md instalado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+315399f3e77ec070716c517b988f1569434e768bc41a6a5e86fe2c3c9e8a6a7e	drift-norms-global: warned con el bloque limpio	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9a32437c9d2a578b2cc34fb1fcf093b78c044c92195af0f49950049dc42fccd3	drift-norms-global: no detectó que la fuente cambió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b118cb444c3d679686262cb1deedabef9968b4e2ca9e5336ea071d7483eb14dd	drift-norms-global: habló sin fuente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5f44f201d6f3690da14152a1612a9cbf51662fed7375b65986f0fbbf3f2f70ba	sembrar-mini: no creó la rama remota; out: $smout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4763d2ea7d4ea87ecaf1dce41398b0f355fe94346fa492328c0938b234c57c34	sembrar-mini: cambió la rama del usuario	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6abc536e75165264294806e32d9628e39f12fc928958c58e7a26beaedd9cbc1c	sembrar-mini: la 2ª corrida no fue idempotente; out: $smout2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+491cd49a54681b6de2411c57182c0d61d712ead257808b049131cf0df3771bed	sembrar-mini: aceptó develop como mini	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24

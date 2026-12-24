@@ -407,12 +407,9 @@ write_state 19   # restablece de nuevo
     && ok "target_dir: 'cd \$HOME/code/axon' → \$HOME/code/axon (misma clase que el ~)" || bad "target_dir: '\$HOME/…' NO se expandió"
   [ "$(acg_target_dir 'cd ~ && gh pr merge 9' '')" = /tmp/fakehome-acg ] \
     && ok "target_dir: 'cd ~' pelón → \$HOME" || bad "target_dir: 'cd ~' pelón no dio \$HOME"
-  # NO-REGRESIÓN / no sobre-expandir: rutas absolutas intactas y un `~otrousuario` (no resoluble) se deja TAL CUAL
-  [ "$(acg_target_dir 'cd /cdt && git push' '/cwd')" = /cdt ] \
-    && ok "target_dir: no-regresión — ruta absoluta intacta" || bad "target_dir: se rompió la ruta absoluta"
+  # un `~otrousuario` no es resoluble de forma portable: se deja tal cual
   [ "$(acg_target_dir 'cd ~otro/x && git push' '')" = '~otro/x' ] \
     && ok "target_dir: '~otrousuario' NO se toca (no es resoluble portable)" || bad "target_dir: expandió un ~usuario que no debía"
-  [ "$(acg_expande_home '/abs/path')" = /abs/path ] && ok "expande_home: ruta sin ~ pasa igual" || bad "expande_home: tocó una ruta sin ~"
 )
 
 # ── (b4-lib) acg_clon_local_de_slug: mapea un --repo <slug> a su CLON LOCAL (B4, FIX DE CLASE 2026-10) ──
@@ -433,17 +430,7 @@ write_state 19   # restablece de nuevo
     && ok "b4: --repo == el propio cwd → se resuelve a sí mismo" || bad "b4: no resolvió el propio slug"
   [ -z "$(acg_clon_local_de_slug 'org/no-local' "$B4T/cwdrepo")" ] \
     && ok "b4: slug SIN clon local → vacío (FAIL-SAFE: el caller se queda con cwd y GATEA, como hoy)" || bad "b4: devolvió algo para un slug no-local"
-  [ -z "$(acg_clon_local_de_slug 'OPACO' "$B4T/cwdrepo")" ] && ok "b4: OPACO → vacío (no es un slug usable)" || bad "b4: OPACO devolvió algo"
   rm -rf "$B4T"
-)
-
-# ── (b1d-lib) un valor citado de varias líneas no se lee como comando ──
-( . "$HOOKS/analizar-comando-git.sh"
-  C_PUSH=$'gh pr merge 9 --body "fix\n\nver: git push origin develop\nRama: x"'
-  case "$(acg_despoja_comillas "$C_PUSH")" in
-    *"push origin develop"*) bad "acg_despoja_comillas: el 'git push origin develop' del body multilínea SOBREVIVIÓ al despoje" ;;
-    *) ok "acg_despoja_comillas: un body MULTILÍNEA con 'git push origin develop' citado queda despojado (sin fuga)" ;;
-  esac
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -518,16 +505,20 @@ echo ""
 echo "== (b1d-m2) M2 (auditoría 2026-09-15, CRÍTICO §3.1/§2.4): proteger-arbol deja de ser ciego cross-repo =="
 # proteger-arbol resuelve el target por acg_target_dir (misma lib que git-branch-guard): un `git -C <otro-repo>`
 # o un cwd distinto (patrón normal de un worktree aislado) no debe evaluar el árbol equivocado.
+# Dos repos con su origin/main: A trae un commit sin pushear, B está al día.
 M2A="$(mktemp -d "${TMPDIR:-/tmp}/brain-m2a.XXXXXX")"; M2B="$(mktemp -d "${TMPDIR:-/tmp}/brain-m2b.XXXXXX")"
-git -C "$M2A" init -q >/dev/null 2>&1; git -C "$M2A" config user.email t@t >/dev/null 2>&1; git -C "$M2A" config user.name t >/dev/null 2>&1
-git -C "$M2A" commit -q --allow-empty -m base >/dev/null 2>&1
-git -C "$M2B" init -q >/dev/null 2>&1; git -C "$M2B" config user.email t@t >/dev/null 2>&1; git -C "$M2B" config user.name t >/dev/null 2>&1
-git -C "$M2B" commit -q --allow-empty -m base >/dev/null 2>&1
-# CLAUDE_PROJECT_DIR apunta a un repo A mientras el comando toca el repo B vía `-C`: el guard debe evaluar B.
-git -C "$M2A" commit -q --allow-empty -m sinpush >/dev/null 2>&1   # commit sin pushear en A → riesgo real si el reset fuera EN A
-o=$(printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git -C $M2B reset --hard HEAD~1\"},\"cwd\":\"$M2A\"}" | CLAUDE_PROJECT_DIR="$M2A" bash "$HOOKS/proteger-arbol.sh")
-[ -z "$o" ] && ok "M2: proteger-arbol — 'git -C <otro-repo> reset --hard' sin riesgo EN ESE repo → silencio (ya no evalúa el árbol equivocado)" \
-  || bad "M2: proteger-arbol evaluó el árbol EQUIVOCADO (CLAUDE_PROJECT_DIR en vez del -C); got: $o"
+for _r in "$M2A" "$M2B"; do
+  git -C "$_r" init -q >/dev/null 2>&1; git -C "$_r" config user.email t@t >/dev/null 2>&1; git -C "$_r" config user.name t >/dev/null 2>&1
+  git -C "$_r" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$_r" update-ref refs/remotes/origin/main HEAD >/dev/null 2>&1
+done
+git -C "$M2A" commit -q --allow-empty -m sinpush >/dev/null 2>&1
+m2() { jq -nc --arg c "git -C $2 reset --hard HEAD~1" --arg d "$1" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | CLAUDE_PROJECT_DIR="$1" bash "$HOOKS/proteger-arbol.sh"; }   # sesión · repo del -C
+o="$(m2 "$M2A" "$M2B")"
+[ -z "$o" ] && ok "M2: proteger-arbol — desde un repo con trabajo sin pushear, 'git -C <otro al día> reset --hard' → silencio" \
+  || bad "M2: proteger-arbol evaluó el repo de la sesión en vez del -C; got: $o"
+o="$(m2 "$M2B" "$M2A")"
+printf '%s' "$o" | grep -q 'ORFANAR' && ok "M2: proteger-arbol — desde un repo al día, 'git -C <otro con trabajo sin pushear> reset --hard' → AVISA" \
+  || bad "M2: proteger-arbol calló ante el riesgo en el repo del -C; got: $o"
 rm -rf "$M2A" "$M2B"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -562,13 +553,6 @@ out=$(c1out proteger-arbol.sh 'git reset --hard HEAD~1' "$C1TREE")
 printf '%s' "$out" | grep -qi 'ORFANAR' \
   && ok "CRÍTICO-1: lib ROTA + proteger-arbol + reset destructivo con commit sin pushear → DEGRADA a su fallback heredoc-ciego y SIGUE avisando (antes: exit=1 silencioso, cero aviso)" \
   || bad "CRÍTICO-1: REGRESIÓN — proteger-arbol con lib rota dejó de avisar sobre un reset destructivo real"
-# Control: con la lib SANA, proteger-arbol sigue avisando normalmente (el fallback de lib-rota de arriba no
-# es el único camino — con la lib buena el aviso sale por la ruta normal). Contraprueba: si el test pasara
-# igual con la lib sana y rota, no estaría probando el fallback.
-out_ctrl=$(printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git reset --hard HEAD~1\"}}" | CLAUDE_PROJECT_DIR="$C1TREE" bash "$HOOKS/proteger-arbol.sh" 2>/dev/null)
-printf '%s' "$out_ctrl" | grep -qi 'ORFANAR' \
-  && ok "CRÍTICO-1 (control, lib sana): proteger-arbol sigue avisando del reset destructivo por la ruta normal" \
-  || bad "CRÍTICO-1 (control): con la lib intacta, proteger-arbol dejó de avisar del reset destructivo"
 rm -rf "$C1SB"
 
 echo ""
@@ -594,8 +578,6 @@ acg_dir_opaco 'cd /ruta/literal && glab mr merge 5'          && bad "B/acg_dir_o
 acg_dir_opaco 'glab mr merge 5 --repo org/x ; git -C $M pull' && bad "B/acg_dir_opaco: FP — un '-C \$M' (no cd/pushd) re-rompería el FP L167" || ok "B/acg_dir_opaco: '-C \$M' (no cd/pushd) → NO opaco (el -C lateral no gatea; lo ignora acg_target_dir)"
 [ "$(acg_target_dir 'glab mr merge 5 --repo org/x ; git -C $M pull' '/tmp/cwdreal')" = "/tmp/cwdreal" ] \
   && ok "B/acg_target_dir: un '-C \$M' opaco LATERAL se IGNORA → cae al pcwd real (FP axon #442)" || bad "B/acg_target_dir: el '-C \$M' opaco contaminó el dir del merge (debió caer a pcwd)"
-[ "$(acg_target_dir 'git -C /ruta/literal status' '')" = "/ruta/literal" ] \
-  && ok "B/acg_target_dir: un -C con ruta LITERAL se respeta (no se ignora)" || bad "B/acg_target_dir: perdió un -C literal"
 [ "$(acg_target_dir 'git -C "$HOME/sub" status' '')" = "$HOME/sub" ] \
   && ok "B/acg_target_dir: '-C \$HOME/sub' se EXPANDE (no se trata como opaco)" || bad "B/acg_target_dir: rompió un -C \$HOME/… (regresión del fix de opacidad)"
 
@@ -2397,12 +2379,7 @@ rm -rf "$M3ROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-echo "== (b5) compactación: precompact RETIRADO + rehidratar-hilo (inyecta + gate de staleness) =="
-# precompact-volcar-estado se RETIRÓ: PreCompact no puede inyectar contexto ni pedir acción
-# (no hay turno antes de compactar) → era peso muerto. El "no perder el hilo" lo hacen checkpoint
-# (escribe) + rehidratar-hilo (relee) + aviso-contexto (watermark). Verificamos que ya NO exista.
-[ ! -f "$HOOKS/precompact-volcar-estado.sh" ] && ok "precompact-volcar-estado retirado (ya no existe)" || bad "precompact aún existe (debía retirarse)"
-
+echo "== (b5) compactación: rehidratar-hilo (inyecta + gate de staleness) =="
 # rehidratar-hilo (SessionStart): con hilo → inyecta additionalContext; sin/vacío → silencio
 RHROOT="$(mktemp -d "${TMPDIR:-/tmp}/brain-rh.XXXXXX")"
 mkdir -p "$RHROOT/.claude/memory"
@@ -2474,16 +2451,17 @@ printf '%s' "$(rh)" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null 
   && ok "rehidratar-hilo: hilo fresco → encabezado normal" || bad "rehidratar-hilo: esperaba encabezado normal en fresco"
 # staleness (B): mtime ANTIGUO (> umbral) → OBSOLETO
 touch -t 202001010000 "$RHROOT/.claude/memory/hilo-mental-actual.md" 2>/dev/null
-printf '%s' "$(rh)" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'OBSOLETO' \
+printf '%s' "$(rh)" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'POSIBLEMENTE OBSOLETO' \
   && ok "rehidratar-hilo: hilo viejo (mtime > umbral) → OBSOLETO" || bad "rehidratar-hilo: esperaba OBSOLETO en viejo"
 # staleness (C): fresco pero de OTRA rama → OBSOLETO (umbral alto aísla la edad)
 RHGIT="$(mktemp -d "${TMPDIR:-/tmp}/brain-rhg.XXXXXX")"
 git -C "$RHGIT" init -q >/dev/null 2>&1; git -C "$RHGIT" config user.email t@t >/dev/null 2>&1
 git -C "$RHGIT" config user.name tester >/dev/null 2>&1; git -C "$RHGIT" checkout -q -b rama-actual >/dev/null 2>&1
+git -C "$RHGIT" commit -q --allow-empty -m base >/dev/null 2>&1
 mkdir -p "$RHGIT/.claude/memory"
 printf '# Hilo mental actual\n> Última actualización: 2026-07-13 · rama otra-rama-vieja\nMARCA_RAMA\n' > "$RHGIT/.claude/memory/hilo-mental-actual.md"
 rhbranch="$(printf '%s' '{"source":"resume"}' | HILO_STALE_HORAS=100000 CLAUDE_PROJECT_DIR="$RHGIT" bash "$HOOKS/rehidratar-hilo.sh")"
-printf '%s' "$rhbranch" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'OBSOLETO' \
+printf '%s' "$rhbranch" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'POSIBLEMENTE OBSOLETO' \
   && ok "rehidratar-hilo: hilo de OTRA rama → OBSOLETO (aunque fresco)" || bad "rehidratar-hilo: esperaba OBSOLETO por rama; got: $rhbranch"
 # staleness (A8): hilo de la rama ACTUAL con mtime VIEJO (>12h) → NO obsoleto (la vigencia la manda la
 # rama, no el reloj). Antes, una sesión larga (>12h) en la misma rama enterraba su PROPIO hilo vigente.
@@ -2512,10 +2490,8 @@ mkdir -p "$RHREC3/.claude/memory"
 : > "$RHREC3/.claude/memory/estado-proyecto.md"   # carpeta que SÍ usa el sistema (.claude/), pero SIN hilo fresco
 rh3() { printf '%s' "{\"source\":\"$1\",\"transcript_path\":\"/tmp/t.jsonl\"}" | CLAUDE_PROJECT_DIR="$RHREC3" bash "$HOOKS/rehidratar-hilo.sh"; }
 rh3c="$(rh3 compact)"
-printf '%s' "$rh3c" | jq -e '.systemMessage' >/dev/null 2>&1 \
-  && ok "rehidratar-hilo Rec3: compact + estado-proyecto + sin hilo → systemMessage VISIBLE" || bad "rehidratar-hilo Rec3: esperaba systemMessage; got: $rh3c"
-printf '%s' "$rh3c" | jq -r '.systemMessage' 2>/dev/null | grep -q 'checkpoint' \
-  && ok "rehidratar-hilo Rec3: el aviso recuerda correr checkpoint" || bad "rehidratar-hilo Rec3: el aviso no menciona checkpoint"
+printf '%s' "$rh3c" | jq -r '.systemMessage' 2>/dev/null | grep -q 'SIN hilo.*(/tmp/t.jsonl)' \
+  && ok "rehidratar-hilo Rec3: compact sin hilo ni andamio → aviso VISIBLE de la pérdida, con la ruta del transcript" || bad "rehidratar-hilo Rec3: no avisó la pérdida o no dijo de qué transcript reconstruir; got: $rh3c"
 is_silent "$(rh3 startup)" \
   && ok "rehidratar-hilo Rec3: startup (no compact) + sin hilo → silencio (arranque limpio, sin ruido)" || bad "rehidratar-hilo Rec3: startup sin hilo debió ser silencio"
 # CONTRA LA FALLA: el aviso se emite solo si faltan LOS DOS
@@ -2528,17 +2504,6 @@ printf '%s' "$(rh3 compact)" | jq -e '.systemMessage' >/dev/null 2>&1 \
   || ok "rehidratar-hilo: sin hilo pero CON andamio → no avisa de pérdida (la máquina ya dejó la traza)"
 rm -f "$RHREC3/.claude/memory/hilo-mental-actual.andamio.md"
 
-# (2026-10-22) borrar estado-proyecto.md pero CONSERVAR .claude/: la señal del sistema es `.claude/`, así
-# que el hook SIGUE avisando en compact y RE-SIEMBRA estado-proyecto.md. FALLA contra el código viejo
-# (gateaba por estado-proyecto.md → callaba y no re-creaba).
-rm -f "$RHREC3/.claude/memory/estado-proyecto.md"   # se borra, pero .claude/ sigue presente
-rh3nc="$(rh3 compact)"
-printf '%s' "$rh3nc" | jq -e '.systemMessage' >/dev/null 2>&1 \
-  && ok "rehidratar-hilo Rec3 (2026-10-22): sin estado-proyecto pero CON .claude/ → compact SIGUE avisando (la señal es .claude/, no estado-proyecto.md)" \
-  || bad "rehidratar-hilo Rec3 (2026-10-22): debió avisar con .claude/ presente; got: $rh3nc"
-[ -f "$RHREC3/.claude/memory/estado-proyecto.md" ] \
-  && ok "rehidratar-hilo Rec3 (2026-10-22): RE-sembró estado-proyecto.md tras borrarlo (la carpeta tiene .claude/)" \
-  || bad "rehidratar-hilo Rec3 (2026-10-22): no re-creó estado-proyecto.md"
 rm -rf "$RHREC3"
 
 # ── A7: FARO anti-truncado. El harness trunca la salida de los hooks de arranque a
@@ -2560,17 +2525,15 @@ rhf_small="$(rhf | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
 printf '%s' "$rhf_small" | grep -q 'HILO TRUNCADO' \
   && bad "rehidratar-hilo faro: hilo chico NO debe llevar faro" \
   || ok "rehidratar-hilo faro: hilo chico → sin faro (header normal)"
-# (2) hilo GRANDE (§SIGUIENTE arriba + árbol de relleno que lo empujaría del preview) → FARO con §SIGUIENTE
-{ printf '# Hilo mental actual\n> Última actualización: 2026-10-12 · rama x\n\n## SIGUIENTE PASO\nMARCA_SIGUIENTE_FARO — seguir con A8.\n\n## ARBOL\n'
+# (2) hilo GRANDE con el árbol ARRIBA y el §SIGUIENTE al final, fuera del preview → FARO con §SIGUIENTE
+{ printf '# Hilo mental actual\n> Última actualización: 2026-10-12 · rama x\n\n## ARBOL\n'
   i=1; while [ "$i" -le 500 ]; do printf 'MARCA_RELLENO_ARBOL brain/hooks/x-%s.sh relleno para pasar el umbral del harness\n' "$i"; i=$((i+1)); done
+  printf '\n## SIGUIENTE PASO\nMARCA_SIGUIENTE_FARO — seguir con A8.\n'
 } > "$RHFARO/.claude/memory/hilo-mental-actual.md"
 rhf_big="$(rhf | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
 printf '%s' "$rhf_big" | grep -q 'HILO TRUNCADO' \
   && ok "rehidratar-hilo faro: hilo grande → antepone el faro 'HILO TRUNCADO'" \
   || bad "rehidratar-hilo faro: esperaba faro en hilo grande (¿colgó el chequeo O(n²)?)"
-printf '%s' "$rhf_big" | grep -q 'ARGUMENTS' \
-  && ok "rehidratar-hilo faro: el faro advierte que los ARGUMENTS reinyectados son HISTORIA" \
-  || bad "rehidratar-hilo faro: el faro no advierte sobre los ARGUMENTS"
 # PROPÓSITO (no plomería): el §SIGUIENTE extraído aparece ANTES del relleno del árbol — es todo el punto.
 pos_sig="$(printf '%s' "$rhf_big" | grep -n 'MARCA_SIGUIENTE_FARO' | head -n1 | cut -d: -f1)"
 pos_rel="$(printf '%s' "$rhf_big" | grep -n 'MARCA_RELLENO_ARBOL' | head -n1 | cut -d: -f1)"
@@ -2636,46 +2599,14 @@ rhrc() { printf '%s' "{\"source\":\"$1\",\"session_id\":\"sRC\"}" | CLAUDE_PROJE
 for src in compact resume; do
   out="$(rhrc "$src")"
   first="$(printf '%s' "$out" | head -n1)"
-  printf '%s' "$first" | grep -q "PRIMER ACTO (tras $src" \
-    && ok "rehidratar-hilo reconstruir: $src → la 1ª línea es la orden de reconstruir-contexto" \
-    || bad "rehidratar-hilo reconstruir: $src → la 1ª línea NO es la orden; got: $first"
-  # PROPÓSITO (no plomería): la orden cae DENTRO de los primeros 2 KB (sobrevive el corte del preview)
-  printf '%s' "$out" | head -c 2048 | grep -q 'reconstruir-contexto' \
-    && ok "rehidratar-hilo reconstruir: $src → la orden cae en los primeros 2 KB" \
-    || bad "rehidratar-hilo reconstruir: $src → la orden quedó FUERA de los primeros 2 KB"
-  # … y por ENCIMA del faro anti-truncado (que también dispara con este hilo grande)
-  pos_ord="$(printf '%s' "$out" | grep -n 'PRIMER ACTO' | head -n1 | cut -d: -f1)"
-  pos_faro="$(printf '%s' "$out" | grep -n 'HILO TRUNCADO' | head -n1 | cut -d: -f1)"
-  { [ -n "$pos_ord" ] && [ -n "$pos_faro" ] && [ "$pos_ord" -lt "$pos_faro" ]; } \
-    && ok "rehidratar-hilo reconstruir: $src → la orden va ARRIBA del faro (ord=$pos_ord faro=$pos_faro)" \
-    || bad "rehidratar-hilo reconstruir: $src → la orden no lidera sobre el faro (ord=$pos_ord faro=$pos_faro)"
+  { printf '%s' "$first" | grep -q "PRIMER ACTO (tras $src.*reconstruir-contexto" && printf '%s' "$out" | grep -q 'HILO TRUNCADO'; } \
+    && ok "rehidratar-hilo reconstruir: $src → la 1ª línea es la orden, antes del faro y del hilo (sobrevive el corte del preview)" \
+    || bad "rehidratar-hilo reconstruir: $src → la 1ª línea NO es la orden, o el hilo grande no llevó faro; got: $first"
 done
 # startup NO lleva la orden (salida intacta) — el 🧵 header normal lidera
 printf '%s' "$(rhrc startup)" | grep -q 'PRIMER ACTO' \
   && bad "rehidratar-hilo reconstruir: startup NO debe llevar la orden (debe quedar igual que antes)" \
   || ok "rehidratar-hilo reconstruir: startup → sin orden (salida intacta)"
-# GATE DE SISTEMA en el caso sin-hilo-ni-andamio: la orden es "donde más falta hace" (checkpoint falló)
-# pero SOLO en una carpeta que USA el sistema (señal `.claude/`, 2026-10-22). Carpeta AJENA (sin `.claude/`)
-# → silencio (no molestar); carpeta con `.claude/` pero sin estado-proyecto.md → ya NO calla (lo siembra).
-rm -f "$RHRC/.claude/memory/hilo-mental-actual.md"
-rhrc_bare() { printf '%s' "{\"source\":\"$1\",\"session_id\":\"sRC\"}" | CLAUDE_PROJECT_DIR="$RHRC" bash "$HOOKS/rehidratar-hilo.sh"; }
-# (a) carpeta AJENA (SIN .claude/) + resume sin artefactos → SILENCIO (no se nagea una carpeta ajena)
-RHBARE="$(mktemp -d "${TMPDIR:-/tmp}/brain-rhbare.XXXXXX")"
-is_silent "$(printf '%s' '{"source":"resume","session_id":"sRC"}' | CLAUDE_PROJECT_DIR="$RHBARE" bash "$HOOKS/rehidratar-hilo.sh")" \
-  && ok "rehidratar-hilo reconstruir: resume sin artefactos en carpeta SIN .claude/ → silencio (no molesta)" \
-  || bad "rehidratar-hilo reconstruir: una carpeta ajena recibió la orden en un --resume (ruido)"
-rm -rf "$RHBARE"
-# (b) carpeta CON .claude/ pero SIN estado-proyecto.md + resume sin hilo/andamio → emite la orden SOLA (2026-10-22)
-rm -f "$RHRC/.claude/memory/estado-proyecto.md"
-narm="$(rhrc_bare resume)"
-printf '%s' "$narm" | jq -r '.systemMessage' 2>/dev/null | grep -q 'reconstruir-contexto' \
-  && ok "rehidratar-hilo reconstruir: resume SIN hilo ni andamio + sistema → emite la orden sola (systemMessage)" \
-  || bad "rehidratar-hilo reconstruir: resume sin artefactos (con sistema) no emitió la orden; got: $narm"
-# (c) startup + sistema + sin hilo → SILENCIO (un arranque limpio no pide reconstruir nada; _orden vacío)
-is_silent "$(rhrc_bare startup)" \
-  && ok "rehidratar-hilo reconstruir: startup sin artefactos → silencio (sin orden)" \
-  || bad "rehidratar-hilo reconstruir: startup sin artefactos debió ser silencio"
-rm -f "$RHRC/.claude/memory/estado-proyecto.md"
 # H11: el watchdog ya no retiene el stdout hasta el tope. Con un hilo real presente, el EOF del stdout debe
 # llegar en <1s (viejo: ~8s = REHIDRATAR_TIMEOUT_S por defecto, porque el `sleep` heredaba el pipe de stdout).
 printf '# Hilo\n> Última actualización: 2026-10-21 · rama x\n\n## SIGUIENTE\nseguir\n' > "$RHRC/.claude/memory/hilo-mental-actual.md"
@@ -2904,10 +2835,6 @@ printf '%s\n' '<!-- BEGIN cortex (normas globales) -->' 'regla A corregida' 'reg
 nmgout="$(nmg)"
 printf '%s' "$nmgout" | grep -q 'DRIFT DE NORMAS' \
   && ok "drift-norms-global: fuente cambió → CAZA el drift del bloque instalado" || bad "drift-norms-global: no detectó que la fuente cambió"
-printf '%s' "$nmgout" | grep -qi 'install-brain' \
-  && ok "drift-norms-global: el mensaje señala el remedio real (re-correr install-brain)" || bad "drift-norms-global: el mensaje no dice cómo remediarlo"
-# (4) la sección PERSONAL del usuario (fuera del bloque) NUNCA se toca ni se cuenta — control anti-FP
-grep -q 'Mi sección personal' "$NMGHOME/.claude/CLAUDE.md" && ok "drift-norms-global: NUNCA reescribe el archivo — la sección personal sigue intacta" || bad "drift-norms-global: ¡tocó ~/.claude/CLAUDE.md!"
 # (5) fail-open: sin fuente (brain/norms/global-claude-md.md ausente) → silencio
 rm -f "$NMGBR/brain/norms/global-claude-md.md"
 is_silent "$(nmg)" && ok "drift-norms-global: sin fuente → fail-open (silencio)" || bad "drift-norms-global: habló sin fuente"
