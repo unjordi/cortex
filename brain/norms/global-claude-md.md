@@ -110,7 +110,7 @@
 - **TODOS los push van a ramitas** (`feat/…`, `fix/…`, `chore/…`, `docs/…`), sacadas de `develop`.
 - La ramita se integra a `develop` por el MERGE de un MR/PR server-side; nunca tocas `develop`/`main` con push local. A `main` se llega igual: MR/PR desde `develop`.
 - El tamaño del equipo SOLO decide si hay revisión, NO si hay push: **1–3 devs** → MR/PR con AUTO-MERGE al instante; **≥4 devs** → el MR/PR se revisa antes de mergear.
-- Al integrar a `develop` se SQUASHEA (`--squash`) y se borra la rama de origen (`--delete-branch`/`--remove-source-branch`), con el squash-message redactado A MANO: **cambio neto + su porqué + las líneas `Rama: <feat/…>` y `MR/PR: !<id>`** (la trazabilidad rama→commit — el squash borra el merge-commit que traía el #id). Lo arma por ti `cerrar-slice.sh`. Los releases `develop→main` van SIN squash (conservan historia).
+- Al integrar a `develop` se SQUASHEA (`--squash`) y se borra la rama de origen (`--delete-branch`/`--remove-source-branch`; una mini `Develop<Usuario>` se conserva SIEMPRE), con el squash-message redactado A MANO: **cambio neto + su porqué + las líneas `Rama: <feat/…>` y `MR/PR: !<id>`** (la trazabilidad rama→commit — el squash borra el merge-commit que traía el #id). Lo arma por ti `cerrar-slice.sh`. Los releases `develop→main` van SIN squash (conservan historia).
 - **`main` es RELEASE-ONLY:** promover `develop→main` es un release DELIBERADO que el usuario pide explícitamente, jamás automático ni por un chore/docs/memoria. Si no dijo "release"/"a main", te quedas en `develop`. Un `mergea` genérico no autoriza un release a main.
 
 ```bash

@@ -106,7 +106,7 @@ digraph flujos {
     REC_D [color="#c0392b", penwidth=2,
            label="🔴 la receta ABORTA y dice qué falta"];
     ARMA [color="#7fb069",
-          label="🟢 arma el merge: --squash + borrado de la rama de origen\n+ mensaje con «Rama:» y «MR/PR:»"];
+          label="🟢 arma el merge: --squash + borrado de la rama de origen\n(una mini Develop<Usuario> se conserva) + mensaje con «Rama:» y «MR/PR:»"];
 
     // ── autorización ──
     AUTO [shape=diamond, fillcolor="#2b2622", color="#d97757",

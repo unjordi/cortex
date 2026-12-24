@@ -356,51 +356,51 @@
 <!-- CMD -->
 <g id="node3" class="node">
 <title>CMD</title>
-<path fill="#232323" stroke="#8a8a8a" stroke-width="1.5" d="M4109.12,-1712.88C4109.12,-1712.88 3802.88,-1712.88 3802.88,-1712.88 3796.88,-1712.88 3790.88,-1706.88 3790.88,-1700.88 3790.88,-1700.88 3790.88,-1688.88 3790.88,-1688.88 3790.88,-1682.88 3796.88,-1676.88 3802.88,-1676.88 3802.88,-1676.88 4109.12,-1676.88 4109.12,-1676.88 4115.12,-1676.88 4121.12,-1682.88 4121.12,-1688.88 4121.12,-1688.88 4121.12,-1700.88 4121.12,-1700.88 4121.12,-1706.88 4115.12,-1712.88 4109.12,-1712.88"/>
-<text xml:space="preserve" text-anchor="middle" x="3956" y="-1696.22" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">intento de integrar (comando Bash con git)</text>
-<text xml:space="preserve" text-anchor="middle" x="3956" y="-1683.47" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">`git push` · `cerrar&#45;slice.sh` · `glab mr merge` · `gh pr merge`</text>
+<path fill="#232323" stroke="#8a8a8a" stroke-width="1.5" d="M4108.12,-1712.88C4108.12,-1712.88 3801.88,-1712.88 3801.88,-1712.88 3795.88,-1712.88 3789.88,-1706.88 3789.88,-1700.88 3789.88,-1700.88 3789.88,-1688.88 3789.88,-1688.88 3789.88,-1682.88 3795.88,-1676.88 3801.88,-1676.88 3801.88,-1676.88 4108.12,-1676.88 4108.12,-1676.88 4114.12,-1676.88 4120.12,-1682.88 4120.12,-1688.88 4120.12,-1688.88 4120.12,-1700.88 4120.12,-1700.88 4120.12,-1706.88 4114.12,-1712.88 4108.12,-1712.88"/>
+<text xml:space="preserve" text-anchor="middle" x="3955" y="-1696.22" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">intento de integrar (comando Bash con git)</text>
+<text xml:space="preserve" text-anchor="middle" x="3955" y="-1683.47" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">`git push` · `cerrar&#45;slice.sh` · `glab mr merge` · `gh pr merge`</text>
 </g>
 <!-- PUSH -->
 <g id="node4" class="node">
 <title>PUSH</title>
-<path fill="#2b2622" stroke="#d97757" stroke-width="1.5" d="M3944.03,-947.96C3944.03,-947.96 3732.03,-931.79 3732.03,-931.79 3726.05,-931.33 3726.05,-930.42 3732.03,-929.96 3732.03,-929.96 3944.03,-913.79 3944.03,-913.79 3950.02,-913.33 3961.98,-913.33 3967.97,-913.79 3967.97,-913.79 4179.97,-929.96 4179.97,-929.96 4185.95,-930.42 4185.95,-931.33 4179.97,-931.79 4179.97,-931.79 3967.97,-947.96 3967.97,-947.96 3961.98,-948.42 3950.02,-948.42 3944.03,-947.96"/>
-<text xml:space="preserve" text-anchor="middle" x="3956" y="-927.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🌿 ¿push DIRECTO a base (develop/main)?</text>
+<path fill="#2b2622" stroke="#d97757" stroke-width="1.5" d="M3943.03,-947.96C3943.03,-947.96 3731.03,-931.79 3731.03,-931.79 3725.05,-931.33 3725.05,-930.42 3731.03,-929.96 3731.03,-929.96 3943.03,-913.79 3943.03,-913.79 3949.02,-913.33 3960.98,-913.33 3966.97,-913.79 3966.97,-913.79 4178.97,-929.96 4178.97,-929.96 4184.95,-930.42 4184.95,-931.33 4178.97,-931.79 4178.97,-931.79 3966.97,-947.96 3966.97,-947.96 3960.98,-948.42 3949.02,-948.42 3943.03,-947.96"/>
+<text xml:space="preserve" text-anchor="middle" x="3955" y="-927.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🌿 ¿push DIRECTO a base (develop/main)?</text>
 </g>
 <!-- CMD&#45;&gt;PUSH -->
 <g id="edge2" class="edge">
 <title>CMD&#45;&gt;PUSH</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3956,-1676.16C3956,-1576.67 3956,-1087.36 3956,-961.46"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3959.5,-961.61 3956,-951.61 3952.5,-961.61 3959.5,-961.61"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3955,-1676.16C3955,-1576.67 3955,-1087.36 3955,-961.46"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3958.5,-961.61 3955,-951.61 3951.5,-961.61 3958.5,-961.61"/>
 </g>
 <!-- PUSH_A -->
 <g id="node5" class="node">
 <title>PUSH_A</title>
-<path fill="#2b2622" stroke="#d97757" stroke-width="1.5" d="M3678.32,-760.76C3678.32,-760.76 3546.18,-729.74 3546.18,-729.74 3540.34,-728.37 3540.34,-725.63 3546.18,-724.26 3546.18,-724.26 3678.32,-693.24 3678.32,-693.24 3684.16,-691.87 3695.84,-691.87 3701.68,-693.24 3701.68,-693.24 3833.82,-724.26 3833.82,-724.26 3839.66,-725.63 3839.66,-728.37 3833.82,-729.74 3833.82,-729.74 3701.68,-760.76 3701.68,-760.76 3695.84,-762.13 3684.16,-762.13 3678.32,-760.76"/>
-<text xml:space="preserve" text-anchor="middle" x="3690" y="-729.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🔒 auto mode: no es rutina</text>
-<text xml:space="preserve" text-anchor="middle" x="3690" y="-714.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">¿lo deja correr?</text>
+<path fill="#2b2622" stroke="#d97757" stroke-width="1.5" d="M3677.32,-760.76C3677.32,-760.76 3545.18,-729.74 3545.18,-729.74 3539.34,-728.37 3539.34,-725.63 3545.18,-724.26 3545.18,-724.26 3677.32,-693.24 3677.32,-693.24 3683.16,-691.87 3694.84,-691.87 3700.68,-693.24 3700.68,-693.24 3832.82,-724.26 3832.82,-724.26 3838.66,-725.63 3838.66,-728.37 3832.82,-729.74 3832.82,-729.74 3700.68,-760.76 3700.68,-760.76 3694.84,-762.13 3683.16,-762.13 3677.32,-760.76"/>
+<text xml:space="preserve" text-anchor="middle" x="3689" y="-729.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🔒 auto mode: no es rutina</text>
+<text xml:space="preserve" text-anchor="middle" x="3689" y="-714.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">¿lo deja correr?</text>
 </g>
 <!-- PUSH&#45;&gt;PUSH_A -->
 <g id="edge3" class="edge">
 <title>PUSH&#45;&gt;PUSH_A</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3935.13,-914.03C3892.32,-881.54 3793.71,-806.71 3735.45,-762.49"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3737.88,-759.94 3727.8,-756.68 3733.65,-765.52 3737.88,-759.94"/>
-<text xml:space="preserve" text-anchor="middle" x="3811.2" y="-803.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">sí</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3934.13,-914.03C3891.32,-881.54 3792.71,-806.71 3734.45,-762.49"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3736.88,-759.94 3726.8,-756.68 3732.65,-765.52 3736.88,-759.94"/>
+<text xml:space="preserve" text-anchor="middle" x="3810.2" y="-803.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">sí</text>
 </g>
 <!-- REC -->
 <g id="node9" class="node">
 <title>REC</title>
-<path fill="#2b2622" stroke="#d97757" stroke-width="1.5" d="M4168.18,-774.18C4168.18,-774.18 3910.32,-729.07 3910.32,-729.07 3904.41,-728.03 3904.41,-725.97 3910.32,-724.93 3910.32,-724.93 4168.18,-679.82 4168.18,-679.82 4174.09,-678.78 4185.91,-678.78 4191.82,-679.82 4191.82,-679.82 4449.68,-724.93 4449.68,-724.93 4455.59,-725.97 4455.59,-728.03 4449.68,-729.07 4449.68,-729.07 4191.82,-774.18 4191.82,-774.18 4185.91,-775.22 4174.09,-775.22 4168.18,-774.18"/>
-<text xml:space="preserve" text-anchor="middle" x="4180" y="-736.23" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">📦 cerrar&#45;slice.sh — la receta del merge a develop</text>
-<text xml:space="preserve" text-anchor="middle" x="4180" y="-720.48" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">¿base = develop, gitleaks limpio y CI en verde?</text>
-<text xml:space="preserve" text-anchor="middle" x="4180" y="-707.73" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">(&#45;&#45;auto&#45;merge: entra solo al pasar el CI)</text>
+<path fill="#2b2622" stroke="#d97757" stroke-width="1.5" d="M4167.18,-774.18C4167.18,-774.18 3909.32,-729.07 3909.32,-729.07 3903.41,-728.03 3903.41,-725.97 3909.32,-724.93 3909.32,-724.93 4167.18,-679.82 4167.18,-679.82 4173.09,-678.78 4184.91,-678.78 4190.82,-679.82 4190.82,-679.82 4448.68,-724.93 4448.68,-724.93 4454.59,-725.97 4454.59,-728.03 4448.68,-729.07 4448.68,-729.07 4190.82,-774.18 4190.82,-774.18 4184.91,-775.22 4173.09,-775.22 4167.18,-774.18"/>
+<text xml:space="preserve" text-anchor="middle" x="4179" y="-736.23" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">📦 cerrar&#45;slice.sh — la receta del merge a develop</text>
+<text xml:space="preserve" text-anchor="middle" x="4179" y="-720.48" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">¿base = develop, gitleaks limpio y CI en verde?</text>
+<text xml:space="preserve" text-anchor="middle" x="4179" y="-707.73" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">(&#45;&#45;auto&#45;merge: entra solo al pasar el CI)</text>
 </g>
 <!-- PUSH&#45;&gt;REC -->
 <g id="edge8" class="edge">
 <title>PUSH&#45;&gt;REC</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3973.95,-913.7C4006.5,-884.37 4076.43,-821.34 4125.77,-776.87"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4128.07,-779.51 4133.16,-770.21 4123.39,-774.31 4128.07,-779.51"/>
-<text xml:space="preserve" text-anchor="middle" x="4137.15" y="-809.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">merge a develop</text>
-<text xml:space="preserve" text-anchor="middle" x="4137.15" y="-798" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">por la receta</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3972.95,-913.7C4005.5,-884.37 4075.43,-821.34 4124.77,-776.87"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4127.07,-779.51 4132.16,-770.21 4122.39,-774.31 4127.07,-779.51"/>
+<text xml:space="preserve" text-anchor="middle" x="4136.15" y="-809.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">merge a develop</text>
+<text xml:space="preserve" text-anchor="middle" x="4136.15" y="-798" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">por la receta</text>
 </g>
 <!-- AUTO -->
 <g id="node12" class="node">
@@ -417,25 +417,25 @@
 <!-- PUSH&#45;&gt;AUTO -->
 <g id="edge9" class="edge">
 <title>PUSH&#45;&gt;AUTO</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3945.49,-913.21C3928.94,-885.87 3897.5,-829.24 3886,-776.25 3863.5,-672.59 3859.37,-618.61 3933,-542.25 3981.28,-492.19 4047.07,-457.57 4111.85,-433.74"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4112.86,-437.09 4121.09,-430.42 4110.49,-430.51 4112.86,-437.09"/>
-<text xml:space="preserve" text-anchor="middle" x="3925.86" y="-648.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">glab/gh merge a mano,</text>
-<text xml:space="preserve" text-anchor="middle" x="3925.86" y="-637" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">o release a main</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3944.53,-913.2C3928.03,-885.85 3896.67,-829.2 3885,-776.25 3862.62,-674.69 3823.7,-626.98 3884,-542.25 3913.5,-500.81 4016.94,-463.07 4118.28,-434.73"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4118.92,-438.18 4127.62,-432.14 4117.05,-431.43 4118.92,-438.18"/>
+<text xml:space="preserve" text-anchor="middle" x="3903.86" y="-648.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">glab/gh merge a mano,</text>
+<text xml:space="preserve" text-anchor="middle" x="3903.86" y="-637" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">o release a main</text>
 </g>
 <!-- PASA -->
 <g id="node15" class="node">
 <title>PASA</title>
-<path fill="#2b2b2b" stroke="#7fb069" stroke-width="2" d="M4721.5,-745.25C4721.5,-745.25 4498.5,-745.25 4498.5,-745.25 4492.5,-745.25 4486.5,-739.25 4486.5,-733.25 4486.5,-733.25 4486.5,-720.75 4486.5,-720.75 4486.5,-714.75 4492.5,-708.75 4498.5,-708.75 4498.5,-708.75 4721.5,-708.75 4721.5,-708.75 4727.5,-708.75 4733.5,-714.75 4733.5,-720.75 4733.5,-720.75 4733.5,-733.25 4733.5,-733.25 4733.5,-739.25 4727.5,-745.25 4721.5,-745.25"/>
-<text xml:space="preserve" text-anchor="middle" x="4610" y="-729.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 PASA — no integra a base</text>
-<text xml:space="preserve" text-anchor="middle" x="4610" y="-714.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">(p. ej. `git push origin feat/x`, `glab mr view`)</text>
+<path fill="#2b2b2b" stroke="#7fb069" stroke-width="2" d="M4720.5,-745.25C4720.5,-745.25 4497.5,-745.25 4497.5,-745.25 4491.5,-745.25 4485.5,-739.25 4485.5,-733.25 4485.5,-733.25 4485.5,-720.75 4485.5,-720.75 4485.5,-714.75 4491.5,-708.75 4497.5,-708.75 4497.5,-708.75 4720.5,-708.75 4720.5,-708.75 4726.5,-708.75 4732.5,-714.75 4732.5,-720.75 4732.5,-720.75 4732.5,-733.25 4732.5,-733.25 4732.5,-739.25 4726.5,-745.25 4720.5,-745.25"/>
+<text xml:space="preserve" text-anchor="middle" x="4609" y="-729.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 PASA — no integra a base</text>
+<text xml:space="preserve" text-anchor="middle" x="4609" y="-714.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">(p. ej. `git push origin feat/x`, `glab mr view`)</text>
 </g>
 <!-- PUSH&#45;&gt;PASA -->
 <g id="edge10" class="edge">
 <title>PUSH&#45;&gt;PASA</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4005.91,-916.02C4098.6,-890.07 4303.41,-831.76 4474,-776.25 4498.87,-768.16 4526.08,-758.64 4549.58,-750.2"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4550.58,-753.56 4558.8,-746.88 4548.21,-746.98 4550.58,-753.56"/>
-<text xml:space="preserve" text-anchor="middle" x="4435.88" y="-809.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">ni push a base</text>
-<text xml:space="preserve" text-anchor="middle" x="4435.88" y="-798" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">ni merge</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4004.91,-916.02C4097.6,-890.07 4302.41,-831.76 4473,-776.25 4497.87,-768.16 4525.08,-758.64 4548.58,-750.2"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4549.58,-753.56 4557.8,-746.88 4547.21,-746.98 4549.58,-753.56"/>
+<text xml:space="preserve" text-anchor="middle" x="4434.88" y="-809.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">ni push a base</text>
+<text xml:space="preserve" text-anchor="middle" x="4434.88" y="-798" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">ni merge</text>
 </g>
 <!-- SRV -->
 <g id="node6" class="node">
@@ -447,9 +447,9 @@
 <!-- PUSH_A&#45;&gt;SRV -->
 <g id="edge5" class="edge">
 <title>PUSH_A&#45;&gt;SRV</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3654.45,-698.49C3625.06,-675.75 3583,-643.2 3550.34,-617.93"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3552.7,-615.33 3542.65,-611.98 3548.41,-620.86 3552.7,-615.33"/>
-<text xml:space="preserve" text-anchor="middle" x="3605.29" y="-642.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">sí</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3653.2,-698.15C3624.01,-675.44 3582.48,-643.14 3550.18,-618.01"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3552.62,-615.47 3542.57,-612.09 3548.32,-620.99 3552.62,-615.47"/>
+<text xml:space="preserve" text-anchor="middle" x="3604.76" y="-642.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">sí</text>
 </g>
 <!-- PUSH_D -->
 <g id="node7" class="node">
@@ -461,9 +461,9 @@
 <!-- PUSH_A&#45;&gt;PUSH_D -->
 <g id="edge4" class="edge">
 <title>PUSH_A&#45;&gt;PUSH_D</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3728.43,-698.9C3753.16,-678.97 3783.18,-649.46 3797,-615.25 3824.44,-547.37 3804.6,-459.31 3790.61,-413.5"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3793.96,-412.5 3787.59,-404.03 3787.29,-414.62 3793.96,-412.5"/>
-<text xml:space="preserve" text-anchor="middle" x="3815.88" y="-574.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">no</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3727.78,-698.98C3752.74,-679.08 3783.03,-649.58 3797,-615.25 3824.59,-547.43 3804.7,-459.35 3790.65,-413.52"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3794,-412.5 3787.62,-404.04 3787.33,-414.63 3794,-412.5"/>
+<text xml:space="preserve" text-anchor="middle" x="3815.97" y="-574.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">no</text>
 </g>
 <!-- SRV&#45;&gt;PUSH_D -->
 <g id="edge6" class="edge">
@@ -489,35 +489,35 @@
 <!-- REC_D -->
 <g id="node10" class="node">
 <title>REC_D</title>
-<path fill="#2b2b2b" stroke="#c0392b" stroke-width="2" d="M4144.12,-596.75C4144.12,-596.75 3957.88,-596.75 3957.88,-596.75 3951.88,-596.75 3945.88,-590.75 3945.88,-584.75 3945.88,-584.75 3945.88,-572.75 3945.88,-572.75 3945.88,-566.75 3951.88,-560.75 3957.88,-560.75 3957.88,-560.75 4144.12,-560.75 4144.12,-560.75 4150.12,-560.75 4156.12,-566.75 4156.12,-572.75 4156.12,-572.75 4156.12,-584.75 4156.12,-584.75 4156.12,-590.75 4150.12,-596.75 4144.12,-596.75"/>
-<text xml:space="preserve" text-anchor="middle" x="4051" y="-575.23" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🔴 la receta ABORTA y dice qué falta</text>
+<path fill="#2b2b2b" stroke="#c0392b" stroke-width="2" d="M4095.12,-596.75C4095.12,-596.75 3908.88,-596.75 3908.88,-596.75 3902.88,-596.75 3896.88,-590.75 3896.88,-584.75 3896.88,-584.75 3896.88,-572.75 3896.88,-572.75 3896.88,-566.75 3902.88,-560.75 3908.88,-560.75 3908.88,-560.75 4095.12,-560.75 4095.12,-560.75 4101.12,-560.75 4107.12,-566.75 4107.12,-572.75 4107.12,-572.75 4107.12,-584.75 4107.12,-584.75 4107.12,-590.75 4101.12,-596.75 4095.12,-596.75"/>
+<text xml:space="preserve" text-anchor="middle" x="4002" y="-575.23" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🔴 la receta ABORTA y dice qué falta</text>
 </g>
 <!-- REC&#45;&gt;REC_D -->
 <g id="edge11" class="edge">
 <title>REC&#45;&gt;REC_D</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4142.69,-683.7C4120.78,-658.86 4093.75,-628.21 4074.73,-606.65"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4077.5,-604.5 4068.26,-599.32 4072.25,-609.13 4077.5,-604.5"/>
-<text xml:space="preserve" text-anchor="middle" x="4139.24" y="-642.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">falta algo</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4130.17,-685.65C4099,-659.9 4059.55,-627.31 4032.71,-605.13"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4035,-602.48 4025.07,-598.81 4030.54,-607.88 4035,-602.48"/>
+<text xml:space="preserve" text-anchor="middle" x="4115.68" y="-642.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">falta algo</text>
 </g>
 <!-- ARMA -->
 <g id="node11" class="node">
 <title>ARMA</title>
-<path fill="#2b2b2b" stroke="#7fb069" stroke-width="1.5" d="M4495.25,-597C4495.25,-597 4192.75,-597 4192.75,-597 4186.75,-597 4180.75,-591 4180.75,-585 4180.75,-585 4180.75,-572.5 4180.75,-572.5 4180.75,-566.5 4186.75,-560.5 4192.75,-560.5 4192.75,-560.5 4495.25,-560.5 4495.25,-560.5 4501.25,-560.5 4507.25,-566.5 4507.25,-572.5 4507.25,-572.5 4507.25,-585 4507.25,-585 4507.25,-591 4501.25,-597 4495.25,-597"/>
-<text xml:space="preserve" text-anchor="middle" x="4344" y="-581.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 arma el merge: &#45;&#45;squash + borrado de la rama de origen</text>
-<text xml:space="preserve" text-anchor="middle" x="4344" y="-565.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">+ mensaje con «Rama:» y «MR/PR:»</text>
+<path fill="#2b2b2b" stroke="#7fb069" stroke-width="1.5" d="M4560.25,-597C4560.25,-597 4143.75,-597 4143.75,-597 4137.75,-597 4131.75,-591 4131.75,-585 4131.75,-585 4131.75,-572.5 4131.75,-572.5 4131.75,-566.5 4137.75,-560.5 4143.75,-560.5 4143.75,-560.5 4560.25,-560.5 4560.25,-560.5 4566.25,-560.5 4572.25,-566.5 4572.25,-572.5 4572.25,-572.5 4572.25,-585 4572.25,-585 4572.25,-591 4566.25,-597 4560.25,-597"/>
+<text xml:space="preserve" text-anchor="middle" x="4352" y="-581.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 arma el merge: &#45;&#45;squash + borrado de la rama de origen</text>
+<text xml:space="preserve" text-anchor="middle" x="4352" y="-565.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">(una mini Develop&lt;Usuario&gt; se conserva) + mensaje con «Rama:» y «MR/PR:»</text>
 </g>
 <!-- REC&#45;&gt;ARMA -->
 <g id="edge12" class="edge">
 <title>REC&#45;&gt;ARMA</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4225.68,-685.26C4254.26,-659.78 4290.2,-627.72 4314.93,-605.67"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4317.11,-608.42 4322.24,-599.15 4312.45,-603.2 4317.11,-608.42"/>
-<text xml:space="preserve" text-anchor="middle" x="4285.64" y="-642.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">sí</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4226.73,-685.65C4257.19,-659.9 4295.75,-627.31 4321.98,-605.13"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4324.06,-607.96 4329.43,-598.83 4319.54,-602.61 4324.06,-607.96"/>
+<text xml:space="preserve" text-anchor="middle" x="4290.21" y="-642.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">sí</text>
 </g>
 <!-- ARMA&#45;&gt;AUTO -->
 <g id="edge13" class="edge">
 <title>ARMA&#45;&gt;AUTO</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4344,-559.75C4344,-545.93 4344,-525.5 4344,-503.39"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4347.5,-503.45 4344,-493.45 4340.5,-503.45 4347.5,-503.45"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4351.26,-559.75C4350.69,-545.7 4349.83,-524.84 4348.91,-502.31"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4352.41,-502.37 4348.5,-492.53 4345.42,-502.66 4352.41,-502.37"/>
 </g>
 <!-- AUTO_D -->
 <g id="node13" class="node">
