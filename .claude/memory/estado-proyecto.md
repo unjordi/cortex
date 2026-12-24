@@ -364,6 +364,9 @@ metadata:
 
 ### 🧭 PLAN VIGENTE de cortex-master (2026-12-24)
 1. 🔨 **Barrido que borra worktrees en uso** (notas 2026-11-14 y 2026-11-15). [user vía claudio: eligió "Barrido de worktrees"] Rama `fix/barrido-worktree-en-uso`.
+   - ✅ Arreglo commiteado en la rama (suite existente 1209 PASS · 0 FAIL): la protección cuenta commits también contra la mini REMOTA, protege por edad (24 h) y no borra un worktree con un proceso adentro.
+   - ⛔ **Sin PR hasta que tenga sus pruebas.** El clasificador de auto mode negó (2026-12-24, "Destructive or Unwanted Actions", sin decir qué parte) la llamada que escribía juntas las pruebas nuevas del barrido en `test-brain.sh` y el cambio de `cerrar-slice.sh`/SKILL. No se aplica por otra vía: lo decide unjordi (claudio se lo lleva el lunes 28).
+   - Sin probar: `barrer-ramas.sh` lanzado tras un merge desde el propio worktree integrado (que lo barra, y luego su rama desde el principal).
    - ⬜ **`cerrar-slice.sh` consulta el CI UNA vez siempre** (pedido de claudio-master 2026-12-24, entra con la tanda del barrido): desde #539 el camino por default puede mergear a develop con el pipeline en ROJO. Con la función que ya existe (`_ci_veredicto`), en gh y glab: VERDE o SINCI mergea; ROJO aborta siempre; PENDIENTE sin banderas aborta y dice que uses `--wait-ci` o `--auto-merge`, con `--wait-ci` espera y con `--auto-merge` encola; INDET aborta. Pruebas con forge falso por estado y por forge en las dos direcciones, contraprueba contra el script de hoy (ROJO sin banderas), y SKILL y norma al día.
 2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro` (112 de 1,153): lote 3 = barrido de ramas y worktrees.
 3. ⬜ Podar las funciones muertas de `analizar-comando-git.sh` y las variables del juez retirado en `proteger-fuente-cerebro.sh`, antes de auditar `(b1d-*)`, `(b4-lib)` y `(b-decis34)`.
