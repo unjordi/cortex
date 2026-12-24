@@ -1061,16 +1061,13 @@ PlasmoidItem {
             emoji: "🔒", title: "Hooks Forzosos", color: "#cf5a49",
             subtitle: "hooks que bloquean (deny) — no negociables",
             items: [
-                { emoji: "🔗", name: "merge-develop-guard",    desc: "push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito",
-                  event: "PreToolUse · Bash",
-                  detail: "Candado ÚNICO de git. Como PASO 0 deniega el `git push`/merge directo a develop/main y te redirige a ramita→MR (absorbió a git-branch-guard, 2026-10-21). Un `gh pr merge`/`glab mr merge` a develop sin --squash se deniega, para que la ramita colapse a un commit curado; además busca tu OK explícito en el chat reciente antes de integrar. A main exige lenguaje de release ('hasta main', 'libera') y va SIN squash (conserva historia). Un 'sigue/avanza' NO cuenta como autorización." },
                 { emoji: "💸", name: "delegacion-gate",        desc: "reclutar agente con costo → pide tu consentimiento (puede negar)",
                   event: "PreToolUse · Task",
                   detail: "Al reclutar un agente calcula su nivel de costo (gratis/incluido/con costo, según tu ventana de 5h) y pide consentimiento mostrando tu cuota real. Puedes negar y el agente no corre." },
                 { emoji: "🛑", name: "limite-gasto",           desc: "reclutar agente con el gasto pasado del techo → denegado",
                   event: "PreToolUse · Task",
                   detail: "Freno DURO (distinto del gate que pregunta): si el gasto real ya rebasó un techo configurable (sobreuso o ventana 5h), bloquea reclutar más agentes para que un workflow desbocado no siga quemando dinero. Techo por env (LIMITE_GASTO_OVERAGE_PCT / LIMITE_GASTO_5H_PCT)." },
-                { emoji: "🧵", name: "forzar-checkpoint",      desc: "contexto al 92% → frena el cierre del turno hasta que se invoque la skill checkpoint",
+                { emoji: "🧵", name: "forzar-checkpoint",      desc: "al 92% de contexto, o al entregar un /compact sin checkpoint reciente → frena el cierre del turno hasta invocar la skill checkpoint",
                   event: "Stop",
                   detail: "Al cruzar el 92% del punto real de compact, el Stop frena el cierre del turno y ordena invocar la skill checkpoint (con aviso visible y sonoro en la Mac). Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta), con tope de 3 frenos (FORZAR_CHECKPOINT_MAX_FRENOS). Re-arma tras compactar." }
             ]
@@ -1160,7 +1157,7 @@ PlasmoidItem {
                 { emoji: "📐", name: "diagramar", desc: "diagrama según su DESTINO: yEd editable (.dot→graphml) o Mermaid versionado",
                   event: "skill · opt-in",
                   detail: "Produce un diagrama eligiendo el flujo según su destino: para EDITAR a mano, modela en .dot (Graphviz) → .graphml de yEd; para VERSE en GitHub/docs, Mermaid en un .md versionado. Regla dura: un diagrama entregable nunca queda solo como artefacto local gitignorado ni widget efímero del chat." },
-                { emoji: "🧪", name: "estandar-pruebas", desc: "estándar único de pruebas: firmas R1–R8, contraprueba, revisión semántica de CADA ítem y la pasada de limpieza",
+                { emoji: "🧪", name: "estandar-pruebas", desc: "estándar único de pruebas: el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro, revisión semántica de CADA ítem y la pasada de limpieza",
                   event: "skill · opt-in",
                   detail: "El estándar de pruebas de todos los proyectos: qué cuenta como prueba (puede fallar y falla contra el código viejo), las firmas de rechazo R1–R8, cómo se escribe una prueba desde el caso de uso y cómo se revisa una existente (veredicto por aserto), la revisión semántica de CADA ítem y la pasada de limpieza que corre en cerrar-slice y al cierre de cada épica. Su mecanismo es contraprueba.sh." },
                 { emoji: "🔬", name: "auditar-proceso-algoritmo", desc: "auditor experto READ-ONLY: proceso industrial + algoritmo → hallazgos priorizados",
@@ -1258,7 +1255,7 @@ PlasmoidItem {
 
     // Catálogo conocido (mismos conjuntos que BrainState.knownGlobalHooks / knownRepoHooks del Swift).
     // DEBE coincidir con brain/hooks/MANIFEST; lo verifica el drift-check del widget (test-brain.sh).
-    readonly property var brainGlobalHooks: ["merge-develop-guard","proteger-arbol","proteger-fuente-cerebro","forzar-checkpoint","fondo-por-tiempo","limite-gasto","delegacion-gate","delegacion-registrar","rehidratar-hilo","aviso-contexto","aviso-drift-cerebro","exportar-sesion-master","checkpoint-mecanico","barrer-ramas","entorno-maquina-guard","no-bypass-deploy","sesion-inicio","recordar-cosechar"]
+    readonly property var brainGlobalHooks: ["proteger-arbol","proteger-fuente-cerebro","forzar-checkpoint","fondo-por-tiempo","limite-gasto","delegacion-gate","delegacion-registrar","rehidratar-hilo","aviso-contexto","aviso-drift-cerebro","exportar-sesion-master","checkpoint-mecanico","barrer-ramas","entorno-maquina-guard","no-bypass-deploy","sesion-inicio","recordar-cosechar"]
     readonly property var brainRepoHooks:   []
     // Los 4 rótulos de NORMA (pseudo-piezas, gobernados por hasNorms). NO viven en el MANIFEST ni se
     // retiran como skills/hooks → enumerarlos es legítimo (no es la lista drift-prone).

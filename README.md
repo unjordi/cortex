@@ -78,10 +78,9 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 
 ```
 🔒 Hooks Forzosos — hooks que bloquean (deny) · no negociables
-├─ 🔗 merge-develop-guard      push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito
 ├─ 💸 delegacion-gate          delegar al llegar al 90% de tu ventana 5h → pide tu OK
 ├─ 🛑 limite-gasto             sin ventana 5h Y sin overage (ambos agotados) → freno duro
-└─ 🧵 forzar-checkpoint        Stop: al CRUZAR el 92% de GOV frena el cierre del turno hasta que se invoque la skill checkpoint (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)
+└─ 🧵 forzar-checkpoint        Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)
 
 🔔 Automático — inyectan / recuerdan (no bloquean)
 ├─ ⏳ fondo-por-tiempo         comando Bash en primer plano que tarda más de 15 s (CLAUDE_FONDO_MS) → pasa solo al fondo y avisa al terminar (GLOBAL)
@@ -115,7 +114,7 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 ├─ 💧 rehidratar-hilo          relee el HILO a mano (gemelo del hook; respaldo si un update del CLI rompe el auto-rehidratado)
 ├─ 🛟 reconstruir-contexto     RED DE EMERGENCIA cuando el checkpoint quedó pobre y /compact fundió el hilo: excava andamio→backlog→transcript y cierra re-volcando con checkpoint
 ├─ 🗺️ diagramar                diagramas por destino: draw.io por defecto (skill oficial drawio) · Mermaid en .md versionado (verse en GitHub)
-├─ 🧪 estandar-pruebas         estándar único de pruebas: funcionalidad vs plomería, firmas R1–R8, contraprueba, revisión semántica de CADA ítem, pasada de limpieza
+├─ 🧪 estandar-pruebas         estándar único de pruebas: el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro, revisión semántica de CADA ítem, pasada de limpieza
 ├─ 🔬 auditar-proceso-algoritmo  auditor experto read-only (proceso industrial + algoritmo) → hallazgos priorizados; se alimenta de los flowcharts de diagramar
 ├─ 🩺 auditar-coherencia-cerebro fan-out read-only sobre el PROPIO cerebro (guards+flowcharts+doc): evasiones/huecos/drift, verificado por ejecución → loop hasta converger; modo-cerebro de auditar-proceso-algoritmo
 ├─ 🧪 auditar-suficiencia-operativa  ¿ALCANZA la doc para HACER el trabajo sin romper nada ni re-investigar? tareas reales ✅/⚠️/❌ con archivo:línea + RE-auditar tras arreglar
@@ -143,8 +142,9 @@ bitácora, hilo, skills propias e identidad); eso viaja por git, los guards no. 
 avisa —warn-only— cuando la copia GLOBAL instalada quedó atrás de la fuente o se editó en vivo.
 
 La marca `.claude/repo-compartido` sobrevive pero con un **solo** rol: declara un repo COORDINADO para
-que `merge-develop-guard` pida tu OK al integrar a `develop` (un repo sin la marca es PERSONAL y mergea
-`develop` sin fricción). Ya no tiene que ver con el cerebro.
+que la regla de auto mode pida tu OK al integrar a `develop` —salvo que haya un grant permanente en su
+`autorizaciones-vigentes.local.md`— (un repo sin la marca es PERSONAL y mergea `develop` sin fricción).
+Ya no tiene que ver con el cerebro.
 
 Para migrar un repo que todavía trae copias viejas del cerebro (antes de "solo cerebro global"),
 `install-brain.sh --limpiar-repo [<root>] [--apply]` las retira de ESE repo: los hooks/libs del cerebro

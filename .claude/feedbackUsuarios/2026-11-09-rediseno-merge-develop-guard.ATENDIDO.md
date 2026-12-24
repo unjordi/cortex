@@ -173,3 +173,9 @@ No converge. Los frenos en falso bajaron mucho: la batería diaria pasa completa
 - la resolución del repo por un `-C`, `--work-tree`, `(cd)` o `GH_REPO` de otro comando.
 
 La mayoría se cierra con la misma idea: lo que el árbol no puede afirmar (ejecutable opaco o desconocido, parseo fallido, una ruta de API `/merge`), mandarlo al juez con destino desconocido en vez de dejarlo pasar.
+
+
+---
+
+## ✅ ATENDIDO (cortex-master, 2026-12-23) — SUPERSEDIDA — se retiró en vez de rediseñar
+unjordi delegó a claudio la decisión (rediseñar o retirar); se eligió RETIRAR merge-develop-guard como freno el 2026-12-23 (nota 2026-12-23-retirar-merge-develop-guard-como-freno). El rediseño del 9-nov (481f7f15/1adca68a) queda sin objeto.

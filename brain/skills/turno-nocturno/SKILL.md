@@ -148,17 +148,17 @@ retirado el 2026-10-28). Un grant por línea, append con `>>`:
 echo '- scope=merge-develop vence_epoch=<unix> vence="<legible>" cita="<frase TEXTUAL del usuario>" registrada=<ISO>' >> "${CLAUDE_PROJECT_DIR}/.claude/memory/autorizaciones-vigentes.local.md"
 ```
 
-merge-develop-guard honra el grant vigente con destino develop confirmado; la cita queda como registro de
-quién lo autorizó (ya no se busca en los transcripts, 2026-10-28). Sin grant, el merge nocturno cae al JUEZ normal (que busca la cita en el contexto reciente y
-puede fallar tras compactaciones, que es lo que el grant durable evita).
+El clasificador de auto mode (y el propio Claude) honran el grant vigente con destino develop; la cita queda
+como registro de quién lo autorizó. Sin grant, el merge nocturno a un repo con marca pide tu OK en la
+conversación (que puede quedar fuera de la ventana tras compactaciones, que es lo que el grant durable evita).
 
 Reglas duras:
 - **La `cita` son las palabras LITERALES del usuario**, no tu paráfrasis. Sin cita textual, no hay grant.
 - **"Hasta mañana" sin hora → vence a las 10:00 locales del día siguiente.**
 - **`scope=merge-develop` JAMÁS cubre `main`.** Un release a main no es delegable a un grant
   nocturno, punto.
-- **Las vencidas quedan inertes** (merge-develop-guard las ignora por `vence_epoch` contra la hora
-  actual) — no hace falta podarlas para la seguridad; el usuario puede limpiarlas cuando quiera (otro `!`).
+- **Las vencidas quedan inertes** (el clasificador de auto mode y Claude las ignoran por `vence_epoch`
+  contra la hora actual) — no hace falta podarlas para la seguridad; el usuario puede limpiarlas cuando quiera.
 - Epoch portable GNU/BSD que Claude calcula para armar el one-liner:
   ```bash
   # GNU (Linux / coreutils) con fallback BSD (macOS)

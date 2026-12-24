@@ -293,6 +293,11 @@ del repo. El hilo los REFERENCIA; jamás los re-resume, porque re-resumir es jus
 Cuando el COMPLETO se hace JUSTO ANTES de un `/compact` que correrá el usuario, el ÚLTIMO acto del
 checkpoint es **entregarle el comando armado** en un bloque de código, listo para copiar:
 
+> **El orden está FORZADO por el hook `forzar-checkpoint` (Stop):** si entregas una línea que empieza con
+> `/compact` y NO hubo un checkpoint reciente (la skill en los últimos ~5 turnos/5 min + el hilo escrito),
+> frena el cierre del turno hasta que hagas el checkpoint. O sea: haz el volcado PRIMERO y entrega el
+> `/compact` DESPUÉS (o en el mismo turno, tras invocar la skill) — nunca el `/compact` a secas.
+
     /compact <instrucciones>
 
 Una sola línea, en este orden:
@@ -311,6 +316,24 @@ El detalle (diseño, plan, resuelto) NO va: ya viaja en el hilo.
 **Procedencia (regla dura):** en las instrucciones, solo va entre comillas el texto LITERAL del usuario;
 lo que tú relayes ahí sobrevive con la procedencia que traiga (no laves una inferencia tuya como cita
 suya). Es la misma regla de PROCEDENCIA del volcado, aplicada al borrador.
+
+### AUTO-WAKE: lanza el esperador para despertar SOLO tras compactar
+Cuando el checkpoint precede un `/compact`, lanza el **esperador** con Bash `run_in_background` **ANTES del
+mensaje final** del turno — y el `/compact` va en ese **mensaje FINAL**: el texto que escribas ANTES de una
+herramienta la terminal lo colapsa (el usuario no lo ve) y el freno `forzar-checkpoint` lee el ÚLTIMO mensaje
+del asistente, así que el `/compact` no puede quedar antes del lanzamiento. **Orden del cierre:** (1) checkpoint
+→ (2) lanzar el esperador (tool `Bash`, run_in_background) → (3) la pregunta de `AskUserQuestion` si aplica →
+(4) mensaje FINAL con el `/compact`. Así, cuando el usuario pegue el `/compact`, la sesión compactada se
+**re-invoca sola** y retoma el `§SIGUIENTE`: la tarea de fondo SOBREVIVE al compact, `rehidratar-hilo` toca un
+marcador por `session_id` en el SessionStart post-compact, el esperador lo ve y su task-notification despierta a
+la sesión nueva. Si el usuario NO compacta, el esperador vence su tope (~30 min) y sale con un texto que ORDENA
+no hacer nada (termina el turno). Lánzalo así (run_in_background), resolviendo su ruta instalada con respaldo al
+clon:
+
+    ESP="$HOME/.claude/skills/checkpoint/esperar-recompactacion.sh"; [ -f "$ESP" ] || ESP="$(git rev-parse --show-toplevel 2>/dev/null)/brain/skills/checkpoint/esperar-recompactacion.sh"; bash "$ESP"
+
+NO lo lances si el checkpoint NO precede un `/compact` (un checkpoint de rutina no necesita despertar a
+nadie). Un único esperador por `/compact`: si ya lanzaste uno en este turno, no dupliques.
 
 ## El estándar: que ESCARBAR sea innecesario
 El hilo se escribe para que la siguiente instancia (tú mismo tras compactar, o un sucesor) NO tenga que

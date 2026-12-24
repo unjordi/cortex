@@ -26,6 +26,9 @@
 # (no existen en macOS) -- el equivalente es simplemente "logueado en consola o no" + el permiso TCC
 # (ver GOTCHA de Accesibilidad/Grabacion de pantalla en mac-ssh-screenshot.sh).
 
+# Una sesion de ssh no trae Homebrew en el PATH (ahi vive cliclick) ni UTF-8: el texto perderia espacios y acentos.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" LC_CTYPE=UTF-8
+
 mac_console_user() {
     stat -f%Su /dev/console 2>/dev/null
 }

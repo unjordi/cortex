@@ -1,11 +1,8 @@
-// 03 — Enforcement de los git-guards sobre UN comando git (cortex)  ·  FUENTE editable (Graphviz .dot)
+// 03 — Enforcement sobre UN comando git (cortex)  ·  FUENTE editable (Graphviz .dot)
 // Render:  dot -Tsvg 03-enforcement-git-guards.dot -o 03-enforcement-git-guards.svg
-// Construido 2026-08-01, actualizado 2026-10-21 desde el CÓDIGO REAL de brain/hooks/ (merge-develop-guard
-// —consolida, 2026-09-17, a merge-squash-guard + confirmar-merge-develop, y 2026-10-21 absorbió el chequeo
-// de push directo del antiguo git-branch-guard como su PASO 0— + la lib analizar-comando-git.sh;
-// entorno-maquina-guard, no-bypass-deploy, proteger-arbol; aviso-contexto). Zoom del fan-out de CONVENCIONES §6.
-// Overhaul hooks 2026-09-18: recordar-dashboard se RETIRÓ (puramente advisory, medido: ignorado) — su
-// regla subió a norma en brain/norms/global-claude-md.md; el fan-out de PreToolUse/Bash baja de 7 a 6.
+// Fuentes: brain/hooks/ (entorno-maquina-guard, no-bypass-deploy, proteger-arbol, aviso-contexto y la lib
+// analizar-comando-git.sh) + las reglas de auto mode de PowerScripts/shared/claude-settings/configurar-permisos.sh.
+// Zoom del fan-out de CONVENCIONES §6.
 digraph flujos {
   graph [bgcolor="#1b1712", rankdir=TB, fontname="Helvetica", splines=true,
          nodesep=0.35, ranksep=0.55, pad=0.25, compound=true];
@@ -21,10 +18,9 @@ digraph flujos {
     LEY_ARBOL [shape=none, margin=0, label=<
       <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#5fa89e" bgcolor="#1b1712">
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔒 Hooks Forzosos</b></font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔗 merge-develop-guard</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💸 delegacion-gate</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">delegar al llegar al 90% de tu ventana 5h → pide tu OK</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛑 limite-gasto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">sin ventana 5h Y sin overage (ambos agotados) → freno duro</font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: al CRUZAR el 92% de GOV frena el cierre del turno hasta que se invoque la skill checkpoint (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
+        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔔 Automático</b></font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">⏳ fondo-por-tiempo</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">comando Bash en primer plano que tarda más de 15 s (CLAUDE_FONDO_MS) → pasa solo al fondo y avisa al terminar (GLOBAL)</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🖥️ entorno-maquina-guard</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">commit de algo machine-specific (aliases/rutas de $HOME/Rosetta/entorno-maquina.md) al .claude/memory/ del repo → avisa</font></td></tr>
@@ -52,7 +48,7 @@ digraph flujos {
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💧 rehidratar-hilo</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">relee el HILO a mano (gemelo del hook; respaldo si un update del CLI rompe el auto-rehidratado)</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛟 reconstruir-contexto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">RED DE EMERGENCIA cuando el checkpoint quedó pobre y /compact fundió el hilo: excava andamio→backlog→transcript y cierra re-volcando con checkpoint</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🗺️ diagramar</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">diagramas por destino: draw.io por defecto (skill oficial drawio) · Mermaid en .md versionado (verse en GitHub)</font></td></tr>
-        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧪 estandar-pruebas</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">estándar único de pruebas: firmas R1–R8, contraprueba, revisión semántica de CADA ítem, pasada de limpieza</font></td></tr>
+        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧪 estandar-pruebas</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">estándar único de pruebas: el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro, revisión semántica de CADA ítem, pasada de limpieza</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔬 auditar-proceso-algoritmo</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">auditor experto read-only (proceso industrial + algoritmo) → hallazgos priorizados; se alimenta de los flowcharts de diagramar</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🩺 auditar-coherencia-cerebro fan-out read-only sobre el PROPIO cerebro (guards+flowcharts+doc): evasiones/huecos/drift, verificado por ejecución → loop hasta converger; modo-cerebro de auditar-proceso-algoritmo</font></td><td bgcolor="#1b1712"><font color="#cfc8c0"> </font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧪 auditar-suficiencia-operativa</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">¿ALCANZA la doc para HACER el trabajo sin romper nada ni re-investigar? tareas reales ✅/⚠️/❌ con archivo:línea + RE-auditar tras arreglar</font></td></tr>
@@ -87,98 +83,52 @@ digraph flujos {
 
   // ───────────────────────────────────── EL FAN-OUT ─────────────────────────────────────
   subgraph cluster_f0 {
-    label="03 · Enforcement de los git-guards sobre UN comando git   (PreToolUse/Bash · 4 hooks EN PARALELO, sin despachador · precedencia deny > ask > allow · + PostToolUse)";
+    label="03 · Enforcement sobre UN comando git   (PreToolUse/Bash · 3 hooks EN PARALELO que AVISAN · auto mode decide permisos · servidor · + PostToolUse)";
     fontname="Times"; fontsize=14; fontcolor="#5fa89e";
     color="#5fa89e"; penwidth=1.6; style="rounded"; bgcolor="#1b1712";
 
     CMD   [fillcolor="#232323", color="#8a8a8a", fontcolor="#cfc8c0",
            label="el modelo emite una tool Bash con un comando git/glab/gh\n(push · commit · glab mr merge · git reset …)"];
     FANOUT [shape=diamond, fillcolor="#2b2622", color="#d97757",
-            label="PreToolUse/Bash → 4 hooks corren EN PARALELO sobre el MISMO comando\n(NO hay cascada secuencial; cada uno decide solo). Abajo se detallan los 3 que\nINSPECCIONAN git; el 4º —no-bypass-deploy— también dispara pero NO-OPEA\nsobre un comando git (solo actúa ante un instalador/deploy a mano)"];
+            label="PreToolUse/Bash → 3 hooks corren EN PARALELO sobre el MISMO comando\n(sin cascada; cada uno decide solo). Se detallan los 2 que INSPECCIONAN git;\nel 3º —no-bypass-deploy— NO-OPEA sobre un comando git\n(solo actúa ante un instalador/deploy a mano)"];
 
-    // ── Preludio de CADA hook (①② — casi universal, NO 100%; ③④ son de la LIB, solo hooks que sourcean acg) ──
     COMUN [color="#c9a227",
-           label="🟡  preludio de CADA hook (antes de decidir):\n① fail-open GENERAL: sin jq → exit 0 (no bloquea; red de seguridad, no cárcel)\n   M7 (HOMOLOGADO): los DOS chequeos del guard de flujo se ENDURECEN igual, nunca se aflojan:\n   · PASO 0 (push directo a base): sin jq, extrae el campo «command» del JSON crudo por sed\n     (nunca razona sobre «description» ni el blob entero) y reusa acg_push_toca_base/\n     acg_merge_menciona_base de verdad — PARIDAD con el camino con-jq: push a tu ramita/\n     mini-develop pasa, push/merge que toca base 🔴 DENY;\n     escape auditado CLAUDE_GIT_GUARD_SIN_JQ_PERSONAL=1 (env de sesión)\n   · gate de merge-de-MR (fase squash Y fase autorización, MISMO proceso): sin jq\n     + el crudo parece merge de MR/PR (mr merge|accept, pr merge) → 🔴 DENY igual\n     (el destino sale SIEMPRE de la API; anti-evasión «sin token=DENY, sin jq=ALLOW»)\n② un error de SINTAXIS en la lib mataría los guards en SILENCIO (exit 1 = no-bloqueante) →\n   bash -n la prueba ANTES de sourcear; si truena, cada guard falla RUIDOSO/CERRADO en vez de esfumarse"];
-
+           label="🟡  preludio de CADA hook: fail-open\nsin jq → exit 0 (los 3 avisan, ninguno bloquea)"];
     LIB   [color="#c9a227",
-           label="🟡 sub-preludio de la LIB analizar-comando-git.sh — la sourcean los 4 del fan-out\n(MDG —con su PASO 0— · ARBOL · ENTM · no-bypass-deploy) — M1/M2,\nauditoría 2026-09-15: ya NO quedan despojos inline propios:\n③ augmenta PATH (gh/glab de /opt/homebrew·/usr/local·~/.local/bin, al FINAL) → destino/MR\n   RESOLUBLES por API; sin esto el PATH mínimo de launchd los ocultaba y el fail-safe\n   frenaba merges/releases YA autorizados (root cause #78; ACG_PATH_AUGMENT=0 lo apaga)\n④ despoja comillas + normaliza prefijo `git -c/-C/--work-tree…` + `git.exe`\n   (fuente ÚNICA de los 4 → no divergen; `git -c k=v push` y `git --no-pager\n   branch -D` YA NO evaden — proteger-arbol dejó su despojo inline propio y\n   sourcea esta MISMA lib, verificado por ejecución)"];
+           label="🟡 LIB analizar-comando-git.sh — la sourcean los 3 del fan-out\ndespoja comillas + normaliza el prefijo `git -c/-C/--work-tree…` y `git.exe`\n(fuente ÚNICA → no divergen). proteger-arbol la prueba con bash -n antes de\nsourcearla: si está rota, sigue con su respaldo propio"];
 
-    // ── EL GUARD QUE PUEDE DENEGAR: merge-develop-guard (🔒 forzoso) — PASO 0 push + fases de merge-de-MR ──
-    GBG   [shape=diamond, fillcolor="#2b2622", color="#d97757",
-           label="🔒🔗 merge-develop-guard — PASO 0\n¿push/merge DIRECTO TOCA base (develop/main)?\n· push explícito · push PELÓN/HEAD/--force parado EN base\n· +develop (force-refspec) · merge que NOMBRA la base\n(PASO 0 consolidado el 2026-10-21; va ANTES del gate de merge-de-MR)"];
-    GBG_D [fillcolor="#3a2020", color="#c0392b", penwidth=2.5,
-           label="🔴 DENY — «no se hace push a develop/main».\nRedirige: ramita feat/… → commit → push ramita → MR → develop.\nNO reintentes. (guard OK = sistema funcionando)"];
-
-    MSG   [shape=diamond, fillcolor="#2b2622", color="#d97757",
-           label="🔒🔗 merge-develop-guard — fase 1 (squash)\n¿es `glab mr merge`/`gh pr merge` REAL?\n→ resuelve DESTINO del MR (lib acg_destino_de_mr,\ncaché por MR-id compartida; timeout 6s)"];
-    MSG_D [fillcolor="#3a2020", color="#c0392b", penwidth=2.5,
-           label="🔴 DENY (falta --squash) si destino = develop (o IRRESOLUBLE\ny NO es release explícito): integrar a develop SQUASHEA a 1 commit.\nRehaz con --squash --squash-message «resumen curado».\nExención: destino main (release) → SIN squash (conserva historia)"];
-    MSQ   [shape=diamond, fillcolor="#2b2622", color="#d97757",
-           label="¿el comando YA trae --squash/-s ?"];
-    MSGCAL [shape=diamond, fillcolor="#2b2622", color="#d97757",
-           label="destino = develop Y CON --squash → ¿trae --delete-branch\n(gh) / --remove-source-branch (glab)?\n(el CONTENIDO del squash-message ya NO se valida —\ndecisión unjordi 2026-10-21: es RECORDATORIO, no freno)"];
-    MSG_D2 [fillcolor="#3a2020", color="#c0392b", penwidth=2.5,
-           label="🔴 DENY (falta borrar la rama de origen, AUN CON --squash):\nal integrar a develop la rama se BORRA en el mismo acto.\nRehaz con --delete-branch (gh) / --remove-source-branch (glab)\n(si no, las ramas viejas se acumulan en origin)"];
-    MSGWARN [color="#e08e45",
-           label="🟠 RECORDATORIO (no bloquea, additionalContext) — el squash-message\nes el RESUMEN del slice: redáctalo a mano con el cambio neto + su\nporqué + la traza «Rama: <feat/…>» y «MR/PR: !<id>», y PASA.\nSale en TODO merge-con-squash a develop (personal/grant/ALLOW)"];
-
-    CMDG  [shape=diamond, fillcolor="#2b2622", color="#d97757",
-           label="🔒✋ merge-develop-guard — fase 2 (autorización)\nMISMO proceso que la fase 1, continúa tras pasar el squash\n¿el repo tiene marca .claude/repo-compartido? (repos personales → pasa libre)\n→ DESTINO: main = RELEASE · develop = normal\n(ramas personales Develop*/epic/integracion → pasan libres)"];
-    CMD_OK [shape=diamond, fillcolor="#2b2622", color="#d97757",
-            label="¿hay OK EXPRESO del usuario para ESTE merge?\njuez-LLM (Haiku vía curl→api.anthropic.com · token OAuth · NO claude -p) LEE\nla conversación intercalada USUARIO/ASISTENTE (OKs anafóricos: ASISTENTE propone → USUARIO acepta)\n· M3: acg_destino_conf declara EXPLICITO/API/CACHE-DE-CREACION/DESCONOCIDO:<motivo>\n· o grant DURABLE vigente (scope=merge-develop) — SOLO con destino CONFIRMADO develop\n  (M6 lo había ampliado a destino VACÍO bajo una cerca; CRÍTICO-3, auditoría FMEA\n  2026-09-16, lo REVIRTIÓ: esa cerca dejaba pasar un release a main sin gate, medido\n  por A/B — con destino desconocido SIEMPRE cae al juez de abajo)\n· destino VACÍO (consulta falla en el hook) → el juez lo INFIERE; FAIL SEGURO: duda + release → main estricto\n· PISO DETERMINISTA de main — M5: main O VACÍO/DESCONOCIDO +ALLOW SIN lenguaje de\n  release del USUARIO → DENY (antes el piso solo corría con destino main CONFIRMADO);\n  M5-bis (auditoría FMEA 2026-09-16) abre una puerta ANGOSTA con destino VACÍO: solo\n  si una línea USUARIO nombra 'develop' EXPLÍCITO Y ninguna línea (cualquier rol) trae\n  main/release/promover — verificado en BASH, nunca por lo que el LLM diga de sí mismo\n· sin credencial OAuth/red/timeout → UNAVAILABLE → DENY conservador\n(main exige lenguaje SUPER-explícito: «release/hasta main/libera»)"];
-    CMDG_D [fillcolor="#3a2020", color="#c0392b", penwidth=2.5,
-           label="🔴 DENY (definición de LISTO en el punto del merge):\nintegrar a develop/main exige tu OK expreso — cítalo y reintenta.\nverde técnico ≠ LISTO; «sigue/avanza» NO autoriza.\nmain: un «mergea» genérico NO autoriza un release.\n(juez no disponible: sin credencial OAuth/red/timeout → también DENY)"];
-
-
-    // ── LOS QUE SOLO AVISAN (🔔/📜, no bloquean → additionalContext; +no-bypass-deploy, sin nodo aquí) ──
+    // ── LOS QUE AVISAN (🔔, additionalContext) ──
     ENTM  [color="#e08e45",
            label="🔔🖥️ entorno-maquina-guard  ·  ¿git commit?\n🟠 avisa si mete algo MACHINE-SPECIFIC (alias/$HOME/Rosetta,\no un `entorno-maquina.md`) al .claude/memory/ del repo → viajaría y MENTIRÍA"];
     ARBOL [color="#e08e45",
            label="🔔🌳 proteger-arbol  ·  ¿git DESTRUCTIVO (reset --hard/checkout -f/rebase/branch -D)?\n🟠 reset/checkout/rebase: avisa si orfanaría commits sin pushear (@{u}..HEAD).\nbranch -d/-D/--delete (el gate casa TODA forma de borrado de rama, flags en\ncualquier orden): decide por chequeo ZOMBIE per-rama (ancestro | squash/cherry |\nremota-gone), avisa SOLO por una rama con trabajo PROPIO sin integrar y calla si\ntodas ya están integradas (mata el FP dominante).\nSUPRIME el FP en worktree AISLADO (H14/H15)"];
 
-    // ── Confluencia: precedencia deny > ask > allow ──
-    PREC  [shape=diamond, fillcolor="#2b2622", color="#d97757",
-           label="el CLI combina las 3 decisiones\n(merge-develop-guard · entorno-maquina-guard · proteger-arbol)\nprecedencia: deny > ask > allow"];
+    // ── Lo que decide si el comando corre ──
+    AUTO  [shape=diamond, fillcolor="#2b2622", color="#d97757",
+           label="🔒✋ clasificador de auto mode (reglas de configurar-permisos.sh)\n¿qué integra el comando?\n· squash por PR/MR a develop → rutina\n· repo con marca .claude/repo-compartido → rutina SOLO con grant en\n  .claude/memory/autorizaciones-vigentes.local.md\n· push directo a develop/main → no es rutina\n· main → release: OK expreso de esta conversación"];
     BLOCK [fillcolor="#3a2020", color="#c0392b", penwidth=3,
-           label="🔴 comando BLOQUEADO\n(al menos un guard denegó — el modelo lee el motivo y NO reintenta)"];
+           label="🔴 comando FRENADO\n(se cita el OK real y vigente, o se pide)"];
     RUN   [color="#7fb069", penwidth=3,
-           label="⚠ ESCRIBE git · 🟢 el comando git CORRE\n(ningún deny; los avisos 🟠 quedan como contexto para el modelo)"];
+           label="⚠ ESCRIBE git · 🟢 el comando git CORRE\n(los avisos 🟠 quedan como contexto para el modelo)"];
+    SRV   [shape=diamond, fillcolor="#2b2622", color="#d97757",
+           label="🌿 servidor (GitHub/GitLab)\n¿la rama está protegida contra ESTA cuenta?\n(depende del repo: el plan y el rol de la cuenta)"];
+    SRV_D [fillcolor="#3a2020", color="#c0392b", penwidth=2.5,
+           label="🔴 el servidor RECHAZA el push a la rama protegida"];
 
     // ── PostToolUse (no bloquea, no es del flujo git per se) ──
     POST  [color="#e08e45",
            label="🔔📈 aviso-contexto  (PostToolUse · GLOBAL)\ntras CADA tool mide los TOKENS reales del contexto → watermark\n(no es específico de git; también corre en Post: barrer-ramas — ver 05)"];
 
-    // Aristas del fan-out
     CMD -> FANOUT;
-    FANOUT -> COMUN [label="cada hook primero corre\nsu preludio ①②"];
-    COMUN -> LIB [label="merge-develop-guard\n(PASO 0 + merge) además corre ③④\n(sourcea la lib)"];
-    LIB -> GBG; LIB -> MSG;
-    COMUN -> ENTM; COMUN -> ARBOL;
-
-    GBG -> GBG_D [label="sí"];
-    MSG -> MSQ [label="es merge MR real"];
-    MSQ -> MSG_D [label="NO trae --squash,\ndestino develop\n(o irresoluble\nsin release)"];
-    MSQ -> MSGCAL [label="SÍ trae --squash,\ndestino develop"];
-    MSGCAL -> MSG_D2 [label="sin --delete-branch /\n--remove-source-branch"];
-    MSGCAL -> MSGWARN [label="con --delete-branch\n→ recordatorio del mensaje"];
-    CMDG -> CMD_OK [label="merge a\ndevelop/main"];
-    CMD_OK -> CMDG_D [label="no hay OK"];
-
-    GBG_D -> PREC; MSG_D -> PREC; MSG_D2 -> PREC; CMDG_D -> PREC;
-    GBG -> PREC  [label="no toca base"];
-    MSG -> PREC  [label="no es merge\nMR real"];
-    // fase 1 (squash) PASA (no lo exige, o ya lo trae con mensaje OK) → continúa a fase 2 (autorización),
-    // el MISMO proceso — antes (guards separados) esto salía del fan-out; hoy sigue dentro del mismo hook.
-    MSQ -> CMDG  [label="NO trae --squash,\ndestino main/personal/\nrelease explícito"];
-    MSQ -> CMDG  [label="SÍ trae --squash,\ndestino main/personal/\nirresoluble\n(sin validar mensaje)"];
-    MSGWARN -> CMDG;
-    CMDG -> PREC [label="repo personal /\nrama personal (Develop*/epic/…)"];
-    CMD_OK -> PREC [label="OK citado /\ngrant durable"];
-    ENTM -> PREC;
-    ARBOL -> PREC;
-
-    PREC -> BLOCK [label="algún deny"];
-    PREC -> RUN   [label="ningún deny"];
+    FANOUT -> COMUN [label="cada hook corre\nsu preludio"];
+    COMUN -> LIB;
+    LIB -> ENTM; LIB -> ARBOL;
+    ENTM -> AUTO [label="avisa o calla"];
+    ARBOL -> AUTO [label="avisa o calla"];
+    AUTO -> BLOCK [label="no es rutina\ny no hay OK"];
+    AUTO -> RUN   [label="rutina u OK"];
+    RUN -> SRV    [label="push a develop/main"];
+    SRV -> SRV_D  [label="sí"];
     RUN -> POST   [label="PostToolUse\ntras ejecutar"];
   }
 }
