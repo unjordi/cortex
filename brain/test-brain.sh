@@ -1169,6 +1169,24 @@ o="$(pa 'cat >> nota.md <<'"'"'EOF'"'"'\ngit rebase -i main\nEOF')"
 o="$(pa 'cat >> nota.md <<EOF\ntexto inocuo\nEOF\ngit reset --hard HEAD~1')"
 printf '%s' "$o" | grep -q 'ORFANAR' && ok "proteger-arbol: reset REAL tras cerrar el heredoc → AVISA (dientes intactos)" || bad "el filtro de heredoc cegó un reset real; got: $o"
 
+# Un mensaje que CITA un `bash -c "…"` no corre nada; el `bash -c` de verdad sí. HEAD trae commits sin pushear.
+paj() { jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}' | CLAUDE_PROJECT_DIR="$PAREPO" bash "$HOOKS/proteger-arbol.sh"; }
+while IFS= read -r _c; do
+  o="$(paj "$_c")"
+  [ -z "$o" ] && ok "proteger-arbol: texto citado → silencio: $_c" || bad "proteger-arbol: avisó por un texto citado: $_c"
+done <<'CASOS'
+git commit -m "nunca bash -c \"git reset --hard HEAD~1\""
+git commit -m "nunca eval \"git reset --hard HEAD~1\""
+CASOS
+while IFS= read -r _c; do
+  o="$(paj "$_c")"
+  printf '%s' "$o" | grep -q 'ORFANAR' && ok "proteger-arbol: corre de verdad → AVISA: $_c" || bad "proteger-arbol: calló ante un reset que sí corre: $_c"
+done <<'CASOS'
+bash -c "git reset --hard HEAD~1"
+git commit -m "nota \"citada\"" && bash -lc 'git reset --hard HEAD~1'
+bash -c "echo \"hola\" && git reset --hard HEAD~1"
+CASOS
+
 # --- Poner al día la develop local con su origin: avisa si hay trabajo propio adelante. ---
 git -C "$PAREPO" checkout -q -b develop >/dev/null 2>&1; git -C "$PAREPO" push -q -u origin develop >/dev/null 2>&1
 git -C "$PAREPO" checkout -q -b feat/atras HEAD~1 >/dev/null 2>&1; git -C "$PAREPO" branch -q --set-upstream-to=origin/develop >/dev/null 2>&1
@@ -2387,6 +2405,15 @@ done
 csab() { ( cd "$CSTOY/r" && CSMI_RAMA="$1" PATH="$CSMI_BIN:$PATH" bash "$CSMSG_SH" --abrir --branch "$1" --forge glab --dry-run 2>&1 ) | grep 'mr create'; }
 o="$(csab feat/x)"; case "$o" in *--remove-source-branch*) ok "cerrar-slice --abrir (glab): una ramita → el MR nace con --remove-source-branch" ;; *) bad "cerrar-slice --abrir: una ramita perdió el borrado; got: $o" ;; esac
 o="$(csab DevelopAna)"; case "$o" in *--remove-source-branch*) bad "cerrar-slice --abrir: el MR de la mini nace marcado para borrarla; got: $o" ;; *"mr create"*) ok "cerrar-slice --abrir (glab): la mini DevelopAna → el MR nace sin --remove-source-branch" ;; *) bad "cerrar-slice --abrir: no armó el MR de la mini; got: $o" ;; esac
+# Cuándo entra el merge: sin bandera, en el instante; con --auto-merge, encolado. glab encola por su cuenta si no se le
+# dice lo contrario; gh no.
+for _c in 'glab||--auto-merge=false' 'glab|--auto-merge|--auto-merge' 'gh|--auto-merge|--auto'; do
+  IFS='|' read -r _fo _fl _esp <<<"$_c"
+  o="$(csmi "$_fo" feat/x --branch feat/x $_fl) "
+  case "$o" in *" merge 5 "*" $_esp "*) ok "cerrar-slice ($_fo) con '${_fl:-sin bandera}' → el merge lleva $_esp" ;; *) bad "cerrar-slice ($_fo) con '${_fl:-sin bandera}': el merge no lleva $_esp; got: $o" ;; esac
+done
+o="$(csmi gh feat/x --branch feat/x)"
+case "$o" in *--auto*) bad "cerrar-slice (gh) sin bandera: encoló; got: $o" ;; *" merge 5 "*) ok "cerrar-slice (gh) sin bandera → merge en el instante" ;; *) bad "cerrar-slice (gh) sin bandera: no armó el merge; got: $o" ;; esac
 rm -rf "$CSMI_BIN"
 
 # (b3cs-clon) con --repo <slug>, el forge y el gate de gitleaks se deciden DESDE el clon local de ESE slug,
