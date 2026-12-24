@@ -30,7 +30,10 @@ if command -v jq >/dev/null 2>&1; then
   [ "$(printf '%s' "$payload" | jq -r '.stop_hook_active // false' 2>/dev/null)" = "true" ] && exit 0
 fi
 
-ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo "")}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo "")}"
 [ -n "$ROOT" ] && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
 # Solo aplica a repos con el sistema de memoria (donde vive el backlog).

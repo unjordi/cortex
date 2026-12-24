@@ -161,7 +161,13 @@ PREGÚNTALE al usuario si el slice queda cerrado.** El merge a develop no se hac
 ## 4. Flujo de git (tras el OK del usuario) — **integra con SQUASH**
 La ramita se colapsa a **UN commit limpio** en develop (la regla del flujo de git). Con tu OK para integrar,
 puedes mergear al instante (espera el verde con `--wait-ci`) o encolar con `--auto-merge` para que entre solo
-al pasar el pipeline.
+al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
+
+| CI del MR/PR | sin banderas | `--wait-ci` | `--auto-merge` |
+|---|---|---|---|
+| verde, o el MR no tiene CI | mergea | mergea | mergea |
+| pendiente | aborta y te dice qué bandera usar | espera (acotado) | encola |
+| rojo, o no se pudo leer | aborta | aborta | aborta |
 
 **El comando de merge lo arma el script `cerrar-slice.sh`** (junto a este SKILL.md) — es la fuente única de
 la receta, para que no driftee copiada en el markdown. Tú te encargas del
@@ -199,8 +205,7 @@ original no queda de ancestro. Es el método que el mecanismo existe para suplir
 Con tu OK para integrar (quien corre `cerrar-slice` es quien integra), puedes encolar el merge con
 `--auto-merge` (glab) / `--auto` (gh): lanza el gate y el merge se dispara solo al pasar el pipeline, sin
 que vigiles el verde a mano. `cerrar-slice.sh --auto-merge` lo arma. Es cómodo cuando nadie más aprueba el
-MR (1–3 devs). Sin la flag, el script mergea al instante, sin mirar
-cómo va el pipeline (usa `--wait-ci` si quieres esperar el verde). El
+MR (1–3 devs). El
 candado server-side definitivo sigue siendo proteger las ramas + `squash_option=always` (GitLab).
 
 ### El mensaje-resumen (`--squash-message`) — redáctalo bien, es lo que queda en develop

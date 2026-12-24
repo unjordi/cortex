@@ -5,14 +5,42 @@
 # mc_medir <transcript> <root> → setea las globales y devuelve:
 #   0 = MEDIBLE: mc_ctx (tokens de contexto del último usage, anclado al último /compact), mc_window (ventana
 #       del modelo por EVIDENCIA), mc_acw (autoCompactWindow o "no seteado"), mc_ac_enabled (true/false),
-#       mc_gov (ventana GOBERNANTE = punto REAL de compact), mc_govsrc (acw|model).
+#       mc_gov (GOBERNANTE = punto donde el CLI compacta de verdad), mc_govsrc (corte|acw|model),
+#       mc_pct (CLAUDE_AUTOCOMPACT_PCT_OVERRIDE vigente, o vacío).
 #   1 = FAIL-OPEN: sin jq, sin transcript, sin usage fresco (post-compact), o sin ventana por evidencia
 #       (modelo desconocido/<synthetic>) → el llamador NO actúa (silencio), NUNCA inventa una ventana.
 # No lee stdin ni escribe sellos: es cálculo puro. El throttle/estado por banda lo lleva cada hook.
+#
+# PUNTO DE COMPACT. El CLI no espera a llenar autoCompactWindow. Con E = ventana − MC_RESERVA_SALIDA corta en
+#   min( override% × E , E − MC_COLCHON )
+# es decir, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE solo ADELANTA el corte. No está en la documentación oficial: los dos
+# descuentos salen de cortes automáticos reales (compactMetadata del transcript, CLI 2.1.352) con ventana 950K:
+# ~917K con override 100 y ~883K con 95. Si una versión nueva los cambia, mc_corte_medido lo delata.
+MC_RESERVA_SALIDA="${MC_RESERVA_SALIDA:-20000}"
+MC_COLCHON="${MC_COLCHON:-13000}"
+
+# mc_punto_compact <ventana> <pct|vacío> → tokens donde corta el CLI; con una ventana que no da para los descuentos,
+# la ventana misma.
+mc_punto_compact() {
+  local e=$(( $1 - MC_RESERVA_SALIDA )) tope c
+  tope=$(( e - MC_COLCHON ))
+  [ "$tope" -gt 0 ] || { printf '%s' "$1"; return; }
+  c="$tope"
+  [ -n "${2:-}" ] && [ $(( e * $2 / 100 )) -lt "$tope" ] && c=$(( e * $2 / 100 ))
+  printf '%s' "$c"
+}
+
+# mc_corte_medido <transcript> → tokens del ÚLTIMO compact automático que registró esta sesión; vacío si no hay.
+# Recorre el transcript entero: llamarla solo al emitir un aviso, no en cada medición.
+mc_corte_medido() {
+  grep -F '"compactMetadata"' "$1" 2>/dev/null | grep -F '"trigger":"auto"' | tail -n 5 \
+    | jq -rR 'fromjson? | select(.compactMetadata.trigger == "auto") | .compactMetadata.preTokens // empty' 2>/dev/null \
+    | tail -n 1 | tr -cd '0-9'
+}
 
 mc_medir() {
-  local tp="$1" root="$2" s m e acw_num forced model tpm
-  mc_ctx=""; mc_window=""; mc_acw="no seteado"; mc_ac_enabled=true; mc_gov=""; mc_govsrc="model"; mc_acw_num=""
+  local tp="$1" root="$2" s m e acw acw_num forced model tpm base
+  mc_ctx=""; mc_window=""; mc_acw="no seteado"; mc_ac_enabled=true; mc_gov=""; mc_govsrc="model"; mc_acw_num=""; mc_pct=""
   command -v jq >/dev/null 2>&1 || return 1
   { [ -n "$tp" ] && [ -f "$tp" ]; } || return 1
 
@@ -75,16 +103,32 @@ mc_medir() {
   done
   case "${DISABLE_AUTO_COMPACT:-}" in ''|0|false|FALSE|no|NO) : ;; *) mc_ac_enabled=false ;; esac
 
-  # VENTANA GOBERNANTE (GOV) = el punto REAL de compact. ACW cuando el auto-compact está ACTIVO y ACW es número
-  # válido; si no (no seteado / desactivado / override manual), la ventana del modelo.
+  # Override del porcentaje: el entorno del proceso (el CLI le pasa ahí el `env` de settings) y, si no viene, settings.
+  mc_pct="${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}"
+  if [ -z "$mc_pct" ]; then
+    for s in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "$root/.claude/settings.json" "$root/.claude/settings.local.json"; do
+      [ -f "$s" ] || continue
+      e=$(jq -r '.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE // empty' "$s" 2>/dev/null)
+      [ -n "$e" ] && mc_pct="$e"
+    done
+  fi
+  mc_pct="${mc_pct%%.*}"
+  case "$mc_pct" in ''|*[!0-9]*) mc_pct="" ;; *) { [ "$mc_pct" -ge 1 ] && [ "$mc_pct" -le 100 ]; } 2>/dev/null || mc_pct="" ;; esac
+
+  # GOBERNANTE (GOV): con el auto-compact ACTIVO, el punto de compact calculado sobre autoCompactWindow (o sobre la
+  # ventana del modelo si es menor, o si no hay ACW pero sí override). Apagado, sin ninguno de los dos, o con la
+  # ventana forzada a mano: la ventana del modelo.
   acw_num=""
   case "$mc_acw" in ''|*[!0-9]*) : ;; *) [ "$mc_acw" -gt 0 ] 2>/dev/null && acw_num="$mc_acw" ;; esac
   mc_acw_num="$acw_num"
   forced=""
   case "${AVISO_CONTEXTO_WINDOW_TOKENS:-}" in ''|*[!0-9]*) : ;; *) forced=1 ;; esac
   mc_gov="$mc_window"; mc_govsrc="model"
-  if [ -z "$forced" ] && [ "$mc_ac_enabled" = "true" ] && [ -n "$acw_num" ]; then
-    mc_gov="$acw_num"; mc_govsrc="acw"
+  if [ -z "$forced" ] && [ "$mc_ac_enabled" = "true" ] && [ -n "$acw_num$mc_pct" ]; then
+    base="$mc_window"
+    [ -n "$acw_num" ] && { mc_govsrc="acw"; [ "$acw_num" -lt "$mc_window" ] && base="$acw_num"; }
+    mc_gov="$(mc_punto_compact "$base" "$mc_pct")"
+    [ "$mc_gov" -lt "$base" ] && mc_govsrc="corte"
   fi
   return 0
 }

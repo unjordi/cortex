@@ -7,8 +7,8 @@
 #   2. Al CRUZAR el umbral ALTO (cerca del punto REAL de compact) EJECUTA solito el checkpoint MECÁNICO
 #      (vuelca el andamio del hilo/estado/git a disco, CERO tokens de modelo) y emite UNA línea en tono de
 #      ORDEN. Una sola escalada más (umbral CRÍTICO) si el contexto sigue subiendo peligrosamente.
-#   3. NÚMEROS HONESTOS: el denominador es el punto REAL de compact — autoCompactWindow si está seteado y
-#      el auto-compact ACTIVO; si no, la ventana efectiva del modelo. Si autoCompactEnabled=false NO miente
+#   3. NÚMEROS HONESTOS: el denominador es el punto REAL de compact (medir-contexto.sh: autoCompactWindow y
+#      CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) con el auto-compact ACTIVO; si no, la ventana efectiva del modelo. Si autoCompactEnabled=false NO miente
 #      diciendo "el auto-compact dispara al llenarse la ventana": dice la verdad (auto-compact APAGADO → el
 #      corte lo decides tú / compact manual).
 #
@@ -33,14 +33,15 @@ input=$(cat 2>/dev/null || true)
 tp=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
 { [ -n "${tp:-}" ] && [ -f "$tp" ]; } || exit 0 # sin transcript → nada que medir
 
-ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 MEM="$ROOT/.claude/memory"
 [ -d "$MEM" ] || exit 0                          # repo sin el sistema de memoria → no incumbe
 # Sellos de throttle/debounce bajo ${CLAUDE_CONFIG_DIR:-~/.claude}/state/<cksum del ROOT>/, fuera del repo:
 # no ensucian el working tree ni dependen de .gitignore. El andamio del checkpoint (↓, en $MEM) sí vive en
 # el repo: es un artefacto durable, no un sello.
-# shellcheck source=estado-cerebro-comun.sh
-. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
 STATE="$(cortex_state_dir "$ROOT" 2>/dev/null)"
 [ -n "$STATE" ] || STATE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/$(printf '%s' "$ROOT" | cksum 2>/dev/null | awk '{print $1}')"  # fallback si la lib no está
 mkdir -p "$STATE" 2>/dev/null || true            # fail-open: sin dir escribible, los sellos degradan a sin-throttle
@@ -221,7 +222,9 @@ govk=$(( GOV / 1000 ))
 wink=$(( WINDOW / 1000 ))
 
 # Denominador HONESTO nombrado por su fuente.
-if [ "$govsrc" = "acw" ]; then
+if [ "$govsrc" = "corte" ]; then
+  den="tu punto de compact ${govk}K"
+elif [ "$govsrc" = "acw" ]; then
   den="autoCompactWindow ${govk}K"
 else
   den="tu ventana ${govk}K"
@@ -232,6 +235,8 @@ if [ "$fire_ctx" -eq 1 ]; then
   # APAGADO, NO se afirma que dispare — el corte lo decide el lector (/compact manual).
   if [ "$ac_enabled" != "true" ]; then
     corte="auto-compact APAGADO → el corte lo decides TÚ: corre /compact cuando cierres el hilo"
+  elif [ "$govsrc" = "corte" ]; then
+    corte="el auto-compact del CLI cortará al llegar ahí — adelántate con /compact"
   elif [ "$govsrc" = "acw" ]; then
     corte="el auto-compact del CLI cortará al llegar a autoCompactWindow — adelántate con /compact"
   else
@@ -247,7 +252,14 @@ if [ "$fire_ctx" -eq 1 ]; then
   # Dato extra sin mentir: cuando GOV = autoCompactWindow, la ventana del modelo va como referencia; cuando
   # GOV = la del modelo pero hay un ACW seteado con el auto-compact APAGADO, se aclara por qué ACW no gobierna.
   extra=""
-  if [ "$govsrc" = "acw" ]; then
+  if [ "$govsrc" = "corte" ]; then
+    extra=" (sale de autoCompactWindow: ${ACW}, override: ${mc_pct:-no}; ventana del modelo: ${wink}K)."
+    # Cordura contra la realidad: si el último compact automático de esta sesión cortó lejos de lo calculado, se dice.
+    _med="$(mc_corte_medido "$tp")"
+    if [ -n "$_med" ] && { [ $(( _med * 100 )) -lt $(( GOV * 97 )) ] || [ $(( _med * 100 )) -gt $(( GOV * 105 )) ]; }; then
+      extra="$extra ⚠️ El último compact automático de esta sesión cortó en $(( _med / 1000 ))K, no en ${govk}K: o cambió tu configuración desde entonces, o el CLI ya calcula distinto (medir-contexto.sh)."
+    fi
+  elif [ "$govsrc" = "acw" ]; then
     extra=" (ventana del modelo: ${wink}K)."
   elif [ "$ac_enabled" != "true" ] && [ -n "$acw_num" ]; then
     extra=" (autoCompactWindow: ${ACW}, pero el auto-compact está desactivado)."
