@@ -371,7 +371,8 @@ metadata:
 2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro` (112 de 1,153): lote 3 = barrido de ramas y worktrees.
 3. ⬜ Podar las funciones muertas de `analizar-comando-git.sh` y las variables del juez retirado en `proteger-fuente-cerebro.sh`, antes de auditar `(b1d-*)`, `(b4-lib)` y `(b-decis34)`.
 4. ⬜ PR #511 de AliazCIA (timer que renueva el token en Linux): dictamen entregado a claudio (pedirle cambios); no se integra ni se cierra sin que unjordi lo vea.
-5. ⬜ Resto del buzón; el orden lo fija unjordi.
+5. ⬜ **Frenos de checkpoint, va primero:** `2026-12-24-aviso-contexto-ignora-pct-override` (reportada por unjordi desde la cachy, vía claudio): `medir-contexto.sh` no lee `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, así que el freno llega junto con el compact o no llega. Después del barrido. Sin verificar por mí.
+6. ⬜ Resto del buzón; el orden lo fija unjordi.
 
 ### 📬 TRIAGE buzón nov-dic 2026 (medido por claudio 2026-12-23 vs origin/develop 7855c175 — pendiente de verificar y atender; todas untracked en feedbackUsuarios/)
 > Orden/prioridad las fija unjordi. Aquí quedan DURABLES para no perderlas (antes solo vivían en el chat). Cada una se VERIFICA antes de cerrar.
