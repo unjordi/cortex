@@ -407,3 +407,103 @@ b118cb444c3d679686262cb1deedabef9968b4e2ca9e5336ea071d7483eb14dd	drift-norms-glo
 4763d2ea7d4ea87ecaf1dce41398b0f355fe94346fa492328c0938b234c57c34	sembrar-mini: cambió la rama del usuario	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 6abc536e75165264294806e32d9628e39f12fc928958c58e7a26beaedd9cbc1c	sembrar-mini: la 2ª corrida no fue idempotente; out: $smout2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 491cd49a54681b6de2411c57182c0d61d712ead257808b049131cf0df3771bed	sembrar-mini: aceptó develop como mini	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6ae60f9a7821ac002a4b7d39f9e54fffc70b6aa7237fef73576f109367b3d7d2	barrer-ramas: habló fuera de un repo git	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+88a053312289c98c7acb6c4f9af9ce605344213de1fdcd2b9b4f5eb52d178f5c	barrer-ramas: habló sin remoto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+768bc27a1565cf657f105fd6f7ccdc1c278b6f4a2d85436dc30d203e9574a52b	barrer-ramas: JSON inválido; got: $brout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8385cb61fcd8cd1e6d4bcd6fc362bf732237dec9db60f143517662d9c152e365	barrer-ramas: no lanzó limpiar-ramas	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a9f9debe93bec97d4a15eeebbc40643c973c58e008632c74cdd302fa559d9d15	barrer-ramas: 1b — no lanzó limpiar-worktrees	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ceb67a4161538dc2f2158de133e237a1b973135c0526d88b8dec7b4dd39c32f4	barrer-ramas: no respetó el throttle	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a184e51171a8f739277bcee468dc02fd80699d491d29831115871203768f9e30	barrer-ramas(B): habló con un Bash que no era merge	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+c5ef1efdfc795306ff219239b22cb6b6d9b94955658fb6a59c87114f3741cbe0	barrer-ramas(B): JSON inválido; got: $mout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1b1703c35d71088ac9e2f7dcf1a54db3ad4300ec37cc56dfafe2b2c77f7a57b4	barrer-ramas(B): no respetó el debounce del merge	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+390dff36cf77743d31ac66c4eb874399b8a9af8ad3438dbeabcc5e361ff721bb	FIX-1: limpiar-ramas corrió en '$(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a5170daa45d9ac26c8bdc86c8c72a80b2c6e2aab323427d8f8cb2b805d2b26e8	FIX-1: sin cd, barrió '$(cat 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+d875df2a1424b61f6621393219b99447e9e601d34194a29bf12558253b9823c8	FIX-1 control: al abrir sesión barrió '$(cat 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+60942f8075d21916278dbc4db77a5c3f86a60185b6b5e19a77ba0e5a5659d8f2	A-5: no corrieron secuenciales (limpiar-ramas no esperó a limpiar-worktrees); got: '$veredicto'	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5c9b31d6857df8195b55e8c4074380018225c6ebdc330adf44002440a8ff89b5	espejo: creó el backlog (no debía)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7a273d155786fa97480ac3a0f7ba39f64fca17f1923094e5892b2fe925cfb081	espejo: no escribió el bloque esperado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4f939f377505795e5682d897ed2bfc561ec4a48c302203946859a6d9500ecf23	espejo: incluyó una tarea completada (no debía)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+15a80e5d1906ec23963b4a0fd1e3c35a2896cd793053118e759d3eb38fd43134	espejo: pisó la prosa	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+753ea430adcce72b68795168bfa23ba653dca135bbc5a9a6a944d2443ce367c5	espejo: no idempotente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+54c96226bb16df0f0a470c7ade3994a1bb81a8d77334a489b8a7be8ae1ae125e	espejo: no recuperó la carpeta viva tras la rotación de session_id	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b843621f76508a525738329240f2479f7269e9b078ae28b8034a1f14f82abbd0	espejo: NO actualizó el bloque existente al cambiar el TaskList (bug awk-newline)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+00214bb1b3896b64f542c08d5bd8f7b28a1a310b3cca455b1b825830a98ba8bd	espejo: #5 (ya completada) sigue listada tras el re-espejo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b6e279a815d12ac59d8a21f9564e76ad1fd981fb95aeda7814d561c355231d4a	espejo: se duplicó el bloque espejo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+450357d1ddb6faf5567bdac245ae737bb801968dab8b298113d64f9cd220626f	espejo: pisó la prosa al re-espejar	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+16ccc50c846e9c6812152d0f45a36cd0d76fda6f21a442fd1659cb5b0dc22009	espejo: el sync real emitió mensaje o no actualizó el bloque; got: $em3_out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b126997e0b8f3ad9a7e387453491148b977c64ed3ed39917fabc062e0c6610dc	espejo: pisó un bloque no-vacío con uno vacío (anti-clobber roto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1bdb6bb478e5f9e7f07a14b0e8062dde5c4dfc366b7b107d734134b88da036c6	espejo D1: PÉRDIDA DE DATOS — la marca en prosa movió ini_ln y borró lo curado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2ca0b5fc3d9c7683edf8e65b15f4d2dc1a9a534ad56db9c630bc99f364b8fc09	espejo D1: duplicó o perdió el marcador :start	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f408e449a9a1e8b30756a1adaf5b9c3eb79b5209e18990dd070bc3cc6fa08ea6	espejo D1 fail-safe: tocó un archivo con marcadores duplicados (riesgo de pérdida)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+aff8c4943ab10282aa2ce8c1804d0c21e53253eca71f1025fb68305b12516a0d	sembrar: no derivó el set esperado del bloque (got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fcf8c0289c87ade3de0464c67cde74e264d5a23c73bb3f7696370c3a56ac0be8	sembrar: incluyó la tarea completada #5 (no debía)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a316b0b31d6ce854f86aa3b3b40840ebe62a991ac3aaa7d66b793fc42e205cf4	espejo: carpeta directa todo-completado AÚN muestra #12 (pendiente fantasma)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9bdbb85205ab350a2d729dd6a78fe1d2e0c35e62c063b955e4f95b52a3160a85	espejo: todo-completado NO reflejó 'sin pendientes' (anti-clobber dejó stale)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bcc5b87f36ce017a0d1404270248356b54a3de5921befc88aa7cb72554ac84a8	espejo: sin bloque previo y con dos carpetas recientes, adoptó tareas ajenas	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2bb7356167f6ef6a30ca4b9f7d719f96702bac40326316adb8591cc873960e9d	espejo: fallback AMBIGUO adoptó tareas ajenas (#7/#8) → contaminó el repo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dc5855d11b111879c4d22d2e42cff67b2cacff498696affb07c80abd0a190d35	espejo: perdió la #99 propia (fallback ambiguo pisó el bloque)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6ffe9a9eb8e2f09daa012b207ff194faa28da8bb677ddfbfd8217bcebd09daa2	sembrar --write: RESUCITÓ una tarea completada (la pisó como pending)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+22c405e3791351baadf726d74a5f2695a64c41088558f5fd167a3402775cdd9b	sembrar --write: no sembró la pendiente #13 del bloque	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1543358f7c74f753220ae759330f659167e79d7c131fa9de68f18bed43091931	sembrar --write: escribió tareas en una carpeta que no es de este repo	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+6501a50b20dacbb8824abade1d3bf6048d01df2a7b13b3ea60c85d36bf40e332	sincronizar-tasklist R5-5: el slug no casó un path con \`_\`/espacio (mapeo [^A-Za-z0-9] roto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c42ea8a8c466c5bd9d9f2e6a7e29dec650f3b225cb49d20013d978ef512a5450	espejo R4#3: carpeta AJENA (sin transcript de este repo) con id #1 SOLAPADO pisó el bloque propio (el chequeo por ids no distinguía)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5361683b9d3568f893d015d196608b1fe718c8f2f118caea211ea5ab61d0c09a	espejo R4#3: perdió la tarea propia (el fallback ajeno pisó el bloque)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bbd833ff1d6cebfd2e8d7c23af4b6705990ad12ce159a8b3d3adca87114433d8	espejo R4#3: la rotación legítima (transcript presente, ids ≠) NO actualizó el espejo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+aa9b3423d67b616f5d698d005ff0fb3b43a6db1e9b7dc3675d7c8fbd2442f045	verificar-cerebro: esperaba sano/0; rc=$vrc; out=$vout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bb22017858e1f47f92c26e808c8b430591c34cb502d4e3073de08596e0d40748	verificar-cerebro: esperaba fallo/1 por cableado; rc=$vrc2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8e8e0dca844923c8b99f65ff81745c608806ebb1dfd48a86ffc5d61cc14a1999	verificar-cerebro: esperaba fallo/1 por .sh faltante	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ddcc6625f3fe04de2c07115983bca3052cbbd88940cc9abed6eae9630495284c	b6a: el hook emitió por debajo del umbral ALTO (¿volvió el goteo por escalón?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8c1b57fdadc83a7791424ba683d6a1cdfae67eb26199fc055b7e8f8ea7041c86	b6b: por debajo del umbral habló o disparó un checkpoint; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8b537f3f775e473901bac41ce80523a00f802cd7ed0ce44e71db13fa356c3dd2	b6b: al cruzar el umbral ALTO no ordenó /checkpoint y /compact; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+d4b6d13f9b185780e38d58dbfc6764a280b6e8c9344caaa2d65915f2204126ed	b6b: el andamio NO apareció al cruzar el umbral (el hook no disparó el checkpoint mecánico)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+99366dcaeb891e79a41a584e0b97469747ab036605199841293898bdc3d987f4	b6-escalada: cadencia mal (e1=$e1 · e2=$e2 · e3=$e3 · e4=$e4)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fdf31876122dcf2297008e510a4c793d2a893e522ddb690331f47732e634ec75	b6-escalada: el crítico no escaló el tono; got: $e3	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5aa8fd587cfe6ba149f413fad6b64d60c2468d2c36cb9b50b2c42695615caa48	b6-escalada: no se re-armó (e5=$e5 · e6=$e6)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e88f50bce75be725ad2b5c3672dc5b9cf9567951a8cc3965693ff27a4efa374f	b6c: no midió contra el punto de compact; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ff16191adca85df333c7f29bbda9e069801c1bf0c28ab10b5ac5c2004e76272c	b6c: perdió la ventana del modelo como dato extra; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+815fbbdbf256b49cd2e9b62692d662c305e80f890bfc75a06d440ae4ff04e78a	b6c2: override 95 a 815K no dio el aviso crítico; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2d0714aaad8a245f9c7f87e90b74ea62b2b1a5ae88d1cb8a51a1b7bf18757d38	b6c2: override 95 avisó a 700K; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6d3e89ed35001c94fb804692e366319650fec295415e13f2f66d52122d212a9a	b6c2: override 100 no dio 917K; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5533ef51d959a2c5a59607ce0989698816b92735e39dda98bcf3f32f107d56ce	b6c2: override 70 calló a 600K; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c1ef4f64c107554a5a54b56b62c9a8d4dc828937ae0bd2da6996982cbcf5f6b3	b6c2: ignoró el override del entorno; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0c40fc6f6e9e694759a0f42c72914c243311b7bce154c2fc07f80d279939bb5a	b6c3: calló un corte real lejos del calculado; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a06beca20233d02cffbd5b8f9e5d0f6225b9835503127e145b267aa5d34fdc31	b6c3: avisó con un corte real que cuadra; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+afc916ad15561b7f882d46e46292ece459db46ebb9a74b50170088418a1bdb53	b6c3: no emitió el aviso; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c0d157617c30148c5010a2d3bde216d33d5c26d9f8d0df7b9c7869245d3fd909	b6c3: tomó un /compact manual como corte del CLI; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+57ae532d16403179ef21dde02e9f2f4b587db6a8d897eb21ae009fddb0688f9c	b6d: no comunicó que el auto-compact está apagado; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+cd626856f1fd9e3653e266d52403b58eeede35cb9848a8595ff0b5350ed5e830	b6d: usó autoCompactWindow como techo pese al auto-compact apagado; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9adf3ec878a85736895a256d1d204590040fbc4f621c8d8ef790dfdaf4278616	b6-ventana: [1m] mal derivado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4e3ca058e78e3c161d01d64d5ee1640127d5765deaed4ef385c3a27488b4a846	b6-ventana: un modelo desconocido inventó ventana y emitió; got: $b6v_unk	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+371ed79d776cefb88e7beca762b68a9533da99ed96aa8a4766e7ce30a39749d5	b6-ventana 1M-nativo: $nativo NO detectado como 1M	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5ed6842d5e88cce8829d5a2d924f627e119ad950c3abb62a0bb6851719effd51	b6-ventana: sonnet-4-5 derivó una ventana que no debía; got: $b6v_s45	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f76174474604d68fbaf79afc53fc9c6d2984f6cb94cc1b695b9f5dd1b060fa98	b6-invariante: inventó ventana para un modelo desconocido y emitió; got: $b6i_big	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1b2db300aedb0b3b238030bcefe1762972712f003af34243f2a580b2ca5305b4	b6-transcript: no derivó 1M del modelo del transcript; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+08f2f3924a8237e0a527ae0cd521934dfdd2bdb24791a38778836e2dc4b4f1e0	b6-transcript: settings.json pisó al modelo de runtime del transcript; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+522a04163c92ce1476f4fe46b9022a06d5cf6cab30e588a7e82abed0eb80e8fd	b6-transcript: '<synthetic>' tapó el modelo real → ventana perdida/silencio; got: $SYNMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1584e0eef48d755fe44330d3ea65b6705410c0c7b1a32e445554c4637fddc0f3	b6-escape-hatch: no respetó el override; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d9c614514946974b92589863750e2d81ee78ab2eece5152d3c6740b4bd3ba569	b6-estado-fuera: dejó un sello dentro del repo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1d859dba1b9a3c29553c77f191542d056ce6d4fe7663d610c388950c2bb8cc56	b6-estado-fuera: no encontré el sello bajo \$HOME/.claude/state/	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+48a839ecbe282634d15b5ca8b4454817d724bd11ac753195989fe9094a1eb742	b6-estado-fuera: no retiró el sello viejo dentro del repo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b37e3e36e5fb8622f30d1bc9d8b73e07e3321b0b8b980910ddb64aff0c96468d	b6-staleness: gritó el tamaño pre-compact; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+edd8998698728600e95dceea3699632c36d63e5e2ecfca4860fa0d12b9ffa25f	b6-staleness: silenció un contexto genuinamente alto; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+377a0955f5db83933f78238273c36e1a33d07f88bbdc87125caae861ff19a543	b6-robust: reaccionó sin transcript; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7e2cc263038a530936dd807a6d07a5e9e94860f6448501f3a4e1afa6d6909480	b6-robust: reaccionó sin usage; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b54b04777dd27848e232bfd53f5b8863def02ad6d390110a57ae18599f180e09	b6-robust: contó el usage del subagente; got: $ACMSG	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b992de6ecc28f5558bda3e52fe1b49b25a072bd9c6ea59602a5a591cadb301f8	b6-robust F3: el debounce se pisó entre sesiones (a=$f3a · b=$f3b · c=$f3c)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4d350eeba425ee8a69eed43c96443f6aa41cc56dc2829a1839bfc572332d5d86	b6-cuota: no emitió la línea de cuota; got: $q1	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9e35455df99c399f0008f41a2f381f4b947625415fbebed1c2ee1d1e075b9c9c	b6-cuota: falta la línea de contexto; got: $q1	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8a0cdc29605ac7e3b0ea4ba87cac650441939da6b452560d41240dc6c69ee3c0	b6-cuota: re-emitió sin cruzar banda nueva	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6384db7567ba574b13d8b8c519fbd4ee6ac335d3e17a9dd7da409f311f293960	b6-cuota: calló al cruzar el 95% de la ventana de 5h	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8d6840aeec52a626e978b6c3650c689caaf5068c90ebdbd11479bc7f66ab30f0	b6-cuota: no re-armó al cambiar resets_at	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+434257d658a59479d46c379302765280ecf8480fb0f771fbb25c1aac6df173ab	b6-cuota: no disparó por la semanal	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e71db54bd73ecd66cfc5aaf2864904b9f74bdfdbdd35a00734de7df0291b8fbe	b6-cuota: no usó el snapshot refrescado por el fetch forzado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ed43d1bfc8012254e88ce2c6ebec624638940f12e6d8f53fa39dca0d8533eb7a	b6-cuota: habló con snapshot rancio y sin fetch disponible	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8e6080c30f50b3772bc46694f6ae31d60789c61f4fca55b3e7b342152e98650a	b6-cuota: no relanzó con fetched_at viejo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6f96e250171ebcb9104ced9814021ba8fc70fa4dd8c968dcb464857b366235e6	b6-cuota: relanzó pese a que el fetch corrió hace <30 min (maltrato)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a1cf1d6b200cc22085890b9a220b61abed3c9b0c8e32fb002120abc095fe5645	b6-cuota: relanzó el fetch pese a haberlo forzado hace <5 min	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+98ab8595eac285dc1df18d314531d6549cffab14bf94fca249019d42292fe865	b6-cuota (d.2): no avisó del dato stale; got: $qSD1	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c4041d80d5ad2f2040e4053721a474070a75a8186bc6d97f4db6d091c66f3f34	b6-cuota (d.2): repitió el aviso «sin datos» en el mismo episodio	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4018c2eb0888f2802d6d82e23480e4d73f70eb806f1ae0b0132b503e56e95254	b6-cuota (d.2): no re-armó el aviso tras el dato fresco	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fd3c69102847dc04d91d68a1665463685ce92c15966c327bdf9973d4e11c161d	b6-cuota (d.2): avisó «sin datos» en una máquina sin widget	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9444a18f47162e0f54ad8c683d575207121ea9d514a326f71ce8b98a3fde3fd1	b6-cuota (apagado): relanzó el fetch con el widget apagado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a094927ca335a42b7c0221bd55b8fd822e71d86db617eecce52e1ff9262f311d	b6-cuota (apagado): avisó «sin datos» con el widget apagado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24

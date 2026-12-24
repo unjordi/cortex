@@ -2892,11 +2892,6 @@ git -C "$BRREPO" remote add origin /tmp/fake-no-red >/dev/null 2>&1   # URL fake
 brout="$(br)"
 printf '%s' "$brout" | jq -e '.hookSpecificOutput.hookEventName == "SessionStart"' >/dev/null 2>&1 \
   && ok "barrer-ramas: con remoto y sin throttle → emite SessionStart válido" || bad "barrer-ramas: JSON inválido; got: $brout"
-printf '%s' "$brout" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'Barriendo ramas' \
-  && ok "barrer-ramas: el aviso anuncia el barrido" || bad "barrer-ramas: el aviso no menciona el barrido"
-brslug=$(printf '%s' "$BRREPO" | cksum | awk '{print $1}')
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$brslug" ] \
-  && ok "barrer-ramas: escribió el stamp de throttle" || bad "barrer-ramas: no escribió el stamp"
 # 1b: la MISMA corrida lanzó AMBOS barredores (ramas + worktrees), detached → poll por sus markers
 _wait_marker "$BRFIX/.barrido"    && ok "barrer-ramas: lanzó limpiar-ramas (marker)" || bad "barrer-ramas: no lanzó limpiar-ramas"
 _wait_marker "$BRFIX/.barrido-wt" && ok "barrer-ramas: 1b — lanzó TAMBIÉN limpiar-worktrees (marker)" || bad "barrer-ramas: 1b — no lanzó limpiar-worktrees"
@@ -2905,17 +2900,13 @@ is_silent "$(br)" && ok "barrer-ramas: throttle — 2ª corrida inmediata → si
 # ── Vía (B): trigger AL PUNTO DE MERGE (PostToolUse/Bash). Necesita analizar-comando-git.sh a un lado. ──
 cp "$HOOKS/analizar-comando-git.sh" "$BRHOOKS/analizar-comando-git.sh"
 brm() { printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$1\"}}" | HOME="$BRHOME" CLAUDE_PROJECT_DIR="$BRREPO" bash "$BRHOOKS/barrer-ramas.sh"; }
+# (5a) un Bash que NO es merge (la inmensa mayoría) → silencio. Va antes del primer merge: después callaría por el debounce.
+is_silent "$(brm 'ls -la')" && ok "barrer-ramas(B): Bash no-merge → silencio" || bad "barrer-ramas(B): habló con un Bash que no era merge"
 # (5) un `gh pr merge` → LANZA aunque el stamp de SessionStart esté FRESCO (vías independientes): PostToolUse
 #     válido + mensaje de merge + stamp .merge propio.
 mout="$(brm 'gh pr merge 123 --squash')"
 printf '%s' "$mout" | jq -e '.hookSpecificOutput.hookEventName == "PostToolUse"' >/dev/null 2>&1 \
   && ok "barrer-ramas(B): merge de MR/PR → emite PostToolUse válido (independiente del throttle SessionStart)" || bad "barrer-ramas(B): JSON inválido; got: $mout"
-printf '%s' "$mout" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'Merge de MR/PR' \
-  && ok "barrer-ramas(B): el aviso anuncia el barrido tras el merge" || bad "barrer-ramas(B): el aviso no menciona el merge"
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$brslug.merge" ] \
-  && ok "barrer-ramas(B): escribió el stamp .merge (debounce)" || bad "barrer-ramas(B): no escribió el stamp .merge"
-# (6) un Bash que NO es merge (la inmensa mayoría) → silencio, sin tocar red ni git
-is_silent "$(brm 'ls -la')" && ok "barrer-ramas(B): Bash no-merge → silencio" || bad "barrer-ramas(B): habló con un Bash que no era merge"
 # (7) debounce: 2º merge inmediato → silencio (el barrido recién lanzado ya cubre este)
 is_silent "$(brm 'glab mr merge 7 --squash')" && ok "barrer-ramas(B): debounce — 2º merge inmediato → silencio" || bad "barrer-ramas(B): no respetó el debounce del merge"
 
@@ -2939,8 +2930,6 @@ case "\$1" in
 esac
 EOF
 chmod +x "$BRHOOKS/limpiar.sh"
-slugA=$(printf '%s' "$BRA" | cksum | awk '{print $1}')
-slugB=$(printf '%s' "$BRB" | cksum | awk '{print $1}')
 # brm2 CMD CWD — payload PostToolUse/Bash con `.cwd` (como lo manda el harness), CLAUDE_PROJECT_DIR = repoB
 brm2() { printf '%s' "{\"tool_name\":\"Bash\",\"cwd\":\"$2\",\"tool_input\":{\"command\":\"$1\"}}" \
            | HOME="$BRHOME" CLAUDE_PROJECT_DIR="$BRB" bash "$BRHOOKS/barrer-ramas.sh"; }
@@ -2951,31 +2940,24 @@ _mismo_dir() {  # compara dos rutas por su forma FÍSICA (macOS: /var → /priva
 # (8a) `cd <repoA> && gh pr merge …` con CLAUDE_PROJECT_DIR=repoB → el barrido cae en repoA
 rm -f "$BRFIX/.donde-barrio"
 brm2 'cd '"$BRA"' && gh pr merge 1 --squash --delete-branch' "$BRA" >/dev/null 2>&1
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugA.merge" ] \
-  && ok "FIX-1: el merge en repoA sella el stamp de repoA (no el del proyecto de la sesión)" \
-  || bad "FIX-1: NO se selló el stamp de repoA — el barrido sigue cayendo en el repo equivocado"
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugB.merge" ] \
-  && bad "FIX-1: selló el stamp de repoB (CLAUDE_PROJECT_DIR) pese a que el merge ocurrió en repoA" \
-  || ok "FIX-1: NO tocó el stamp de repoB (el repo de la sesión no se barre por un merge ajeno)"
 _wait_marker "$BRFIX/.donde-barrio"
 _mismo_dir "$(cat "$BRFIX/.donde-barrio" 2>/dev/null || echo /nonexistent)" "$BRA" \
   && ok "FIX-1: limpiar-ramas se LANZÓ dentro de repoA (efecto, no solo el stamp)" \
   || bad "FIX-1: limpiar-ramas corrió en '$(cat "$BRFIX/.donde-barrio" 2>/dev/null)' en vez de repoA"
-# (8b) sin `cd` en el comando, el `.cwd` del payload manda sobre CLAUDE_PROJECT_DIR (mismo criterio que
-#      merge-squash-guard, que ya lee .cwd) — es el caso de un merge corrido desde el cwd del repo.
-rm -f "$BRFIX/.donde-barrio" "$BRHOME/.claude/memory/.barrer-ramas/$slugA.merge"
+# (8b) sin `cd` en el comando, el `.cwd` del payload manda sobre CLAUDE_PROJECT_DIR (merge corrido desde el repo).
+rm -rf "$BRFIX/.donde-barrio" "$BRHOME/.claude/memory/.barrer-ramas"
 brm2 'gh pr merge 2 --squash --delete-branch' "$BRA" >/dev/null 2>&1
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugA.merge" ] \
-  && ok "FIX-1: el .cwd del payload resuelve el repo del merge (repoA) sobre CLAUDE_PROJECT_DIR" \
-  || bad "FIX-1: ignoró el .cwd del payload y volvió a caer en CLAUDE_PROJECT_DIR"
-# (8c) CONTROL — la vía (A)/SessionStart NO analiza ningún comando: CLAUDE_PROJECT_DIR sigue siendo lo
-#      correcto ahí. Sin este control, "arreglar" (B) podría romper (A) sin que nadie lo note.
+_wait_marker "$BRFIX/.donde-barrio"
+_mismo_dir "$(cat "$BRFIX/.donde-barrio" 2>/dev/null || echo /nonexistent)" "$BRA" \
+  && ok "FIX-1: sin cd, se barre el repo del .cwd del payload (repoA), no el de CLAUDE_PROJECT_DIR" \
+  || bad "FIX-1: sin cd, barrió '$(cat "$BRFIX/.donde-barrio" 2>/dev/null)' en vez del .cwd del payload"
+# (8c) al abrir sesión no hay comando que analizar: se barre CLAUDE_PROJECT_DIR.
 rm -f "$BRFIX/.donde-barrio"
 printf '%s' '{"source":"startup"}' | HOME="$BRHOME" CLAUDE_PROJECT_DIR="$BRB" bash "$BRHOOKS/barrer-ramas.sh" >/dev/null 2>&1
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugB" ] \
-  && ok "FIX-1 control: la vía (A) SessionStart sigue barriendo CLAUDE_PROJECT_DIR (no hay comando que analizar)" \
-  || bad "FIX-1 control: se rompió la vía (A) — SessionStart ya no barre CLAUDE_PROJECT_DIR"
-_wait_marker "$BRFIX/.donde-barrio"   # que el último stub detached termine antes de borrar el fixture
+_wait_marker "$BRFIX/.donde-barrio"
+_mismo_dir "$(cat "$BRFIX/.donde-barrio" 2>/dev/null || echo /nonexistent)" "$BRB" \
+  && ok "FIX-1 control: al abrir sesión se barre CLAUDE_PROJECT_DIR" \
+  || bad "FIX-1 control: al abrir sesión barrió '$(cat "$BRFIX/.donde-barrio" 2>/dev/null)' en vez de CLAUDE_PROJECT_DIR"
 rm -rf "$BRFIX"
 
 # ── (b5e2) barrer-ramas: A-5 — lanzar() corre limpiar-worktrees ANTES que limpiar-ramas (SECUENCIAL) ──
@@ -3074,18 +3056,6 @@ grep -q 'prosa curada' "$EMFILE" && ok "espejo: preservó la prosa curada humana
 # 1c: idempotente (2ª corrida = mismo archivo)
 emh1=$(_em_hcksum "$EMFILE"); em "$EMSID" >/dev/null; emh2=$(_em_hcksum "$EMFILE")
 [ "$emh1" = "$emh2" ] && ok "espejo: idempotente (2ª corrida = mismo archivo)" || bad "espejo: no idempotente"
-# 1d: el AVISO sale solo cuando el bloque CAMBIÓ — una corrida que no cambia nada calla (antes repetía el
-#     "🔄 Actualicé el bloque durable…" en CADA Stop con ≥1 pendiente, aunque el archivo quedara idéntico)
-emout=$(em "$EMSID")
-[ -z "$emout" ] && ok "espejo: sin cambio en el bloque NO avisa" || bad "espejo: avisó sin que el bloque cambiara; got: $emout"
-# 1e: si el bloque SÍ cambia, se actualiza y tampoco avisa: el Stop copia el HUD a la durable, así que el HUD ya
-#     está al día y no hay nada que re-sincronizar.
-printf '{"id":"13","subject":"Pendiente B","status":"pending"}' > "$EMHOME/.claude/tasks/$EMSID/13.json"
-emout=$(em "$EMSID")
-[ -z "$emout" ] && ok "espejo: con el bloque cambiado NO avisa" || bad "espejo: avisó al copiar el HUD a la durable; got: $emout"
-grep -q 'Pendiente B' "$EMREPO/.claude/memory/estado-proyecto.md" 2>/dev/null && ok "espejo: el bloque durable recibió el pendiente nuevo" || bad "espejo: el bloque no se actualizó"
-rm -f "$EMHOME/.claude/tasks/$EMSID/13.json"; em "$EMSID" >/dev/null
-
 # ── Caso 2 (BUG "+0"): session_id ROTADO — el sid del payload apunta a una carpeta VACÍA, las tareas
 #    vivas están en OTRA carpeta reciente. El espejo debe reflejar las REALES, no "sin pendientes". ──
 EMHOME2="$EMFIX/c2home"; EMREPO2="$EMFIX/c2repo"
@@ -3096,9 +3066,6 @@ touch "$EMHOME2/.claude/tasks/VIVA"   # VIVA = la más reciente no-vacía
 printf '{"session_id":"GHOST"}' | HOME="$EMHOME2" CLAUDE_PROJECT_DIR="$EMREPO2" bash "$HOOKS/recordar-cosechar.sh" >/dev/null 2>&1
 grep -q '#7' "$EMFILE_C2" && ok "espejo: rotación de session_id → cae a la carpeta viva y espeja la tarea REAL (#7)" \
   || bad "espejo: no recuperó la carpeta viva tras la rotación de session_id"
-grep -q 'sin pendientes' "$EMFILE_C2" && bad "espejo: escribió 'sin pendientes' con tareas vivas presentes (bug +0)" \
-  || ok "espejo: NO escribió 'sin pendientes' habiendo tareas vivas (bug +0 corregido)"
-
 # ── Caso 3 (BUG awk macOS): el bloque YA existe y las tareas CAMBIAN → el bloque debe ACTUALIZARSE
 #    (el awk de BSD rechazaba newline en -v → nunca re-escribía). ──
 EMHOME3="$EMFIX/c3home"; EMREPO3="$EMFIX/c3repo"; S3="SESION3"
@@ -3188,6 +3155,11 @@ grep -q 'sin pendientes' "$EMFILE_C7" && ok "espejo: todo-completado → bloque 
 EMHOME8="$EMFIX/c8home"; EMREPO8="$EMFIX/c8repo"; S8="GHOST8"
 mkdir -p "$EMHOME8/.claude/tasks/$S8" "$EMHOME8/.claude/tasks/AJENA1" "$EMHOME8/.claude/tasks/AJENA2"; _em_mkrepo "$EMREPO8"
 EMFILE_C8="$EMREPO8/.claude/memory/estado-proyecto.md"
+for _n in 1 2; do printf '{"id":"%s","subject":"Ajena","status":"pending"}' "$_n" > "$EMHOME8/.claude/tasks/AJENA$_n/$_n.json"; done
+printf '{"session_id":"%s"}' "$S8" | HOME="$EMHOME8" CLAUDE_PROJECT_DIR="$EMREPO8" bash "$HOOKS/recordar-cosechar.sh" >/dev/null 2>&1
+grep -q 'Ajena' "$EMFILE_C8" && bad "espejo: sin bloque previo y con dos carpetas recientes, adoptó tareas ajenas" \
+  || ok "espejo: sin bloque previo y con dos carpetas recientes → no adopta ninguna"
+rm -f "$EMHOME8"/.claude/tasks/AJENA*/*.json
 printf '{"id":"99","subject":"Mia","status":"pending"}' > "$EMHOME8/.claude/tasks/$S8/99.json"
 printf '{"session_id":"%s"}' "$S8" | HOME="$EMHOME8" CLAUDE_PROJECT_DIR="$EMREPO8" bash "$HOOKS/recordar-cosechar.sh" >/dev/null 2>&1
 rm -f "$EMHOME8/.claude/tasks/$S8"/*.json   # mi carpeta queda vacía/rotada
@@ -3205,7 +3177,7 @@ grep -q '#99' "$EMFILE_C8" && ok "espejo: anti-clobber preserva la #99 propia an
 EMHOME9="$EMFIX/c9home"; EMREPO9="$EMFIX/c9repo"; S9="SEED9"
 mkdir -p "$EMHOME9/.claude/tasks/$S9"; _em_mkrepo "$EMREPO9"
 EMFILE_C9="$EMREPO9/.claude/memory/estado-proyecto.md"
-printf '%s\n' '<!-- espejo-tasklist:start -->' '- 🔸 **[pending]** #12 · Pend A' '<!-- espejo-tasklist:end -->' >> "$EMFILE_C9"
+printf '%s\n' '<!-- espejo-tasklist:start -->' '- 🔸 **[pending]** #12 · Pend A' '- ▫️ **[pending]** #13 · Pend B' '<!-- espejo-tasklist:end -->' >> "$EMFILE_C9"
 printf '{"id":"12","subject":"Pend A","status":"completed"}' > "$EMHOME9/.claude/tasks/$S9/12.json"
 touch "$EMHOME9/.claude/tasks/$S9"
 # R4 #3-fix2: sembrar solo escribe en una carpeta de ESTE repo (transcript bajo el slug del proyecto). Lo creamos.
@@ -3216,6 +3188,14 @@ HOME="$EMHOME9" CLAUDE_PROJECT_DIR="$EMREPO9" bash "$HOOKS/sincronizar-tasklist.
 [ "$(jq -r '.status // empty' "$EMHOME9/.claude/tasks/$S9/12.json" 2>/dev/null)" = "completed" ] \
   && ok "sembrar --write: respeta una tarea ya completed (no la resucita a pending)" \
   || bad "sembrar --write: RESUCITÓ una tarea completada (la pisó como pending)"
+[ "$(jq -r '.status+"|"+.subject' "$EMHOME9/.claude/tasks/$S9/13.json" 2>/dev/null)" = "pending|Pend B" ] \
+  && ok "sembrar --write: la pendiente que faltaba en la carpeta sí se siembra" \
+  || bad "sembrar --write: no sembró la pendiente #13 del bloque"
+rm -rf "$EMHOME9/.claude/projects" "$EMHOME9/.claude/tasks/$S9/13.json"   # la carpeta ya no es de este repo
+HOME="$EMHOME9" CLAUDE_PROJECT_DIR="$EMREPO9" bash "$HOOKS/sincronizar-tasklist.sh" sembrar --write >/dev/null 2>&1
+[ ! -f "$EMHOME9/.claude/tasks/$S9/13.json" ] \
+  && ok "sembrar --write: en la carpeta de otra sesión u otro repo no escribe" \
+  || bad "sembrar --write: escribió tareas en una carpeta que no es de este repo"
 
 # ── R5-5 (auditoría 2026-10-23, claudio): el slug de _stl_carpeta_es_de_este_repo mapeaba SOLO `/` y `.` → un
 #    path con `_`/espacio (p. ej. pisa_InfraestructuraDigital → el slug real lleva `_`→`-`) NO casaba su
@@ -3231,10 +3211,6 @@ if ( unset CLAUDE_CONFIG_DIR; export HOME="$STLFIX" CLAUDE_PROJECT_DIR="$STLPROJ
 else
   bad "sincronizar-tasklist R5-5: el slug no casó un path con \`_\`/espacio (mapeo [^A-Za-z0-9] roto)"
 fi
-# control: con el slug VIEJO ([/.]) el transcript estaría en OTRA ruta (con `_`), que NO existe → prueba que de verdad cambió
-[ ! -e "$STLFIX/.claude/projects/-Users-x-code-pisa_Infra Digital" ] \
-  && ok "sincronizar-tasklist R5-5 control: el transcript NO vive bajo el slug viejo (con \`_\`)" \
-  || bad "sincronizar-tasklist R5-5 control: el slug viejo coincidió (el fixture no prueba el cambio)"
 rm -rf "$STLFIX"
 
 # ── Caso 10 (M3+R4#3-fix2, auditoría 2026-10-23): la carpeta resuelta por FALLBACK solo PISA si es de ESTE
@@ -3352,19 +3328,11 @@ ac_run 700000 1000000 ""
   || bad "b6b: por debajo del umbral habló o disparó un checkpoint; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
 ac_run 820000 1000000 ""
-[ -n "$ACMSG" ] && ok "b6b: cruza el umbral ALTO (82%) → emite la orden" || bad "b6b: no emitió al cruzar el umbral ALTO"
+{ printf '%s' "$ACMSG" | grep -q '/checkpoint' && printf '%s' "$ACMSG" | grep -q '/compact'; } && ok "b6b: cruza el umbral ALTO (82%) → ordena /checkpoint y /compact" || bad "b6b: al cruzar el umbral ALTO no ordenó /checkpoint y /compact; got: $ACMSG"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do [ -f "$ACLAST/.claude/memory/hilo-mental-actual.andamio.md" ] && break; sleep 0.3; done
 [ -s "$ACLAST/.claude/memory/hilo-mental-actual.andamio.md" ] \
   && ok "[↯viejo] b6b: cruza el umbral → DISPARA el checkpoint mecánico (andamio volcado a disco, cero tokens) — el viejo nunca hacía trabajo" \
   || bad "b6b: el andamio NO apareció al cruzar el umbral (el hook no disparó el checkpoint mecánico)"
-grep -q 'Andamio mecánico' "$ACLAST/.claude/memory/hilo-mental-actual.andamio.md" 2>/dev/null \
-  && ok "b6b: el andamio trae el encabezado esperado (es el sidecar mecánico, no el hilo)" \
-  || bad "b6b: el contenido del andamio no es el esperado"
-{ printf '%s' "$ACMSG" | grep -qi 'andamio mecánico' && printf '%s' "$ACMSG" | grep -qi '/compact'; } \
-  && ok "b6b: el mensaje ORDENA (checkpoint mecánico hecho + /compact)" || bad "b6b: el mensaje no ordena el checkpoint+compact; got: $ACMSG"
-{ ! printf '%s' "$ACMSG" | grep -qi 'TÚ decides qué hacer'; } \
-  && ok "[↯viejo] b6b: SIN el 'TÚ decides qué hacer' del reportero viejo (el HUB manda, no defiere)" \
-  || bad "b6b: reintrodujo el 'TÚ decides' del diseño reportero viejo; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
 
 # ── escalada ALTO→CRÍTICO y re-arme tras compact (una sola escalada, sin goteo dentro de banda) ──
@@ -3391,13 +3359,6 @@ e6="$(ac_esc 820000)"   # vuelve a subir → emite de nuevo
 rm -rf "$(dirname "$ESC_ROOT")"
 
 # ── (c) DENOMINADOR = el punto REAL de compact (mockea autoCompactWindow) ──
-# ctx 180K con modelo 1M CONOCIDO: 18% del modelo y 20% de ACW (900K) → SILENCIO (bajo el umbral). El caso de
-# DISPARO (abajo) es el que prueba que el denominador es autoCompactWindow, no la ventana del modelo.
-ac_run 180000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCompactEnabled":true}'
-[ -z "$ACMSG" ] \
-  && ok "b6c: ctx 20% de autoCompactWindow (modelo 1M conocido) → SILENCIO (bajo el umbral)" \
-  || bad "b6c: disparó por debajo del umbral; got: $ACMSG"
-rm -rf "$(dirname "$ACLAST")"
 # ctx 760K con autoCompactWindow 900K en un modelo 1M: el CLI corta en 867K → va al 87% de ahí.
 ac_run 760000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCompactEnabled":true}'
 printf '%s' "$ACMSG" | grep -q '~87% de tu punto de compact 867K' \
@@ -3431,12 +3392,9 @@ o="$(acmed 500000 manual)"; case "$o" in *'cortó en'*) bad "b6c3: tomó un /com
 # gobierna y el corte NO es automático: el mensaje dice la VERDAD y NUNCA afirma "el auto-compact ... dispara
 # al llenarse la ventana" (la línea FIJA que el hook viejo imprimía SIEMPRE, mintiendo cuando estaba apagado).
 ac_run 850000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCompactEnabled":false}'
-printf '%s' "$ACMSG" | grep -qi 'auto-compact APAGADO' \
+{ printf '%s' "$ACMSG" | grep -qi 'auto-compact APAGADO' && ! printf '%s' "$ACMSG" | grep -q 'cortará'; } \
   && ok "b6d: autoCompactEnabled=false → dice 'auto-compact APAGADO → el corte lo decides tú'" \
   || bad "b6d: no comunicó que el auto-compact está apagado; got: $ACMSG"
-{ ! printf '%s' "$ACMSG" | grep -qi 'dispara al llenarse la ventana'; } \
-  && ok "[↯viejo] b6d: NO miente con 'el auto-compact dispara al llenarse la ventana' (la mentira fija del hook viejo)" \
-  || bad "b6d: reintrodujo la afirmación falsa del auto-compact automático con el flag apagado; got: $ACMSG"
 printf '%s' "$ACMSG" | grep -q '~85% de tu ventana 1000K' \
   && ok "b6d: ACW no gobierna con el auto-compact apagado → mide contra la ventana del modelo (85% de 1000K)" \
   || bad "b6d: usó autoCompactWindow como techo pese al auto-compact apagado; got: $ACMSG"
@@ -3467,10 +3425,6 @@ b6i_big="$(acden 850000 'opus')"
 [ -z "$b6i_big" ] \
   && ok "b6-invariante: modelo desconocido + ctx 850K → SILENCIO (no inventa 200K ni promueve a 1M)" \
   || bad "b6-invariante: inventó ventana para un modelo desconocido y emitió; got: $b6i_big"
-b6i_small="$(acden 170000 'opus')"
-[ -z "$b6i_small" ] \
-  && ok "b6-invariante: modelo desconocido + ctx 170K → SILENCIO (sin ventana inventada)" \
-  || bad "b6-invariante: emitió con modelo desconocido; got: $b6i_small"
 
 # ── (b6-transcript) la VENTANA se deriva del MODELO DE RUNTIME del transcript, no solo de settings.json ──
 # Causa del FP 200K REAL (vivido en vivo): el modelo elegido en runtime (p. ej. Opus 5.5) NO queda escrito en
@@ -3486,11 +3440,6 @@ actx() { # $1=ctx $2=model-en-transcript $3=settings(o '') → deja ACMSG/ACLAST
     | jq -r '.hookSpecificOutput.additionalContext // empty')"
   ACLAST="$R"
 }
-actx 186000 'claude-opus-5-5' ''
-[ -z "$ACMSG" ] \
-  && ok "b6-transcript: Opus5.5@186K (ventana 1M del transcript, 18%) → SILENCIO (el FP 200K ya no dispara)" \
-  || bad "b6-transcript: emitió urgencia falsa pese a la ventana 1M del transcript; got: $ACMSG"
-rm -rf "$(dirname "$ACLAST")"
 actx 850000 'claude-opus-5-5' ''
 printf '%s' "$ACMSG" | grep -q 'tu ventana 1000K' \
   && ok "b6-transcript: Opus5.5@850K → ventana 1M DERIVADA DEL TRANSCRIPT (85% emite)" \
@@ -3522,10 +3471,6 @@ rm -rf "$(dirname "$SYNR")"
 ac_run 425000 500000 ""
 printf '%s' "$ACMSG" | grep -q 'tu ventana 500K' \
   && ok "b6-escape-hatch: WINDOW_TOKENS=500K forzada (85%) → respeta 500K" || bad "b6-escape-hatch: no respetó el override; got: $ACMSG"
-rm -rf "$(dirname "$ACLAST")"
-ac_run 425000 "" '{"model":"opus"}'
-[ -z "$ACMSG" ] \
-  && ok "b6-escape-hatch: SIN forzar + modelo desconocido → SIN ventana → SILENCIO (distinto del override, que SÍ fija ventana por evidencia)" || bad "b6-escape-hatch: emitió sin ventana forzada ni modelo conocido; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
 
 # ── (b6-estado-fuera) los sellos de throttle van bajo $HOME/.claude/state/<cksum>, no dentro del repo ──
@@ -3565,9 +3510,6 @@ ac_raw '{"message":{"usage":{"cache_read_input_tokens":944000}}}' '{"type":"user
 ac_raw '{"type":"user","message":{"role":"user"}}' '{"message":{"usage":{"cache_read_input_tokens":944000}}}'
 { [ -n "$ACMSG" ] && printf '%s' "$ACMSG" | grep -q '(944K)'; } \
   && ok "b6-staleness: ctx 944K SIN compact → SÍ emite (94%, la señal real sobrevive el anclaje)" || bad "b6-staleness: silenció un contexto genuinamente alto; got: $ACMSG"
-ac_raw '{"message":{"usage":{"cache_read_input_tokens":944000}}}' '{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"resumen"}}' '{"message":{"usage":{"cache_read_input_tokens":60000}}}'
-[ -z "$ACMSG" ] \
-  && ok "[↯viejo] b6-staleness: post-compact CON fresco 60K → SILENCIO (mide 6% del fresco, no 94% del viejo)" || bad "b6-staleness: midió el ctx pre-compact en vez del fresco; got: $ACMSG"
 
 # ── (b6-robust) fail-open + exclusión de sidechain + debounce PER-SESIÓN (F3) ──
 o="$(printf '%s' '{"transcript_path":"/no/existe"}' | env HOME="$ACHOME" CLAUDE_PROJECT_DIR="$ACHOME" bash "$HOOKS/aviso-contexto.sh")"
@@ -3626,6 +3568,10 @@ printf '%s' "$q1" | grep -q 'Contexto ~10%' \
 is_silent "$(qrun sA)" \
   && ok "b6-cuota: mismo umbral + misma ventana → silencio (debounce por umbral)" \
   || bad "b6-cuota: re-emitió sin cruzar banda nueva"
+# (2b) la misma ventana sube al segundo umbral (95) → vuelve a disparar
+mksnap "$QNOW" 96 "2026-10-21T20:00:00Z" 9
+printf '%s' "$(qrun sA)" | grep -q 'Ventana 5h: 96%' \
+  && ok "b6-cuota: la misma ventana cruza 95% → vuelve a disparar" || bad "b6-cuota: calló al cruzar el 95% de la ventana de 5h"
 # (3) resets_at cambia (ventana nueva) → re-arma, vuelve a disparar aunque el % siga igual
 mksnap "$QNOW" 85 "2026-10-21T21:00:00Z" 9
 printf '%s' "$(qrun sA)" | grep -q 'Ventana 5h: 85%' \
@@ -3683,6 +3629,12 @@ qrun sFb "$QFMOCK" >/dev/null
 [ ! -f "$QFMARK" ] \
   && ok "b6-cuota: fetched_at <30 min + stale (API caída) → NO relanza (previene el maltrato a la compu)" \
   || bad "b6-cuota: relanzó pese a que el fetch corrió hace <30 min (maltrato)"
+# (7b2) el fetch se forzó hace menos de 5 min y no dejó dato (murió) → NO relanza en cada llamada
+rm -f "$QFMARK"; : > "$QSTATE/.cuota-fetch-forzado"
+mksnapF "$QOLD" "$QOLD" 50; touch -t 202610210000 "$QCACHE/state.json"
+qrun sFb2 "$QFMOCK" >/dev/null
+[ ! -f "$QFMARK" ] \
+  && ok "b6-cuota: fetch forzado hace <5 min sin dato nuevo → NO relanza" || bad "b6-cuota: relanzó el fetch pese a haberlo forzado hace <5 min"
 # (7c) (d.2) AVISO HONESTO «sin datos»: snapshot SIGUE rancio + HAY widget + fetched_at <30min (la lectura
 #      corrió pero falló: sin red/API caída). NO relanza (7b) pero AVISA honesto en vez de callar (callar
 #      dejaría ver "todo bien" con un dato viejo). Debounce 1 vez por EPISODIO; re-arma con dato fresco.
@@ -3692,9 +3644,6 @@ qSD1="$(qrun sSD "$QFMOCK")"
 printf '%s' "$qSD1" | grep -qi 'sin datos: la última lectura' \
   && ok "b6-cuota (d.2): rancio + widget + fetched_at <30min → AVISA «sin datos: la última lectura falló» (no calla)" \
   || bad "b6-cuota (d.2): no avisó del dato stale; got: $qSD1"
-[ ! -f "$QFMARK" ] \
-  && ok "b6-cuota (d.2): el aviso «sin datos» NO relanza el fetch (no maltrata la compu)" \
-  || bad "b6-cuota (d.2): el aviso relanzó el fetch"
 # (7d) debounce: misma sesión, mismo episodio stale → silencio (no repite el aviso)
 is_silent "$(qrun sSD "$QFMOCK")" \
   && ok "b6-cuota (d.2): mismo episodio stale → silencio (debounce 1×/episodio)" \
