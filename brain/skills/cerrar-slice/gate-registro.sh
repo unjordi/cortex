@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # gate-registro.sh — el gate del registro de auditoría de pruebas (estandar-pruebas §7), extraído de
 # cerrar-slice.sh para poder probarlo en AISLAMIENTO (una historia real, no un grep del fuente).
 # cerrar-slice.sh lo SOURCEA y lo invoca antes del merge. Requiere que el llamador defina `_err` (aborta).
