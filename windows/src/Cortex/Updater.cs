@@ -320,27 +320,7 @@ internal sealed class Updater
             return false;
         }
 
-        // Script temporal: MIGRA el clon (rename claude-brain-repo→cortex-repo) si aplica, luego
-        // fuerza-alinea a origin/main (mismo patrón que bootstrap.ps1: `checkout -B main origin/main`,
-        // en vez de `merge --ff-only`, que fallaba PARA SIEMPRE si el clon quedaba en una rama leftover
-        // o con commits locales) y, SOLO si tuvo éxito, corre install.ps1 (detiene la instancia vieja
-        // soltando el lock del exe, reconstruye y relanza). Si el fetch/checkout fallan, sale sin tocar
-        // nada. Corre en su propio proceso pwsh/powershell → sobrevive a que install.ps1 mate al widget.
-        // install.ps1 se resuelve del $repo YA migrado (no del _repoPath viejo), para que apunte al
-        // nombre canónico tras el rename.
-        string script =
-            "$ErrorActionPreference = 'SilentlyContinue'\n" +
-            $"$repo = '{_repoPath.Replace("'", "''")}'\n" +
-            "$canon = Join-Path $env:LOCALAPPDATA 'cortex-repo'\n" +
-            "if ($repo -ne $canon -and (Test-Path $repo) -and -not (Test-Path $canon)) { Move-Item -LiteralPath $repo -Destination $canon; if (Test-Path $canon) { $repo = $canon } }\n" +
-            "Start-Sleep -Seconds 1\n" +
-            "git -C $repo fetch origin\n" +
-            "if ($LASTEXITCODE -ne 0) { exit 1 }\n" +
-            "git -C $repo checkout -B main origin/main\n" +
-            "if ($LASTEXITCODE -ne 0) { exit 1 }   # falló el align (p. ej. conflicto con cambios locales) → NO relanzar, app intacta\n" +
-            "& (Join-Path $repo 'windows\\install.ps1')\n";
-
-        return LaunchDetached(script, "cortex-update.ps1");
+        return LaunchDetached(GuionActualizar.DesdeClon(_repoPath), "cortex-update.ps1");
     }
 
     /// Fase 2: descarga el exe del release y hace SWAP. No necesita clon ni .NET SDK. Fail-open
@@ -356,50 +336,7 @@ internal sealed class Updater
         }
         string shortSha = _remoteFullSha.Length >= 7 ? _remoteFullSha[..7] : _remoteFullSha;
 
-        // Detachado: baja el exe a TEMP; SOLO si es válido (existe y pesa MBs) detiene el widget
-        // (suelta el lock del single-file), reemplaza el exe, reescribe version.json, refresca brain/
-        // (si hay clon), RE-CABLEA los hooks del cerebro (install-brain empaquetado, one-stop) y
-        // relanza. Si la descarga falla → exit sin tocar nada.
-        var sb = new StringBuilder();
-        sb.Append("$ErrorActionPreference='SilentlyContinue'\n");
-        sb.Append($"$url='{_assetUrl!.Replace("'", "''")}'\n");
-        sb.Append($"$exe='{exe.Replace("'", "''")}'\n");
-        sb.Append($"$repo='{_repoPath.Replace("'", "''")}'\n");
-        sb.Append($"$sha='{shortSha.Replace("'", "''")}'\n");
-        sb.Append("$dir=Split-Path $exe\n");
-        sb.Append("$tmp=Join-Path $env:TEMP 'Cortex.new.exe'\n");
-        sb.Append("Start-Sleep -Seconds 1\n");
-        sb.Append("try { Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing } catch { exit 1 }\n");
-        sb.Append("if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -lt 1000000) { exit 1 }\n");
-        sb.Append("Get-Process Cortex -ErrorAction SilentlyContinue | Stop-Process -Force\n");
-        sb.Append("Start-Sleep -Milliseconds 900\n");
-        sb.Append("Copy-Item $tmp $exe -Force\n");
-        sb.Append("if (-not $?) { Start-Process $exe; exit 1 }\n");   // copy falló → relanzo la vieja
-        sb.Append("$vj = @{ sha=$sha; date=''; repo=$repo; branch='main' } | ConvertTo-Json -Compress\n");
-        sb.Append("Set-Content -Path (Join-Path $dir 'version.json') -Value $vj -Encoding utf8\n");
-        sb.Append("if ($repo -and (Test-Path (Join-Path $repo '.git'))) {\n");
-        // Best-effort: fuerza-alinea el clon a origin/main (mismo patrón que bootstrap.ps1) en vez de
-        // `merge --ff-only`, que se quedaba fallando para siempre si el clon tenía una rama leftover o
-        // commits locales — este refresco es no-gating (SilentlyContinue), pero un align que sí converge
-        // deja el clon útil para el próximo ciclo en vez de repetir el mismo fallo indefinidamente.
-        sb.Append("  git -C $repo fetch origin; git -C $repo checkout -B main origin/main\n");
-        sb.Append("  $bsrc = Join-Path $repo 'brain'\n");
-        sb.Append("  if (Test-Path $bsrc) { Copy-Item $bsrc (Join-Path $dir 'brain') -Recurse -Force }\n");
-        sb.Append("}\n");
-        // ONE-STOP (paridad con install.sh de Mac/Linux y con la ruta git de Windows): re-cablea los
-        // HOOKS del cerebro corriendo el install-brain.ps1 EMPAQUETADO junto al exe (mismo que el
-        // botón-curita). Idempotente, sin clon ni .NET SDK (solo Git Bash). Sin esto, la ruta de
-        // descarga solo cambiaba el exe y dejaba los hooks viejos → asimetría vs los otros botones.
-        sb.Append("$bi = Join-Path $dir 'brain\\install-brain.ps1'\n");
-        sb.Append("if (Test-Path $bi) { try { & $bi } catch {} }\n");
-        // (Re)crea el acceso directo del menu Inicio, para que un install viejo (sin .lnk) lo gane al
-        // autoactualizar y para refrescar el icono/target. Best-effort. Espeja install.ps1.
-        sb.Append("$sm=[Environment]::GetFolderPath('Programs')\n");
-        sb.Append("Remove-Item (Join-Path $sm 'Claude Quota.lnk') -Force -EA SilentlyContinue\n");   // limpia el shortcut legacy (pre-rebrand)
-        sb.Append("try { $ws=New-Object -ComObject WScript.Shell; $lk=$ws.CreateShortcut((Join-Path $sm 'Cortex.lnk')); $lk.TargetPath=$exe; $lk.WorkingDirectory=$dir; $lk.IconLocation=$exe; $lk.Description='Cortex Widget'; $lk.Save() } catch {}\n");
-        sb.Append("Remove-Item $tmp -Force\n");
-        sb.Append("Start-Process $exe\n");
-        return LaunchDetached(sb.ToString(), "cortex-update-dl.ps1");
+        return LaunchDetached(GuionActualizar.DesdeRelease(_assetUrl!, exe, _repoPath, shortSha), "cortex-update-dl.ps1");
     }
 
     /// Escribe el script a un .ps1 temporal y lo lanza DETACHADO (UseShellExecute + ventana oculta),

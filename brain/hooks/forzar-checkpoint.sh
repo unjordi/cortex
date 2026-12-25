@@ -112,7 +112,7 @@ if [ "$_hc" = 1 ]; then
     if [ "$_ckts" -gt 0 ] 2>/dev/null; then
       _hilo="$MEM/hilo-mental-actual.md"
       if [ -f "$_hilo" ]; then
-        hmt=$(stat -f %m "$_hilo" 2>/dev/null || stat -c %Y "$_hilo" 2>/dev/null); case "${hmt:-}" in ''|*[!0-9]*) hmt=0 ;; esac
+        hmt=$(stat -c %Y "$_hilo" 2>/dev/null || stat -f %m "$_hilo" 2>/dev/null); case "${hmt:-}" in ''|*[!0-9]*) hmt=0 ;; esac
         [ "$hmt" -ge "$_ckts" ] && _ok=1
       fi
     else

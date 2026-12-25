@@ -342,7 +342,7 @@ _ci_veredicto() {
   if [ "$FORGE" = gh ]; then
     local out
     out="$(gh pr checks "$ID" ${REPO:+-R "$REPO"} --json bucket 2>/dev/null)"
-    if printf '%s' "$out" | jq -e 'type=="array"' >/dev/null 2>&1; then
+    if [ -n "$out" ] && printf '%s' "$out" | jq -e 'type=="array"' >/dev/null 2>&1; then
       case "$out" in '[]') echo SINCI; return 0 ;; esac            # arreglo vacío = sin checks configurados
       if printf '%s' "$out" | jq -e 'any(.[]; .bucket=="fail" or .bucket=="cancel")' >/dev/null 2>&1; then echo ROJO; return 0; fi
       if printf '%s' "$out" | jq -e 'any(.[]; .bucket=="pending")' >/dev/null 2>&1; then echo PENDIENTE; return 0; fi
@@ -359,7 +359,8 @@ _ci_veredicto() {
     # JSON válido y `.pipeline == null` (pipeline no configurado).
     local out st
     out="$(glab mr view "$ID" ${REPO:+-R "$REPO"} -F json 2>/dev/null)"
-    if ! printf '%s' "$out" | jq -e 'type=="object"' >/dev/null 2>&1; then echo INDET; return 0; fi
+    # vacío aparte: con jq 1.6 `jq -e` sin entrada sale 0 y una caída de glab pasaría por "sin CI"
+    if [ -z "$out" ] || ! printf '%s' "$out" | jq -e 'type=="object"' >/dev/null 2>&1; then echo INDET; return 0; fi
     if printf '%s' "$out" | jq -e '.pipeline == null' >/dev/null 2>&1; then echo SINCI; return 0; fi
     st="$(printf '%s' "$out" | jq -r '.pipeline.status // ""' 2>/dev/null)"
     case "$st" in

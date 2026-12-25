@@ -5,7 +5,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import * as D from './data.js';
-import {shq} from './fmt.js';
+import {comandoActualizar} from './logica.js';
 import * as K from './catalogo-cerebro.js';
 
 const SLUG = 'unjordi/cortex';
@@ -199,17 +199,6 @@ export function manualHint(u) {
     return `No puedo auto-actualizar${where}. Corre en tu terminal: ${BOOTSTRAP_ONE_LINER}`;
 }
 
-// El comando del update (el bash interno). Fuerza-alinea el clon a origin/main (patrón de bootstrap.sh;
-// migra ~/.claude-brain → ~/.cortex si hace falta) y re-corre el instalador COMPLETO (cerebro + widget)
-// en sabor GNOME. GNOME no recarga extensiones en caliente: la versión nueva carga al volver a entrar.
-export function updateCommand(repo) {
-    return `SRC=${shq(repo)}; DST=$HOME/.cortex; ` +
-        '[ "$SRC" != "$DST" ] && [ -d "$SRC" ] && [ ! -e "$DST" ] && mv "$SRC" "$DST"; ' +
-        'DIR=$DST; [ -d "$DIR/.git" ] || DIR=$SRC; ' +
-        'cd "$DIR" && git fetch origin --quiet && git checkout -B main origin/main && ' +
-        'bash "$DIR/install.sh" --gnome --no-reload-shell';
-}
-
 export async function runUpdate(ctx) {
     const u = ctx.state.upd;
     if (u.running)
@@ -224,7 +213,7 @@ export async function runUpdate(ctx) {
     ctx.refresh();
     // nohup + log, como el plasmoide: el instalador reemplaza el directorio de la extensión mientras corre.
     const r = await act('update', ['bash', '-c', `nohup bash -lc "$1" >${UPDATE_LOG} 2>&1`, 'cortex-update',
-        updateCommand(u.repoPath)]);
+        comandoActualizar(u.repoPath)]);
     u.running = false;
     if (r.ok) {
         u.message = '✓ actualizado — cierra sesión y vuelve a entrar para cargar la versión nueva';

@@ -717,6 +717,7 @@ struct PopoverView: View {
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         proc.arguments = ["-e", osa]
         try? proc.run()
+        QuotaModel.reloginPedido = Date()
     }
     private func isPlausibleEmail(_ s: String) -> Bool {
         s.range(of: "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", options: .regularExpression) != nil

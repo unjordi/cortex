@@ -61,8 +61,8 @@ compact puede perder.
 llevas ~2h de corrida, o cambias de tema. Terminar un sub-paso NO es disparador — para eso está la
 bitácora (`>>`, append, no reescribe nada).
 
-**Regla dura con su MECANISMO: al invocar el skill, MIRA el mtime del hilo** (`stat -f %m
-.claude/memory/hilo-mental-actual.md` en BSD/macOS · `stat -c %Y` en GNU; restado de `date +%s`). **Si
+**Regla dura con su MECANISMO: al invocar el skill, MIRA el mtime del hilo** (`stat -c %Y
+.claude/memory/hilo-mental-actual.md` en GNU · `stat -f %m` en BSD/macOS; restado de `date +%s`). **Si
 el último volcado fue hace menos de ~30 min, NO reescribas el hilo.** Si hay algo que asentar,
 appendéalo a `bitacora.md` (`>>`). Volver a volcar el hilo tan seguido no lo protege: lo comprime otra
 vez. (El piso cede ante un evento DURO e inaplazable: un compact ya anunciado — ahí sí revuelcas aunque

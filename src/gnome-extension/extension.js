@@ -12,6 +12,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import * as F from './lib/fmt.js';
+import * as L from './lib/logica.js';
 import * as D from './lib/data.js';
 import * as Limites from './tabs/limites.js';
 import * as Resumen from './tabs/resumen.js';
@@ -57,6 +58,7 @@ class CortexIndicator extends PanelMenu.Button {
         this._useGlobal = false;     // (e) toggle 🖥 esta máquina / ☁️ todas (stats-global.json)
         this._tabState = TABS.map(() => ({}));   // estado propio de cada pestaña (sobrevive re-renders)
         this._lastResetRefresh = 0;
+        this._lastAccountCheck = 0;
 
         this._compact = new St.BoxLayout({orientation: V, y_align: Clutter.ActorAlign.CENTER,
             style_class: 'cortex-compact'});
@@ -87,7 +89,7 @@ class CortexIndicator extends PanelMenu.Button {
         // Tick de 10 s como el Timer del plasmoide: relee el caché y adelanta el fetch si un reset ya pasó.
         this._tick = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
             this.refresh();
-            this._maybeRefreshOnReset();
+            this._maybeRefresh();
             return GLib.SOURCE_CONTINUE;
         });
     }
@@ -111,17 +113,20 @@ class CortexIndicator extends PanelMenu.Button {
         }
     }
 
-    // Anti-"% pegado": reset ya pasado + snapshot >60 s → adelanta el fetch (máx 1/min).
-    _maybeRefreshOnReset() {
-        const s = this._snapshot;
-        if (!s || !s.updated_at)
-            return;
-        const passed = (s.five_hour && F.isPast(s.five_hour.resets_at)) ||
-            (s.weekly && F.isPast(s.weekly.resets_at));
-        const age = (Date.now() - Date.parse(s.updated_at)) / 1000;
-        if (passed && age > 60 && Date.now() - this._lastResetRefresh > 60000) {
-            this._lastResetRefresh = Date.now();
+    // Adelanta la lectura sin esperar los 5 min del timer: una ventana que ya pasó su reset (máx 1/min) o una
+    // cuenta activa distinta a la del último intento (cada 30 s).
+    _maybeRefresh() {
+        const s = this._snapshot, ahora = Date.now();
+        const passed = !!s && ((s.five_hour && F.isPast(s.five_hour.resets_at)) ||
+            (s.weekly && F.isPast(s.weekly.resets_at)));
+        if (ahora - this._lastResetRefresh > 60000 && L.tocaConsultar(s, passed, ahora)) {
+            this._lastResetRefresh = ahora;
             D.forceRefresh();
+        }
+        if (!this._paused && ahora - this._lastAccountCheck > 30000) {
+            this._lastAccountCheck = ahora;
+            if (L.cambioDeCuenta(s, D.cuentaActiva()))
+                D.forceRefresh();
         }
     }
 

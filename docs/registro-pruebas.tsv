@@ -983,9 +983,6 @@ e505e6e934f848fc4467dd24faf72e9e0e0cce9878ee5c16c62ffda4265e856f	H18: fallback H
 db2cb7908894e5171fdc0861a53fd2aaa7d20534c8edf3de43e2bfd8cd03447f	contraprueba-gate: no frenó un slice con prueba nueva sin cita: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 f956ad33d3667485fb88957fdc5637a02aa3bb647c5d362e91dddef8f0088497	contraprueba-gate: frenó un slice que sí cita su contraprueba: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 46a2e0f3a3600d179f227c157c121a04aa2634f1ae8e7cb2d51507e48ec37b8e	contraprueba-gate: exigió cita a un slice sin pruebas nuevas: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-f3e50fedfbe83eb59b37256a644fcba9578c5a68917aef7832461c5000e08513	cortex-fetch FALLÓ ($_wd, $_q): $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-1a32b82085f1b8d9c8b97ee906895d1f0062b4f055131fe0e3219b054efa914d	widget macOS FALLÓ ante una lectura vieja: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-1627174829ab8321d56055585eefdff83f989a0d6be82fef56eecb0fe4da1945	widget Windows FALLÓ en su lógica: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 7f37ab4446ce2387289a410d48f8637118ccb76570be009de76cb71bb0b74292	vj: version.json SIGUE ausente del paquete instalado tras -u (rc=$VJ_RC, $(tail -1 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 2d64f92b059b3903913488fc6f0072e4b837503c43c06092bd626e676135cabf	contraprueba: la prueba buena no se vio fallar contra la base (rc=$rc): $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 097eaa94b419b5a22ee62a8e4bdfa673822b1afbd0714d7f9c213bb3ac302faf	contraprueba: la tautología no se rechazó (rc=$rc): $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
@@ -1002,3 +999,27 @@ HUECO	12	despertar-master cortaba en el primer espacio la ruta del repo principa
 HUECO	12	contraprueba.sh daba por contraprueba un comando que no se pudo ejecutar	arreglado	dio por contraprueba un comando que nunca corrió	2026-12-24
 HUECO	12	limpiar residuo --dry-run contaba dos veces los .worktrees.log	arreglado	h: --dry-run borró algo o no listó lo viejo	2026-12-24
 HUECO	12	sesion-inicio no nombraba la rama de un repo sin commits	arreglado	sesion-inicio no corrió dentro de un repo git	2026-12-24
+5ebf187740f0bb2cd66b09b348564e7b06b7a83b01a9f792d885dfb0b9aabe44	cortex-fetch FALLÓ ($_wd, $_q): $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f04fac29cd5ba1393c452adb332cce0d455a81b8e4fa471f031a03217a17b14c	widget macOS FALLÓ ante una lectura vieja: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+89660592e9d876c342b45b7b0fd22c9ae589f7004924a72f49cc7403c2f7a412	recorrido FALLÓ al instalar, reinstalar o desinstalar: $(_fallas)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+89ace288f5d9fa5685de949c28b1a7871bd0d609de7d240a94891c65f31986cd	recorrido FALLÓ con el botón de actualizar: $(_fallas)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a0a765393aae676f50a2af851237d58ac3be89da629b0b04527516aa520574de	recorrido FALLÓ al cambiar de cuenta: $(_fallas)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2baa9a7889a77f88b22d037ac11f58ea8c32063b247463370d8ea087a4b9152d	recorrido FALLÓ al llenarse el contexto: $(_fallas)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e53565dbd822ae68bfd89b5c8d5ae91e416569ccc74a5760d808dbe39089a391	recorrido FALLÓ al cerrar un slice: $(_fallas)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+00bc4f9f6e0ffe954786d6bb889b6c66e67e2f5b122296ec173d917099dbb389	recorrido FALLÓ al cambiar de máquina: $(_fallas)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f4e3b59981418e9c7695d10c1ee524aaea41466b208a2e6cf1ad458b8ab72b88	widget Windows FALLÓ en su lógica: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+HUECO	13	El botón de actualizar de Windows dejaba el cerebro nuevo en brain/brain y 🩹 seguía instalando el viejo	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
+HUECO	13	El botón de actualizar de Windows mudaba un clon propio y se atoraba con un archivo tocado a mano	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
+HUECO	13	Windows ponía el correo de la cuenta nueva sobre los números de la anterior cuando la lectura fallaba	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
+HUECO	13	El botón de actualizar de la Mac nunca migraba el clon viejo: su candado creaba ~/.cortex	arreglado	recorrido FALLÓ con el botón de actualizar	2026-12-24
+HUECO	13	El botón de actualizar de Mac, KDE y GNOME mudaba a ~/.cortex un clon propio	arreglado	recorrido FALLÓ con el botón de actualizar	2026-12-24
+HUECO	13	El botón de actualizar de GNOME se atoraba con cambios sin commitear	arreglado	recorrido FALLÓ con el botón de actualizar	2026-12-24
+HUECO	13	Con la lectura fallando, los widgets de Mac y Windows consultaban cada 10 s sin parar	arreglado	recorrido FALLÓ al cambiar de cuenta	2026-12-24
+HUECO	13	GNOME no detectaba el cambio de cuenta	arreglado	recorrido FALLÓ al cambiar de cuenta	2026-12-24
+HUECO	13	Desinstalar dejaba siete archivos en ~/.local/bin y el sello .brain-version	arreglado	recorrido FALLÓ al instalar, reinstalar o desinstalar	2026-12-24
+HUECO	13	Reinstalar sin cambios pisaba el respaldo de CLAUDE.md	arreglado	recorrido FALLÓ al instalar, reinstalar o desinstalar	2026-12-24
+HUECO	13	En Linux la sesión no despertaba sola tras el /compact: stat -f antes que stat -c	arreglado	recorrido FALLÓ al llenarse el contexto	2026-12-24
+HUECO	13	En Linux el freno del checkpoint frenaba con el checkpoint ya hecho: misma causa	arreglado	recorrido FALLÓ al llenarse el contexto	2026-12-24
+HUECO	13	fondo-por-tiempo no hacía nada con jq 1.6: $def es palabra reservada	arreglado	fpt (1): no bajó el timeout	2026-12-24
+HUECO	13	cerrar-slice tomaba una caída de glab como "sin CI" con jq 1.6	arreglado	al consultar el CI: no se detuvo por eso	2026-12-24
+HUECO	13	Con el awk de Debian y Ubuntu las pestañas Resumen y Proyectos salían vacías	arreglado	cortex-fetch FALLÓ	2026-12-24

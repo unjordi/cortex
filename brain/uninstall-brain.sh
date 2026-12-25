@@ -85,7 +85,9 @@ fi
 for h in $GLOBAL_HOOKS; do
   [ -e "$HOOKS_DIR/$h" ] && _run rm -f "$HOOKS_DIR/$h"
 done
-[ -e "$CLAUDE_DIR/agentes-costo.json" ] && _run rm -f "$CLAUDE_DIR/agentes-costo.json"
+for f in agentes-costo.json .brain-version; do
+  [ -e "$CLAUDE_DIR/$f" ] && _run rm -f "$CLAUDE_DIR/$f"
+done
 echo "ok: hooks globales + lib + config de costo ${_dmark}eliminados de $HOOKS_DIR"
 
 # ── (b) Des-cablear del settings.json SOLO las entradas de esos hooks (idempotente, jq) ──
@@ -210,4 +212,4 @@ if [ -f "$GCLAUDE" ] && grep -q 'brain:import-entorno' "$GCLAUDE" 2>/dev/null; t
 fi
 
 echo "listo: cerebro global desinstalado. Se conservaron el dashboard, el registro de"
-echo "       consentimiento de delegación y toda la memoria (datos del usuario, no instalación)."
+echo "       consentimiento de delegación, toda la memoria y CLAUDE.md.bak (datos del usuario, no instalación)."

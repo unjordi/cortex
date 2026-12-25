@@ -151,6 +151,7 @@ nada (la próxima vez vuelve a preguntar). Sin `jq` o sin snapshot fresco → se
 
 ```sh
 bash brain/test-brain.sh      # o: just test-brain
+bash brain/tests/suite-debian.sh   # la misma suite en Debian (mawk, jq 1.6, stat de GNU): antes de cada release
 ```
 
 `test-brain.sh` NO toca tu `~/.claude`: corre todo contra un `$HOME` FALSO aislado (`mktemp`, se borra
@@ -181,7 +182,7 @@ pwsh -File brain\install-brain.ps1          # Windows (delega en bash brain/inst
 # Desinstalar (idempotente; inverso EXACTO del instalador)
 bash brain/uninstall-brain.sh
 ./uninstall.sh              # widget + cerebro
-./uninstall.sh --no-brain   # solo el widget, deja el cerebro
+./uninstall.sh --no-brain   # solo el widget, deja el cerebro (y claude-session: lo usa el respaldo de masters)
 ```
 
 `uninstall-brain.sh` quita los hooks globales, `agentes-costo.json`, la skill y el bloque de normas
