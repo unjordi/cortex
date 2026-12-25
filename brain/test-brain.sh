@@ -2722,95 +2722,88 @@ b8m_run "$R4"
   || bad "b8-mig: CLAUDE.local.md quedó visible en git status (se colaría a un commit); pre_ign=$pre_ign"
 rm -rf "$B8M"
 
-# ── install-brain --limpiar-repo (retiro del cerebro por-repo) ──
-# Retira de UN repo los hooks/libs del cerebro (.sh + cableado + .brain-version) y las skills del cerebro
-# cuyo CONTENIDO coincide con la fuente; CONSERVA todo lo ajeno (hook propio, permissions, skill del
-# proyecto, skill del cerebro MODIFICADA) y NO toca memoria/estado. Plan por default; muta con --apply.
-# Falla vs el install-brain viejo (que no conoce el flag → no limpia el repo). Usa el MANIFEST/skills REALES.
-LRFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-lr.XXXXXX")"; LRR="$LRFIX/repo"
-mkdir -p "$LRR/.claude/hooks" "$LRR/.claude/skills" "$LRR/.claude/memory"
-echo '#dod' > "$LRR/.claude/hooks/dod-verificar.sh"                 # retirado del cerebro
-echo '#merge' > "$LRR/.claude/hooks/merge-develop-guard.sh"         # global del cerebro
-echo '#mio' > "$LRR/.claude/hooks/mi-hook-propio.sh"                # ajeno → se conserva
-printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/dod-verificar.sh\\""}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/merge-develop-guard.sh\\""}]},{"matcher":"Bash","hooks":[{"type":"command","command":"bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/mi-hook-propio.sh\\""}]}]},"permissions":{"allow":["Bash(ls:*)"]}}' > "$LRR/.claude/settings.json"
-mkdir -p "$LRR/.claude/hooks"; echo 'v1' > "$LRR/.claude/hooks/.brain-version"   # ubicación REAL del sello (como plantilladotnet)
-cp -R "$SCRIPT_DIR/skills/cerrar-slice" "$LRR/.claude/skills/cerrar-slice" 2>/dev/null   # idéntica a la fuente → se retira
-cp -R "$SCRIPT_DIR/skills/checkpoint" "$LRR/.claude/skills/checkpoint" 2>/dev/null; echo 'EDIT LOCAL' >> "$LRR/.claude/skills/checkpoint/SKILL.md"  # modificada → se conserva
-mkdir -p "$LRR/.claude/skills/mi-skill-proyecto"; echo '# propia' > "$LRR/.claude/skills/mi-skill-proyecto/SKILL.md"  # del proyecto → se conserva
-# skill que es COPIA VIEJA del cerebro (= versión histórica en git, ≠ la fuente actual) → se retira por historia
-cp -R "$SCRIPT_DIR/skills/reconstruir-contexto" "$LRR/.claude/skills/reconstruir-contexto" 2>/dev/null
-_lr_cur=$(git -C "$SCRIPT_DIR/.." rev-parse "HEAD:brain/skills/reconstruir-contexto/SKILL.md" 2>/dev/null); _lr_old=""
-for _lr_c in $(git -C "$SCRIPT_DIR/.." log --all --format=%H -- brain/skills/reconstruir-contexto/SKILL.md 2>/dev/null); do
-  _lr_b=$(git -C "$SCRIPT_DIR/.." rev-parse "$_lr_c:brain/skills/reconstruir-contexto/SKILL.md" 2>/dev/null)
-  [ -n "$_lr_b" ] && [ "$_lr_b" != "$_lr_cur" ] && { _lr_old="$_lr_b"; break; }
-done
-[ -n "$_lr_old" ] && git -C "$SCRIPT_DIR/.." cat-file -p "$_lr_old" > "$LRR/.claude/skills/reconstruir-contexto/SKILL.md" 2>/dev/null
+# ── install-brain --limpiar-repo: saca de UN repo la copia del cerebro (hooks, su cableado, sellos y skills) y deja lo
+#    del proyecto. Sin --apply solo dice qué haría.
+LRFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-lr.XXXXXX")"; LRR="$LRFIX/repo"; mkdir -p "$LRFIX/home" "$LRFIX/tmp"
+lr() { HOME="$LRFIX/home" TMPDIR="$LRFIX/tmp" bash "$INSTALLER" --limpiar-repo "$@" 2>&1; }
+lr_arbol() { (cd "$1" && find . -type f -exec cksum {} + | sort -k3); }
+# un hook cableado como lo dejaba el sync por-repo: lr_cmd <nombre.sh>
+lr_cmd() { printf '{"type":"command","command":"bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/%s\\"","timeout":10}' "$1"; }
+lr_nombres() { jq -r '[.hooks[]?[]?.hooks[]?.command | scan("[^/\"\\s]+\\.sh")] | sort | join(" ")' "$1" 2>/dev/null; }
+mkdir -p "$LRR/.claude/hooks" "$LRR/.claude/skills/mi-skill-proyecto" "$LRR/.claude/memory/.contexto-aviso.d"
+for h in dod-verificar merge-develop-guard mi-hook-propio mi-merge-develop-guard; do echo "#$h" > "$LRR/.claude/hooks/$h.sh"; done   # retirado · otro del cerebro · propio · propio que termina igual que uno del cerebro
+printf '{"hooks":{"Stop":[{"hooks":[%s,%s]}],"PreToolUse":[{"matcher":"Bash","hooks":[%s]},{"matcher":"Bash","hooks":[%s]}]},"permissions":{"allow":["Bash(ls:*)"]}}\n' \
+  "$(lr_cmd dod-verificar.sh)" "$(lr_cmd mi-hook-propio.sh)" "$(lr_cmd merge-develop-guard.sh)" "$(lr_cmd mi-merge-develop-guard.sh)" > "$LRR/.claude/settings.json"
+echo v1 > "$LRR/.claude/hooks/.brain-version"; echo v0 > "$LRR/.claude/.brain-version"
+cp "$SCRIPT_DIR/hooks/dashboard_cerebro.template.md" "$LRR/.claude/hooks/"; echo '# del repo' > "$LRR/.claude/hooks/notas-del-repo.md"
+cp -R "$SCRIPT_DIR/skills/cerrar-slice" "$SCRIPT_DIR/skills/checkpoint" "$SCRIPT_DIR/skills/reconstruir-contexto" "$LRR/.claude/skills/"
+echo 'EDICION LOCAL' >> "$LRR/.claude/skills/checkpoint/SKILL.md"; echo '# propia' > "$LRR/.claude/skills/mi-skill-proyecto/SKILL.md"
+LR_VIEJA=52d2d8ca   # commit con una versión anterior de reconstruir-contexto
+git -C "$SCRIPT_DIR/.." show "$LR_VIEJA:brain/skills/reconstruir-contexto/SKILL.md" > "$LRFIX/vieja.md" 2>/dev/null
+{ [ -s "$LRFIX/vieja.md" ] && ! cmp -s "$LRFIX/vieja.md" "$SCRIPT_DIR/skills/reconstruir-contexto/SKILL.md"; } && lr_historia=1 || lr_historia=0
+[ "$lr_historia" = 1 ] && cp "$LRFIX/vieja.md" "$LRR/.claude/skills/reconstruir-contexto/SKILL.md"
 echo 'BACKLOG proyecto' > "$LRR/.claude/memory/estado-proyecto.md"
-: > "$LRR/.claude/memory/.cuota-fetch-forzado"; : > "$LRR/.claude/memory/.ramas-huerfanas-estado"   # sellos viejos dentro del repo
-cp "$SCRIPT_DIR/hooks/dashboard_cerebro.template.md" "$LRR/.claude/hooks/dashboard_cerebro.template.md" 2>/dev/null   # artefacto NO-.sh del cerebro leakeado
-echo '# hook propio del repo' > "$LRR/.claude/hooks/notas-del-repo.md"   # NO-.sh ajeno (no existe en la fuente) → se conserva
-# PLAN (dry-run): no muta
-HOME="$LRFIX/home" bash "$INSTALLER" --limpiar-repo "$LRR" >/dev/null 2>&1
-[ -f "$LRR/.claude/hooks/dod-verificar.sh" ] \
-  && ok "--limpiar-repo: el PLAN (dry-run) no modifica nada" \
-  || bad "--limpiar-repo: el PLAN borró archivos (debía ser dry-run)"
-# APPLY
-HOME="$LRFIX/home" bash "$INSTALLER" --limpiar-repo "$LRR" --apply >/dev/null 2>&1
-{ [ ! -f "$LRR/.claude/hooks/dod-verificar.sh" ] && [ ! -f "$LRR/.claude/hooks/merge-develop-guard.sh" ]; } \
-  && ok "--limpiar-repo: retira los hooks del cerebro (.sh)" || bad "--limpiar-repo: no retiró los hooks del cerebro"
-[ -f "$LRR/.claude/hooks/mi-hook-propio.sh" ] \
-  && ok "--limpiar-repo: conserva el hook AJENO" || bad "--limpiar-repo: borró el hook ajeno"
-[ ! -f "$LRR/.claude/hooks/.brain-version" ] \
-  && ok "--limpiar-repo: retira el sello .brain-version (de .claude/hooks/)" || bad "--limpiar-repo: dejó .brain-version"
-{ [ ! -f "$LRR/.claude/hooks/dashboard_cerebro.template.md" ] && [ -f "$LRR/.claude/hooks/notas-del-repo.md" ]; } \
-  && ok "--limpiar-repo: retira el artefacto NO-.sh del cerebro y conserva el NO-.sh ajeno del repo" \
-  || bad "--limpiar-repo: no retiró el artefacto del cerebro, o borró uno ajeno"
-if command -v jq >/dev/null 2>&1; then
-  jq -e '[.hooks[]?[]?.hooks[]?.command|select(test("dod-verificar|merge-develop-guard"))]|length==0' "$LRR/.claude/settings.json" >/dev/null 2>&1 \
-    && ok "--limpiar-repo: de-cablea los hooks del cerebro de settings.json" || bad "--limpiar-repo: dejó cableado del cerebro"
-  { jq -e '[.hooks[]?[]?.hooks[]?.command|select(test("mi-hook-propio"))]|length==1' "$LRR/.claude/settings.json" >/dev/null 2>&1 \
-    && jq -e '.permissions.allow[0]=="Bash(ls:*)"' "$LRR/.claude/settings.json" >/dev/null 2>&1; } \
-    && ok "--limpiar-repo: conserva el cableado ajeno y los permissions" || bad "--limpiar-repo: tocó entradas ajenas de settings"
-fi
-[ ! -d "$LRR/.claude/skills/cerrar-slice" ] \
-  && ok "--limpiar-repo: retira la skill del cerebro IDÉNTICA a la fuente" || bad "--limpiar-repo: no retiró la skill del cerebro idéntica"
-[ -d "$LRR/.claude/skills/checkpoint" ] \
-  && ok "--limpiar-repo: CONSERVA la skill del cerebro MODIFICADA (la reporta, no la borra)" || bad "--limpiar-repo: borró una skill del cerebro modificada localmente"
-[ -d "$LRR/.claude/skills/mi-skill-proyecto" ] \
-  && ok "--limpiar-repo: conserva la skill PROPIA del proyecto" || bad "--limpiar-repo: borró una skill del proyecto"
-if [ -n "$_lr_old" ]; then
-  [ ! -d "$LRR/.claude/skills/reconstruir-contexto" ] \
-    && ok "--limpiar-repo: retira una skill que es COPIA VIEJA del cerebro (matchea una versión histórica, no la actual)" \
-    || bad "--limpiar-repo: dejó una skill-copia-vieja del cerebro como DIFIERE (no miró la historia)"
+for s in .contexto-aviso .contexto-aviso.d/s1 .cuota-fetch-forzado .ramas-huerfanas-estado; do echo sello > "$LRR/.claude/memory/$s"; done
+cp -R "$LRR" "$LRFIX/antes"
+
+lr_plan="$(lr "$LRR")"
+{ printf '%s' "$lr_plan" | grep -q '\[hook\].*dod-verificar.sh' && printf '%s' "$lr_plan" | grep -q '\[skill cerebro\].*cerrar-slice' && [ "$(lr_arbol "$LRR")" = "$(lr_arbol "$LRFIX/antes")" ]; } \
+  && ok "--limpiar-repo: sin --apply dice qué quitaría y no cambia ningún archivo" || bad "--limpiar-repo: el plan no listó lo que quitaría, o cambió el repo: $(diff <(lr_arbol "$LRFIX/antes") <(lr_arbol "$LRR") | head -5)"
+
+lr_sal="$(lr "$LRR" --apply)"
+[ "$(cd "$LRR/.claude/hooks" && ls -A | sort | tr '\n' ' ')" = "mi-hook-propio.sh mi-merge-develop-guard.sh notas-del-repo.md " ] \
+  && ok "--limpiar-repo: de la carpeta de hooks saca los del cerebro y deja los del repo, aun con nombre parecido" || bad "--limpiar-repo: en hooks/ quedó: $(ls -A "$LRR/.claude/hooks" | tr '\n' ' ')"
+
+{ [ "$(lr_nombres "$LRFIX/antes/.claude/settings.json")" = "dod-verificar.sh merge-develop-guard.sh mi-hook-propio.sh mi-merge-develop-guard.sh" ] \
+  && [ "$(lr_nombres "$LRR/.claude/settings.json")" = "mi-hook-propio.sh mi-merge-develop-guard.sh" ] && [ "$(jq -c .permissions "$LRR/.claude/settings.json")" = '{"allow":["Bash(ls:*)"]}' ]; } \
+  && ok "--limpiar-repo: descablea los hooks del cerebro; los del repo y los permisos siguen, también en una entrada compartida" || bad "--limpiar-repo: el settings.json quedó: $(jq -c . "$LRR/.claude/settings.json" 2>&1)"
+
+{ [ ! -e "$LRR/.claude/skills/cerrar-slice" ] && [ -f "$LRR/.claude/skills/mi-skill-proyecto/SKILL.md" ]; } \
+  && ok "--limpiar-repo: saca la skill copiada del cerebro y deja la del proyecto" || bad "--limpiar-repo: dejó la copia de una skill del cerebro o borró la del proyecto; quedan: $(ls "$LRR/.claude/skills" | tr '\n' ' ')"
+
+{ grep -q 'EDICION LOCAL' "$LRR/.claude/skills/checkpoint/SKILL.md" 2>/dev/null && printf '%s' "$lr_sal" | grep -q 'DIFIERE.*checkpoint'; } \
+  && ok "--limpiar-repo: una skill del cerebro editada en el repo se queda, y lo dice" || bad "--limpiar-repo: borró una skill editada en el repo, o la dejó sin avisar"
+
+if [ "$lr_historia" = 1 ]; then
+  [ ! -e "$LRR/.claude/skills/reconstruir-contexto" ] \
+    && ok "--limpiar-repo: una versión anterior de una skill del cerebro también es copia, y sale" || bad "--limpiar-repo: tomó por edición del repo una versión anterior del cerebro"
 else
-  echo "  SKIP --limpiar-repo: sin versión histórica distinta de reconstruir-contexto para el caso copia-vieja"
+  echo "  SKIP --limpiar-repo: este clon no trae el commit $LR_VIEJA para el caso de una versión anterior"
 fi
-grep -q 'BACKLOG proyecto' "$LRR/.claude/memory/estado-proyecto.md" 2>/dev/null \
-  && ok "--limpiar-repo: NO toca la memoria/estado del proyecto" || bad "--limpiar-repo: tocó la memoria del proyecto"
-[ -z "$(find "$LRR/.claude/memory" -name '.cuota-fetch-forzado' -o -name '.ramas-huerfanas-estado' -o -name '.contexto-aviso*' 2>/dev/null)" ] \
-  && ok "--limpiar-repo: retira los sellos de throttle viejos dentro del repo" || bad "--limpiar-repo: dejó sellos de throttle viejos"
-# B-01 (de-cableado por-COMANDO): una entrada MIXTA (hook del cerebro + ajeno en la MISMA .hooks array) →
-# de-cablea solo el del cerebro y CONSERVA el hermano ajeno (antes el filtro por-entrada se llevaba ambos).
-if command -v jq >/dev/null 2>&1; then
-  LRSIB="$(mktemp -d "${TMPDIR:-/tmp}/brain-lrsib.XXXXXX")"; LRSR="$LRSIB/repo"; mkdir -p "$LRSR/.claude/hooks"
-  echo '#dod' > "$LRSR/.claude/hooks/dod-verificar.sh"; echo '#mio' > "$LRSR/.claude/hooks/mi-hook.sh"
-  # LOOKALIKE: nombre PROPIO del repo que TERMINA en el de un hook del cerebro (mi-merge-develop-guard.sh).
-  # Debe SOBREVIVIR (.sh + cableado): un regex `merge-develop-guard\.sh` sin anclar lo casaría y lo borraría;
-  # la lista EXACTA de basenames no (un hook propio como "mi-limpiar.sh" se queda).
-  echo '#look' > "$LRSR/.claude/hooks/mi-merge-develop-guard.sh"
-  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/dod-verificar.sh\\""},{"type":"command","command":"bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/mi-hook.sh\\""}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/mi-merge-develop-guard.sh\\""}]}]}}' > "$LRSR/.claude/settings.json"
-  HOME="$LRSIB/home" bash "$INSTALLER" --limpiar-repo "$LRSR" --apply >/dev/null 2>&1
-  { jq -e '[.hooks.Stop[]?.hooks[]?.command|select(test("dod-verificar"))]|length==0' "$LRSR/.claude/settings.json" >/dev/null 2>&1 \
-    && jq -e '[.hooks.Stop[]?.hooks[]?.command|select(test("mi-hook"))]|length==1' "$LRSR/.claude/settings.json" >/dev/null 2>&1; } \
-    && ok "--limpiar-repo (B-01): de-cablea el hook del cerebro y CONSERVA el hermano ajeno de la MISMA entrada" \
-    || bad "--limpiar-repo (B-01): el de-cableado se llevó el hermano ajeno de la misma entrada"
-  # lookalike sobrevive: ni se borró el .sh ni se de-cableó (match por nombre EXACTO, no regex)
-  { [ -f "$LRSR/.claude/hooks/mi-merge-develop-guard.sh" ] \
-    && jq -e '[.hooks[]?[]?.hooks[]?.command|(scan("[^/\"\\s]+\\.sh"))|select(.=="mi-merge-develop-guard.sh")]|length==1' "$LRSR/.claude/settings.json" >/dev/null 2>&1; } \
-    && ok "--limpiar-repo (lista exacta): un hook PROPIO lookalike (mi-merge-develop-guard.sh) NO se toca" \
-    || bad "--limpiar-repo (lista exacta): borró/de-cableó un hook propio lookalike (regex sin anclar)"
-  rm -rf "$LRSIB"
-fi
+
+[ "$(cd "$LRR/.claude" && find memory .brain-version -type f 2>/dev/null)" = memory/estado-proyecto.md ] && grep -qx 'BACKLOG proyecto' "$LRR/.claude/memory/estado-proyecto.md" \
+  && ok "--limpiar-repo: saca los sellos del cerebro y deja la memoria del proyecto" || bad "--limpiar-repo: dejó sellos o tocó la memoria; queda: $(cd "$LRR/.claude" && find memory .brain-version -type f 2>/dev/null | tr '\n' ' ')"
+
+# todo lo que salió se puede recuperar: cada archivo que ya no está en el repo está igual en la carpeta que anunció
+lr_resp="$(printf '%s\n' "$lr_sal" | sed -n 's/.*respaldo recuperable en: //p')"; lr_falta=""; lr_n=0
+while IFS= read -r f; do
+  cmp -s "$LRFIX/antes/$f" "$LRR/$f" && continue
+  lr_n=$((lr_n+1)); find "${lr_resp:-/no-hay}" -type f -name "$(basename "$f")*" -exec cmp -s "$LRFIX/antes/$f" {} \; -print 2>/dev/null | grep -q . || lr_falta="$lr_falta $f"
+done < <(cd "$LRFIX/antes" && find . -type f)
+{ [ "$lr_n" -ge 10 ] && [ -z "$lr_falta" ]; } \
+  && ok "--limpiar-repo: todo lo que quitó o cambió está igual en el respaldo que anuncia" || bad "--limpiar-repo: de $lr_n archivos quitados, el respaldo ($lr_resp) no tiene:$lr_falta"
+
+# lr_intacto <qué debe decir>: con --apply sale con error, dice por qué y el repo queda idéntico; si no, imprime qué pasó
+lr_intacto() { local rc sal; cp -R "$LRR" "$LRFIX/previo"
+  sal="$(HOME="$LRFIX/home" TMPDIR="${LR_TMP:-$LRFIX/tmp}" PATH="${LR_BIN:+$LR_BIN:}$PATH" bash "$INSTALLER" --limpiar-repo "$LRR" --apply 2>&1)"; rc=$?
+  { [ $rc -ne 0 ] && printf '%s' "$sal" | grep -q "ERROR.*$1" && [ "$(lr_arbol "$LRR")" = "$(lr_arbol "$LRFIX/previo")" ]; } \
+    || echo "[rc=$rc; hooks que quedan: $(ls "$LRR/.claude/hooks" | tr '\n' ' '); dijo: $(printf '%s' "$sal" | tail -1 | cut -c1-120)]"
+  rm -rf "$LRFIX/previo" "$LRR"; cp -R "$LRFIX/antes" "$LRR"; }
+rm -rf "$LRR"; cp -R "$LRFIX/antes" "$LRR"; mkdir -p "$LRFIX/cp-lleno" "$LRFIX/jq-roto"
+printf '#!/bin/sh\necho "cp: No space left on device" >&2; exit 1\n' > "$LRFIX/cp-lleno/cp"; printf '#!/bin/sh\nexit 126\n' > "$LRFIX/jq-roto/jq"; chmod +x "$LRFIX"/*-lleno/cp "$LRFIX/jq-roto/jq"
+
+lr_mal="$(LR_TMP="$LRFIX/no-existe" lr_intacto respaldo)$(LR_BIN="$LRFIX/cp-lleno" lr_intacto 'respaldar')"
+[ -z "$lr_mal" ] && ok "--limpiar-repo: si no puede respaldar (sin carpeta temporal o con el disco lleno), no quita nada y lo dice" || bad "--limpiar-repo: sin respaldo siguió adelante: $lr_mal"
+
+# settings.json que no se puede editar: quitar los hooks lo dejaría llamando a archivos que ya no existen
+lr_mal="$(echo ',' >> "$LRR/.claude/settings.json"; lr_intacto 'settings.json es JSON inválido')$(LR_BIN="$LRFIX/jq-roto" lr_intacto 'settings.json cita.*un jq que corra')"
+[ -z "$lr_mal" ] && ok "--limpiar-repo: si no puede editar el settings.json (roto, o sin un jq que corra), no quita nada y dice cuál y por qué" || bad "--limpiar-repo: sin poder descablear siguió adelante: $lr_mal"
+
+# corrido desde el home, `.claude/` es el cerebro instalado de la máquina, no la copia de un repo
+cp -R "$LRFIX/antes/.claude" "$LRFIX/home/.claude"
+lr_sal="$(cd "$LRFIX/home" && lr --apply)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$lr_sal" | grep -q 'ERROR.*instalación global' && [ "$(lr_arbol "$LRFIX/home/.claude")" = "$(lr_arbol "$LRFIX/antes/.claude")" ]; } \
+  && ok "--limpiar-repo: desde el home se niega y no toca el cerebro instalado" || bad "--limpiar-repo: tomó el cerebro instalado por la copia de un repo, o no dijo por qué se negaba (rc=$rc); hooks que quedan: $(ls "$LRFIX/home/.claude/hooks" | tr '\n' ' ')"
 rm -rf "$LRFIX"
 
 # ── (b5d3) drift_skills_global: drift de la copia GLOBAL de skills (~/.claude/skills) vs la fuente — el

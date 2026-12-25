@@ -132,7 +132,7 @@ _skill_es_copia_del_cerebro() {
 # el sello .brain-version y las skills del cerebro — SOLO las del ledger .brain-skills o del MANIFEST cuyo
 # CONTENIDO coincide con la fuente (una que difiera se REPORTA, no se borra). NUNCA toca la memoria/estado
 # del proyecto ni sus skills propias. Default: PLAN (dry-run); muta solo con --apply (lo quitado va a un
-# respaldo en /tmp). Se corre en cada repo y se commitea por SU flujo de git.
+# respaldo en la carpeta temporal). Se corre en cada repo y se commitea por SU flujo de git.
 LIMPIAR_REPO=0; LIMPIAR_APPLY=0; LIMPIAR_ROOT=""
 for _a in "$@"; do
   case "$_a" in
@@ -148,56 +148,65 @@ if [ "$LIMPIAR_REPO" = 1 ]; then
   if [ ! -d "$rcd" ]; then echo "limpiar-repo: $root no tiene .claude/ — nada que hacer"; exit 0; fi
   if [ "$LIMPIAR_APPLY" = 1 ]; then modo="APLICA"; else modo="PLAN (dry-run; usa --apply para ejecutar)"; fi
   echo "==> cortex --limpiar-repo [$modo]: retiro del cerebro por-repo en $root"
-  [ "$JQ_OK" = 1 ] || echo "   (sin un jq que corra: no puedo de-cablear settings.json; instala jq)"
+  # Corrido desde el home, este .claude/ es el cerebro INSTALADO de la máquina, no la copia de un repo.
+  for _g in "$CLAUDE_DIR" "$HOME/.claude"; do
+    if [ -d "$_g" ] && [ "$(cd "$_g" && pwd -P)" = "$(cd "$rcd" && pwd -P)" ]; then
+      echo "ERROR: $rcd es la instalación global del cerebro, no la copia de un repo; no quito nada. Pásame la ruta del repo." >&2; exit 1
+    fi
+  done
   # Nombres de hooks/libs del cerebro (TODO tier, kind hook+lib) del MANIFEST = lo que NO debe vivir por-repo.
   brain_names=""
   [ -f "$SRC_HOOKS/MANIFEST" ] && brain_names="$(awk '$1!~/^#/ && NF>=3 && ($3=="hook"||$3=="lib"){print $1}' "$SRC_HOOKS/MANIFEST")"
-  bdir=""
-  if [ "$LIMPIAR_APPLY" = 1 ]; then bdir="$(mktemp -d "/tmp/cortex-limpiar-repo-$(date +%Y%m%d-%H%M%S).XXXXXX")" && echo "   respaldo recuperable en: $bdir"; fi
-  tocado=0
-  # 1) hooks/libs .sh del cerebro copiados en <root>/.claude/hooks/
-  for n in $brain_names; do
-    f="$rcd/hooks/$n.sh"
-    if [ -f "$f" ]; then
-      tocado=1; echo "   [hook] $f"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then mkdir -p "$bdir/hooks" && cp -p "$f" "$bdir/hooks/" 2>/dev/null; rm -f "$f"; fi
-    fi
-  done
-  # 1b) artefactos NO-.sh del cerebro (MANIFEST, RETIRED, *.template.md, agentes-costo.json) que un sync
-  #     por-repo viejo copió a <root>/.claude/hooks/ — se reconocen por existir con el MISMO nombre en la fuente.
-  if [ -d "$SRC_HOOKS" ]; then
-    for sf_art in "$SRC_HOOKS"/*; do
-      [ -f "$sf_art" ] || continue
-      case "$sf_art" in *.sh) continue ;; esac
-      art="$rcd/hooks/$(basename "$sf_art")"
-      if [ -f "$art" ]; then
-        tocado=1; echo "   [artefacto] $art"
-        if [ "$LIMPIAR_APPLY" = 1 ]; then mkdir -p "$bdir/hooks" && cp -p "$art" "$bdir/hooks/" 2>/dev/null; rm -f "$art"; fi
-      fi
-    done
-  fi
-  # 2) cableado en settings.json / settings.local.json — por LISTA EXACTA de nombres (no regex): un hook
-  # PROPIO del repo cuyo nombre TERMINE igual (mi-limpiar.sh, pre-sesion-inicio.sh) NO se de-cablea.
+  # Match por LISTA EXACTA de nombres (no regex): un hook PROPIO cuyo nombre TERMINE igual NO se de-cablea.
   brain_sh=(); for n in $brain_names; do brain_sh+=("$n.sh"); done
+  # Un settings que cita hooks del cerebro y no se puede editar: quitar los .sh lo dejaría llamando a archivos que no existen.
+  for sf in "$rcd/settings.json" "$rcd/settings.local.json"; do
+    [ -f "$sf" ] && printf '%s\n' ${brain_sh[@]+"${brain_sh[@]}"} | grep -qFf - "$sf" || continue
+    if [ "$JQ_OK" != 1 ]; then echo "ERROR: $sf cita hooks del cerebro y no hay un jq que corra para quitarlos; no quito nada. Instala jq y re-corre." >&2; exit 1; fi
+    if ! jq empty "$sf" 2>/dev/null; then echo "ERROR: $sf es JSON inválido y cita hooks del cerebro; no quito nada. Repáralo (jq . \"$sf\") y re-corre." >&2; exit 1; fi
+  done
+  bdir=""
+  if [ "$LIMPIAR_APPLY" = 1 ]; then
+    bdir="$(mktemp -d "${TMPDIR:-/tmp}/cortex-limpiar-repo-$(date +%Y%m%d-%H%M%S).XXXXXX")" || { echo "ERROR: no pude crear la carpeta de respaldo; no quito nada." >&2; exit 1; }
+    echo "   respaldo recuperable en: $bdir"
+  fi
+  tocado=0
+  # _respalda <ruta>: copia al respaldo con su ruta dentro de .claude/. Si falla, se detiene ahí: nada sale sin respaldo.
+  _respalda() {
+    local rel="${1#"$rcd"/}"
+    mkdir -p "$bdir/$(dirname "$rel")" && cp -Rp "$1" "$bdir/$rel" && return 0
+    echo "ERROR: no pude respaldar $1; me detengo sin quitarlo. Lo quitado hasta aquí está en $bdir" >&2; exit 1
+  }
+  # _quita <etiqueta> <ruta>: lo anuncia; con --apply lo respalda y lo borra
+  _quita() { tocado=1; echo "   [$1] $2"; [ "$LIMPIAR_APPLY" = 1 ] || return 0; _respalda "$2"; rm -rf "$2"; }
+  # 1) cableado en settings.json / settings.local.json — antes que los .sh, para no dejar cableado a un archivo borrado
   for sf in "$rcd/settings.json" "$rcd/settings.local.json"; do
     if [ "${#brain_sh[@]}" -gt 0 ] && _settings_wires "$sf" "${brain_sh[@]}"; then
       tocado=1; echo "   [cableado] $sf cita hooks del cerebro"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then cp -p "$sf" "$bdir/$(basename "$sf")" 2>/dev/null; _dewire_from_settings "$sf" "${brain_sh[@]}" || echo "   warn: no pude de-cablear $sf (¿JSON inválido?)"; fi
+      if [ "$LIMPIAR_APPLY" = 1 ]; then
+        _respalda "$sf"
+        _dewire_from_settings "$sf" "${brain_sh[@]}" || { echo "ERROR: no pude de-cablear $sf; dejo los hooks en su lugar." >&2; exit 1; }
+      fi
     fi
+  done
+  # 2) hooks/libs .sh del cerebro copiados en <root>/.claude/hooks/
+  for n in $brain_names; do
+    [ -f "$rcd/hooks/$n.sh" ] && _quita hook "$rcd/hooks/$n.sh"
+  done
+  # 2b) artefactos NO-.sh del cerebro (MANIFEST, RETIRED, *.template.md, agentes-costo.json) que un sync
+  #     por-repo viejo copió a <root>/.claude/hooks/ — se reconocen por existir con el MISMO nombre en la fuente.
+  for sf_art in "$SRC_HOOKS"/*; do
+    case "$sf_art" in *.sh) continue ;; esac
+    art="$rcd/hooks/$(basename "$sf_art")"
+    [ -f "$sf_art" ] && [ -f "$art" ] && _quita artefacto "$art"
   done
   # 3) sello .brain-version (vive en .claude/hooks/.brain-version; algunos clones viejos lo tienen en .claude/)
   for _bv in "$rcd/hooks/.brain-version" "$rcd/.brain-version"; do
-    if [ -f "$_bv" ]; then
-      tocado=1; echo "   [sello] $_bv"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then cp -p "$_bv" "$bdir/" 2>/dev/null; rm -f "$_bv"; fi
-    fi
+    [ -f "$_bv" ] && _quita sello "$_bv"
   done
   # 3b) sellos de throttle que una versión anterior dejó dentro del repo (hoy viven en ~/.claude/state/)
   for _st in "$rcd/memory/.contexto-aviso" "$rcd/memory/.contexto-aviso.d" "$rcd/memory/.cuota-fetch-forzado" "$rcd/memory/.ramas-huerfanas-estado"; do
-    if [ -e "$_st" ]; then
-      tocado=1; echo "   [sello-viejo] $_st"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then cp -R "$_st" "$bdir/" 2>/dev/null; rm -rf "$_st"; fi
-    fi
+    [ -e "$_st" ] && _quita sello-viejo "$_st"
   done
   # 4) skills del cerebro — SOLO candidatas (ledger .brain-skills o nombre en el MANIFEST) cuyo CONTENIDO
   #    coincide con la fuente; una que DIFIERA (o sin fuente) se REPORTA y NO se borra. Jamás toca skills del proyecto.
@@ -205,14 +214,9 @@ if [ "$LIMPIAR_REPO" = 1 ]; then
     man_sk=""; [ -f "$SRC_SKILLS/MANIFEST" ] && man_sk="$(awk '$1!~/^#/ && NF>=2{print $1}' "$SRC_SKILLS/MANIFEST")"
     led_sk=""; [ -f "$rcd/skills/.brain-skills" ] && led_sk="$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$rcd/skills/.brain-skills" 2>/dev/null)"
     for sk in $(printf '%s\n%s\n' "$man_sk" "$led_sk" | sort -u); do
-      [ -z "$sk" ] && continue
       skd="$rcd/skills/$sk"; [ -d "$skd" ] || continue
-      if _skill_es_copia_del_cerebro "$skd" "$sk"; then
-        tocado=1; echo "   [skill cerebro] $skd"
-        if [ "$LIMPIAR_APPLY" = 1 ]; then mkdir -p "$bdir/skills" && cp -Rp "$skd" "$bdir/skills/" 2>/dev/null; rm -rf "$skd"; fi
-      else
-        echo "   [skill DIFIERE de toda versión del cerebro — NO la toco, revísala a mano] $skd"
-      fi
+      if _skill_es_copia_del_cerebro "$skd" "$sk"; then _quita "skill cerebro" "$skd"
+      else echo "   [skill DIFIERE de toda versión del cerebro — NO la toco, revísala a mano] $skd"; fi
     done
   fi
   [ "$tocado" = 0 ] && echo "   nada del cerebro por-repo encontrado (ya está limpio)."
