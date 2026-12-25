@@ -59,7 +59,7 @@ CUOTA="$(linea_cuota)"
 
 # Deja dicho qué se va a preguntar (nivel:firma): el registrar guarda eso, no lo que cueste cuando el agente termine.
 anota_pregunta() {
-  local f; f="$(deleg_pregunta_path "$input")"
+  local f; f="$(deleg_pregunta_path "$input")"; [ -n "$f" ] || return 0
   mkdir -p "${f%/*}" 2>/dev/null && find "${f%/*}" -type f -mtime +0 -delete 2>/dev/null
   printf '%s\n' "$DG_KEY" > "$f" 2>/dev/null || true
 }

@@ -20,7 +20,7 @@ clasificar_delegacion "$input"
 # Se guarda lo que el gate PREGUNTÓ por este agente. Sin pregunta (ya estaba autorizado, o es el hermano que calló en un
 # lote) no hay nada que guardar: nadie contestó por él.
 PREGUNTA="$(deleg_pregunta_path "$input")"
-key="$(cat "$PREGUNTA" 2>/dev/null)"; rm -f "$PREGUNTA"
+key=""; [ -z "$PREGUNTA" ] || { key="$(cat "$PREGUNTA" 2>/dev/null)"; rm -f "$PREGUNTA"; }
 case "$key" in
   gratis:*|incluido:*) filtro='.maquina[$k]=true' ;;
   metered:*)           filtro='.sesion[$s] = ((.sesion[$s]//{}) + {($k):true})' ;;

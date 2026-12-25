@@ -95,7 +95,7 @@ run_gate() {
 # PostToolUse real de ese uso. El tool_use_id sale de CADA evento capturado: si uno dejara de traerlo, el permiso no se guardaría.
 run_registrar() {
   local e; e="$(jq -c --argjson p "$1" --slurpfile pre "$EVENTOS/pre-tool-use.json" '.session_id=$p.session_id | .tool_name=$p.tool_name | .tool_input=$p.tool_input
-    | if has("tool_use_id") and $p.tool_use_id != $pre[0].tool_use_id then .tool_use_id=$p.tool_use_id else . end' "$EVENTOS/post-tool-use.json")"
+    | if ($p | has("tool_use_id") | not) then del(.tool_use_id) elif has("tool_use_id") and $p.tool_use_id != $pre[0].tool_use_id then .tool_use_id=$p.tool_use_id else . end' "$EVENTOS/post-tool-use.json")"
   HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-registrar.sh" <<<"$e"
 }
 is_ask()    { printf '%s' "$1" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
@@ -228,6 +228,16 @@ cs_limpio; o1="$(cs_ run_gate toolu_1 19)"; o2="$(cs_ run_gate toolu_2 19)"; cs_
 out="$(CLAUDE_DELEG_COALESCE_S=0 cs_ run_gate toolu_3 19)"
 is_ask "$o1" && is_silent "$o2" && is_ask "$out" \
   && ok "costo · un no, y un hermano que corrió sin preguntar → no queda autorizado para siempre" || bad "costo: un hermano que nadie autorizó dejó el permiso puesto; got: $o1 / $o2 / $out"
+# Un Claude Code que no mande tool_use_id: no se sabe de cuál agente es la respuesta. cs_dos <evento> <% de la ventana>: preguntar,
+# correr y lanzar otro igual → qué dijo la primera vez / la segunda.
+cs_dos() { cs_limpio; write_state "$2"; o1="$(run_gate "$1")"; run_registrar "$1" >/dev/null; out="$(CLAUDE_DELEG_COALESCE_S=0 run_gate "$1")"; }
+for _p in 19 95; do
+  _ev="$(payload COSTO '' sonnet Agent)"
+  cs_dos "$_ev" $_p; is_ask "$o1" && is_aviso_solo "$out"; _con=$?
+  cs_dos "$(jq -c 'del(.tool_use_id)' <<<"$_ev")" $_p
+  [ $_con = 0 ] && is_ask "$o1" && is_ask "$out" \
+    && ok "costo · ventana al $_p%: con identificador del agente el permiso se guarda; sin él, se pregunta cada vez" || bad "costo: al $_p% guardó un permiso sin saber de cuál agente, o perdió el que sí se sabía; got: con=$_con $o1 / $out"
+done
 cs_limpio
 
 # == Registro de auditoría de pruebas: sonda-registro.sh + correr-pruebas.sh + gate de cerrar-slice ==
