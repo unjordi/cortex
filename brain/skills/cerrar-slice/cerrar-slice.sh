@@ -137,7 +137,8 @@ _lee_pr() {
   local rng
   rng="$(_rango_slice)"; [ -n "$rng" ] || _err "no sé qué rama se integra, o el clon no tiene develop: no puedo ver si el PR necesita revisión. Pásala con --branch <feat/…>."
   TOCA="$(pruebas_del_pr "${rng%%..*}" "${rng##*..}")" || exit 1
-  if pide_revision "${rng%%..*}" "${rng##*..}"; then PIDE=1; CABEZA="$(git rev-parse "${rng##*..}")"; fi
+  CABEZA="$(git rev-parse "${rng##*..}")"
+  ! pide_revision "${rng%%..*}" "${rng##*..}" || PIDE=1
 }
 _lista_pruebas() { printf '%s\n' "$1" | sed "s/^A$(printf '\t')/  · agrega: /; s/^M$(printf '\t')/  · cambia: /; s/^D$(printf '\t')/  · borra: /" | awk 'NR <= 20 { print } END { if (NR > 20) print "  … y " NR - 20 " más" }' >&2; }
 
@@ -232,16 +233,36 @@ _corre_ci() {
 }
 _corrida_gh() { gh run list --workflow "$1" --branch "$2" --event workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId // empty' ${REPO:+-R "$REPO"} 2>/dev/null; }
 
-# La orden, lista para pegar, que clona $REPO junto a los demás repos y repite esta integración desde ahí. El servidor es el de la sesión de la CLI.
-_orden_con_clon() {
-  local h="<servidor>" dir a ant=""
-  case "$FORGE" in gh) h="${GH_HOST:-github.com}" ;; glab) h="${GITLAB_HOST:-$(glab config get host 2>/dev/null)}"; h="${h#*://}"; h="${h:-gitlab.com}" ;; esac
+# Dónde se clona $REPO, según el foro: una línea "<dirección ssh><TAB><servidor de glab>" por cada repo distinto con ese nombre. Sin clon no se
+# sabe en qué servidor vive, así que se le pregunta a cada uno donde glab tiene sesión.
+_direcciones() {
+  local h
+  { [ "$FORGE" = glab ] || gh repo view "$REPO" --json sshUrl -q .sshUrl 2>/dev/null
+    [ "$FORGE" = gh ] || for h in ${GITLAB_HOST:-$(glab auth status 2>&1 | awk '/^[^ ]+$/')}; do
+      GITLAB_HOST="$h" glab api "projects/$(printf '%s' "$REPO" | sed 's#/#%2F#g')" 2>/dev/null | jq -r --arg h "$h" '.ssh_url_to_repo // empty | . + "\t" + $h' 2>/dev/null
+    done; } | awk -F'\t' '$1 != "" && !ya[$1]++'
+}
+# Qué hacer sin clon: la orden, lista para pegar, que lo clona junto a los demás repos y repite esta integración desde ahí. Si el foro no da la
+# dirección, o da más de una, lo dice.
+_como_clonar() {
+  local dirs h dir a ant=""
+  dirs="$(_direcciones)"
+  case "$(printf '%s' "$dirs" | grep -c .)" in
+    1) ;;
+    0) printf 'Clónalo junto a los demás y repite desde ahí; no pude obtener su dirección: ni gh ni glab la dieron (revisa el nombre, la sesión y la red).'; return ;;
+    *) printf 'Está en más de un servidor (%s): repite con --forge gh, o con GITLAB_HOST=<servidor> y --forge glab.' "$(printf '%s\n' "$dirs" | cut -f1 | paste -sd' ' -)"; return ;;
+  esac
+  h="$(printf '%s' "$dirs" | cut -sf2)"
   dir="$(cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .)" && pwd)"; [ "${dir##*/}" != .git ] || dir="$(dirname "$(dirname "$dir")")"
-  printf '  cd %q && git clone git@%s:%s.git && cd %q && bash %q' "$dir" "$h" "$REPO" "${REPO##*/}" "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+  printf 'Clónalo e intégralo desde ahí:\n  cd %q && git clone %s && cd %q && ' "$dir" "$(printf '%s' "$dirs" | cut -f1)" "${REPO##*/}"
+  # el servidor va dicho: el clon puede quedar con una dirección que glab no reconoce como suya
+  [ -z "$h" ] || printf 'GITLAB_HOST=%q ' "$h"
+  printf 'bash %q' "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
   for a in "${ARGS[@]}"; do
     case "$ant $a" in "--revision /"*|"--message-file /"*) ;; "--revision "*|"--message-file "*) a="$PWD/$a" ;; esac
     printf ' %q' "$a"; ant="$a"
   done
+  { [ -z "$h" ] || [ -n "$FORGE" ]; } || printf ' --forge glab'
 }
 
 # ── parseo de args ──
@@ -319,8 +340,7 @@ if [ -n "$REPO" ]; then
   done
   command -v acg_clon_local_de_slug >/dev/null 2>&1 || _err "no encontré la lib analizar-comando-git.sh para ubicar el clon de $REPO."
   _clon="$(acg_clon_local_de_slug "$REPO" .)" || _clon=""
-  [ -n "$_clon" ] || _err "no hay un clon de $REPO en esta carpeta ni en las vecinas, y sin él no se integra: no puedo comprobar secretos, revisión ni registro. Clónalo e intégralo desde ahí:
-$(_orden_con_clon)"
+  [ -n "$_clon" ] || _err "no hay un clon de $REPO en esta carpeta ni en las vecinas, y sin él no se integra: no puedo comprobar secretos, revisión ni registro. $(_como_clonar)"
   cd "$_clon" || _err "no pude entrar a $_clon."
 fi
 
@@ -516,7 +536,7 @@ elif _es_mini "$_origen"; then _borra=0; _ramamsg="conservando la mini $_origen"
 if [ "$FORGE" = glab ]; then
   set -- glab mr merge "$ID" --squash --squash-message "$MSG" --yes
   [ "$_borra" = 1 ] && set -- "$@" --remove-source-branch
-  [ -z "$PIDE" ] || set -- "$@" --sha "$CABEZA"             # si entra otro commit mientras corre el CI, el foro no integra
+  set -- "$@" --sha "$CABEZA"      # el foro solo integra lo que se leyó: ni lo que entre mientras corre el CI, ni lo que este clon no alcanzó a bajar
   if [ "$AUTO_MERGE" = 1 ]; then set -- "$@" --auto-merge; else set -- "$@" --auto-merge=false; fi
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 else
@@ -526,7 +546,7 @@ else
   [ -n "$_body" ] || _body="$MSG"                                 # mensaje de una línea → el body es el mensaje entero (conserva la traza)
   set -- gh pr merge "$ID" --squash --subject "$_subject" --body "$_body"
   [ "$_borra" = 1 ] && set -- "$@" --delete-branch
-  [ -z "$PIDE" ] || set -- "$@" --match-head-commit "$CABEZA"
+  set -- "$@" --match-head-commit "$CABEZA"
   [ "$AUTO_MERGE" = 1 ] && set -- "$@" --auto
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 fi

@@ -21,6 +21,7 @@ case "$1 $2" in
   "run list") [ -f "$FORO/corridas" ] && grep -c x "$FORO/corridas"; exit 0 ;;
   "run view") case "$(ci)" in pass) echo success ;; fail) echo failure ;; *) echo corriendo ;; esac; exit ;;
 esac
+[ "$*" != "repo view ana/app --json sshUrl -q .sshUrl" ] || { echo git@github.com:ana/app.git; exit; }
 [ "$1" = pr ] || exit 1
 arg() { local k="$1"; shift; while [ $# -gt 0 ]; do [ "$1" = "$k" ] && { printf '%s' "$2"; return; }; shift; done; }
 case "$2" in
@@ -115,42 +116,53 @@ echo "cd '$A' && echo sorpresa >> colado && git commit -qam sorpresa && git push
 rc=0; bash "$CS" --id 6 --repo ana/app --branch feat/colado --revision "$T/rev.md" --message "feat: colado" > "$T/log" 2>&1 || rc=$?; rm "$FORO/cuela"
 es "un commit que entra mientras corre el CI no se integra sin revisar" "$([ $rc != 0 ] && echo si) $(remota log -1 --format=%s feat/colado) $([ "$(remota rev-parse develop)" = "$antes" ] && echo igual)" "si sorpresa igual"
 
+git checkout -q develop; git pull -q --ff-only 2>/dev/null; ramita docs/colado colado.md; bash "$CS" --abrir --repo ana/app --branch docs/colado >/dev/null 2>&1
+echo "cd '$A' && echo 'echo x' > sin-revisar.sh && git add . && git commit -qm codigo && git push -q 2>/dev/null" > "$FORO/cuela"
+rc=0; bash "$CS" --id 7 --repo ana/app --branch docs/colado --message "docs: colado" > "$T/log" 2>&1 || rc=$?; rm "$FORO/cuela"
+es "el código que se le cuela a un PR de documentación tampoco" "$([ $rc != 0 ] && echo si) $(remota log -1 --format=%s docs/colado) $([ "$(remota rev-parse develop)" = "$antes" ] && echo igual)" "si codigo igual"
+
 # Desde una máquina donde el repo no está clonado no se integra nada, tampoco documentación: ahí no se puede comprobar ni un secreto. La orden que
 # da sirve tal cual; y ya con el clon en la carpeta vecina, el comando de siempre integra.
 git checkout -q develop; git pull -q --ff-only 2>/dev/null; ramita docs/lejos lejos.md; ramita feat/lejos lejos; mkdir -p "$T/compu"; git init -q "$T/compu/otro"; revisa lejos; cp "$T/rev.md" "$T/compu/otro/rev.md"
 for r in feat/lejos docs/lejos; do bash "$CS" --abrir --repo ana/app --branch $r >/dev/null 2>&1; done
 lejos() { ( cd "$T/compu/otro" && bash "$CS" --id "$1" --repo ana/app --branch "$2" "${@:3}" --message "feat: hecho en otra máquina" ) > "$T/log" 2>&1; }
-antes="$(remota rev-parse develop) $(notas) $(corridas)"; lejos 8 docs/lejos --forge gh; r1=$?; lejos 7 feat/lejos --forge gh --revision rev.md; r2=$?; orden="$(sed -n 's/^  cd /cd /p' "$T/log")"
+antes="$(remota rev-parse develop) $(notas) $(corridas)"; lejos 9 docs/lejos --forge gh; r1=$?; lejos 8 feat/lejos --forge gh --revision rev.md; r2=$?; orden="$(sed -n 's/^  cd /cd /p' "$T/log")"
 es "sin clon del repo no integra ni código ni documentación, y no comenta ni gasta CI" "$([ $r1 != 0 ] && [ $r2 != 0 ] && echo si) $([ "$(remota rev-parse develop) $(notas) $(corridas)" = "$antes" ] && echo igual)" "si igual"
 rc=0; (cd "$T/compu/otro" && bash -c "$orden") > "$T/log" 2>&1 || rc=$?
 es "la orden que da clona el repo junto a los demás y lo integra" "$rc $(ls "$T/compu" | tr '\n' ' ')$(remota show develop:lejos | tr '\n' ' ')" "0 app otro lejos más "; [ $rc = 0 ] || tail -4 "$T/log"
-rc=0; lejos 8 docs/lejos || rc=$?
+rc=0; lejos 9 docs/lejos || rc=$?
 es "con el clon en la carpeta vecina integra como siempre" "$rc $(remota show develop:lejos.md | tr '\n' ' ')" "0 lejos.md más "; [ $rc = 0 ] || tail -4 "$T/log"
 
 # Lo mismo en un GitLab propio, por ssh con puerto y sin "gitlab" en el nombre: el foro es un `glab` con sesión solo ahí, que guarda notas, pipelines y merges, con las respuestas que da glab 1.103.
 cat > "$T/bin/glab" <<'GLAB'
 #!/bin/bash
-case "$*" in "config get token --host foro.empresa.mx") echo tok; exit ;; "config get host") echo foro.empresa.mx; exit ;; config*) exit ;; esac
+case "$*" in "config get token --host foro.empresa.mx") echo tok; exit ;; "auth status") printf '%s\n' gitlab.com '  ✓ Logged in to gitlab.com as ana (/casa/config.yml)' foro.empresa.mx '  ✓ Logged in to foro.empresa.mx as ana (/casa/config.yml)' >&2; exit ;; config*) exit ;; esac
 [ "${GITLAB_HOST:-}" = foro.empresa.mx ] || { echo "glab: $* a otro servidor: ${GITLAB_HOST:-gitlab.com}" >&2; exit 1; }
 printf '%s\n' "$*" >> "$FORO/glab.log"
 case "$*" in
+  "api projects/ana%2Fapp") cat "$FORO/proyecto.json" ;;
   "mr view 9 "*) echo '{"source_branch":"feat/lab","target_branch":"develop","pipeline":{"status":"success"}}' ;;
   "api projects/ana%2Fapp/merge_requests/9/notes?per_page=100") cat "$FORO/notas.json" 2>/dev/null || echo '[]' ;;
   "api --method POST projects/ana%2Fapp/merge_requests/9/notes -f body="*) jq -n --arg b "${6#body=}" '[{id: 41, body: $b}]' > "$FORO/notas.json"; jq '.[0]' "$FORO/notas.json" ;;
   "ci run -b feat/lab "*) echo "Created pipeline (id: 55), status: created, ref: feat/lab, weburl: https://gitlab.com/ana/app/-/pipelines/55" ;;
   "api projects/ana%2Fapp/pipelines/55") printf '{"id":55,"status":"%s"}\n' "$(cat "$FORO/estado")" ;;
-  "mr merge 9 "*"--sha $(git rev-parse feat/lab)"*) echo x >> "$FORO/integrado" ;;
+  "mr merge 9 "*"--sha $(git -C "$FORO/ana/app.git" rev-parse feat/lab)"*) echo x >> "$FORO/integrado" ;;
   *) echo "glab: no sé $*" >&2; exit 1 ;;
 esac
 GLAB
 chmod +x "$T/bin/glab"; mkdir "$T/lab"; git clone -q "$FORO/ana/app.git" "$T/lab/app" 2>/dev/null; cd "$T/lab/app" && git remote set-url origin ssh://git@foro.empresa.mx:2222/ana/app.git
-git checkout -q -b feat/lab; echo 'image: x' > .gitlab-ci.yml; echo 'exit 0' > tests/otra.sh; audita tests/otra.sh; git add .; git commit -qm lab; revisa
+git checkout -q -b feat/lab; echo 'image: x' > .gitlab-ci.yml; echo 'exit 0' > tests/otra.sh; audita tests/otra.sh; git add .; git commit -qm lab; git push -q "$FORO/ana/app.git" feat/lab; revisa
 lab() { bash "$CS" --id 9 --repo ana/app --branch feat/lab --revision "$T/rev.md" --message 'feat: en GitLab
 
 Contraprueba: tests/otra.sh — FAIL en el total contra develop' "$@" > "$T/log" 2>&1; }
-echo success > "$FORO/estado"; mkdir "$T/sola"; rc=0; (cd "$T/sola" && lab --forge glab) || rc=$?
-es "en GitLab, sin clon tampoco: no comenta, no integra y dice de qué servidor clonarlo" "$([ $rc != 0 ] && echo si) $(cat "$FORO/integrado" "$FORO/notas.json" 2>/dev/null | wc -l | tr -d ' ') $(grep -oE 'git clone [^ ]*' "$T/log")" "si 0 git clone git@foro.empresa.mx:ana/app.git"
 echo failed > "$FORO/estado"; lab; r1=$?; n1="$(grep -c x "$FORO/integrado" 2>/dev/null)"; echo success > "$FORO/estado"; rc=0; lab || rc=$?
 es "en GitLab, con el pipeline en rojo no integra; en verde, sí" "$([ $r1 != 0 ] && echo si) ${n1:-0} $rc $(grep -c x "$FORO/integrado")" "si 0 0 1"; [ $rc = 0 ] || tail -4 "$T/log"
 es "la revisión quedó en una nota del MR, una sola vez, y el squash la cita" "$(jq -r '.[0].body' "$FORO/notas.json" | tr '\n' '|') $(grep -c 'method POST' "$FORO/glab.log") $(grep -c '^Revisión: !9 (nota 41)' "$FORO/glab.log")" "<!-- revision-estandar-pruebas -->|$(tr '\n' '|' < "$T/rev.md") 1 1"
+# El servidor da su dirección de ssh con puerto y con un nombre que glab no conoce como suyo (el de la empresa contesta con una IP).
+echo '{"path_with_namespace":"ana/app","ssh_url_to_repo":"ssh://git@10.0.0.9:2222/ana/app.git"}' > "$FORO/proyecto.json"; url="$(jq -r .ssh_url_to_repo "$FORO/proyecto.json")"
+mkdir "$T/sola"; antes="$(cat "$FORO/integrado" "$FORO/notas.json" | cksum)"; rc=0; (cd "$T/sola" && lab --forge glab) || rc=$?; orden="$(sed -n 's/^  cd /cd /p' "$T/log")"
+es "en GitLab, sin clon tampoco: no comenta ni integra, y la dirección para clonarlo es la que da el foro" "$([ $rc != 0 ] && echo si) $([ "$(cat "$FORO/integrado" "$FORO/notas.json" | cksum)" = "$antes" ] && echo igual) $(grep -oE 'git clone [^ ]*' "$T/log")" "si igual git clone $url"
+rc=0; bash -c "$orden" > "$T/log" 2>&1 || rc=$?; es "esa orden lo clona y lo integra" "$rc $(git -C "$T/sola/app" remote get-url origin) $(grep -c x "$FORO/integrado")" "0 $url 2"; [ $rc = 0 ] || tail -4 "$T/log"
+mkdir "$T/nada"; r=""; for a in ana/app ana/otro; do (cd "$T/nada" && bash "$CS" --id 9 --repo $a --message x) > "$T/log" 2>&1; r="$r$? $(grep -cE "en más de un servidor.*git@github.com:ana/app.git.*$url|no pude obtener su dirección" "$T/log") $(grep -c 'git clone' "$T/log") "; done
+es "si está en dos servidores, o ninguno lo conoce, lo dice y no inventa la dirección" "$r" "1 1 0 1 1 0 "
 echo "PASS=$PASS FAIL=$FAIL"; [ $FAIL -eq 0 ]

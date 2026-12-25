@@ -178,7 +178,7 @@ al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
 **Un PR que toca algo más que `.md` entra solo con su revisión escrita, traiga pruebas o no:** `--revision <archivo>`, lo que escribió quien revisa al
 seguir `estandar-pruebas` §6 y §5. Un PR donde todos los archivos son `.md` no la pide. El archivo nombra el commit que se integra (7 o más caracteres de
 la cabeza del PR, p. ej. "Revisado en a1b2c3d4"): si no lo trae, está vacío o al PR le entraron commits después, el script se detiene y dice cuál espera;
-si entra uno mientras corre el CI, el foro no integra. Fuera de eso no lo evalúa: lo publica como comentario del PR, con su marca, y el squash lleva la
+si entra uno mientras corre el CI, el foro no integra, tampoco en un PR de pura documentación. Fuera de eso no lo evalúa: lo publica como comentario del PR, con su marca, y el squash lleva la
 liga. **Si el PR cambia código y no
 agrega ni cambia ninguna prueba,** la revisión explica cada archivo que no es `.md` ni de prueba, en su línea: `Defiende <archivo>: <nombre exacto de la
 prueba>` o `Sin prueba <archivo>: <por qué>`. Falta uno, o la prueba citada no existe → se detiene y lo nombra; el motivo no se juzga. **Las pruebas que
@@ -205,7 +205,7 @@ git push -u origin feat/<tema>
 bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md --revision revision.md   # corre el CI, lo espera en verde y mergea YA
 #   (sin --revision si el PR solo toca .md)
 #   (autodetecta glab/gh; --dry-run para revisar el comando primero; --repo <slug LITERAL> para integrar otro repo: necesita su clon en
-#   una carpeta vecina, y si no lo hay se detiene, también con pura documentación, y da la orden para clonarlo)
+#   una carpeta vecina, y si no lo hay se detiene, también con pura documentación, y da la orden para clonarlo, con la dirección que dice el foro)
 
 git checkout develop && git pull --ff-only
 bash ~/.claude/hooks/limpiar.sh ramas              # barre la ramita local (y su remota si quedó)
