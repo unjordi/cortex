@@ -91,9 +91,12 @@ EOF
 run_gate() {
   HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-gate.sh" <<<"$1"
 }
-# corre el registrador (materializa el consentimiento tras un ask aprobado)
+# corre el registrador (materializa el consentimiento tras un ask aprobado). Recibe el mismo payload que el gate y le manda el
+# PostToolUse real de ese uso. El tool_use_id sale de CADA evento capturado: si uno dejara de traerlo, el permiso no se guardaría.
 run_registrar() {
-  HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-registrar.sh" <<<"$1"
+  local e; e="$(jq -c --argjson p "$1" --slurpfile pre "$EVENTOS/pre-tool-use.json" '.session_id=$p.session_id | .tool_name=$p.tool_name | .tool_input=$p.tool_input
+    | if ($p | has("tool_use_id") | not) then del(.tool_use_id) elif has("tool_use_id") and $p.tool_use_id != $pre[0].tool_use_id then .tool_use_id=$p.tool_use_id else . end' "$EVENTOS/post-tool-use.json")"
+  HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-registrar.sh" <<<"$e"
 }
 is_ask()    { printf '%s' "$1" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
 is_silent() { [ -z "$(printf '%s' "$1" | tr -d '[:space:]')" ]; }
@@ -119,9 +122,13 @@ _mkbin_real() {   # _mkbin_real <dir-destino> <tool...>
   done
 }
 
-payload() { # payload <session> <subagent_type> <model> [tool_name=Task]
-  jq -nc --arg s "$1" --arg t "$2" --arg m "$3" --arg tn "${4:-Task}" \
-    '{tool_name:$tn, session_id:$s, tool_input:{subagent_type:$t, model:$m}}'
+# PreToolUse real (fixtures/eventos-claude) con los campos de un agente; sin [tool_use_id] se queda el del evento capturado.
+EVENTOS="$SCRIPT_DIR/tests/fixtures/eventos-claude"
+payload() { # payload <session> <subagent_type> <model> [tool_name=Task] [tool_use_id]
+  jq -c --arg s "$1" --arg t "$2" --arg m "$3" --arg tn "${4:-Task}" --arg i "${5:-}" \
+    '.session_id=$s | .tool_name=$tn
+     | .tool_input={description:"Revisar", prompt:"Revisa el repo"} + (if $m=="" then {} else {model:$m} end) + (if $t=="" then {} else {subagent_type:$t} end)
+     | if $i!="" and has("tool_use_id") then .tool_use_id=$i else . end' "$EVENTOS/pre-tool-use.json"
 }
 
 # Quien delega por primera vez ve QUÉ le va a costar: local, cubierto por su ventana, excedente o de pago por token.
@@ -143,7 +150,7 @@ ask_dice "$out" 'pago por token' && ok "costo · agente sin clasificar → se tr
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
 for _c in "local:ollama:" "Claude dentro de la ventana::sonnet"; do
   _n="${_c%%:*}"; _r="${_c#*:}"
-  run_registrar "$(payload SESION-A "${_r%%:*}" "${_r#*:}")" >/dev/null
+  run_gate "$(payload SESION-A "${_r%%:*}" "${_r#*:}")" >/dev/null; run_registrar "$(payload SESION-A "${_r%%:*}" "${_r#*:}")" >/dev/null
   out="$(run_gate "$(payload SESION-B "${_r%%:*}" "${_r#*:}")")"
   is_aviso_solo "$out" && ok "autorizado una vez · $_n → otra sesión ya no pregunta" || bad "autorizado una vez: $_n volvió a preguntar en otra sesión; got: $out"
 done
@@ -205,6 +212,33 @@ dnt="$(run_registrar "$H6P" 2>/dev/null)"
 printf '%s' "$dnt" | jq -e '.systemMessage | test("PROPONE")' >/dev/null 2>&1 \
   && ok "H6b · registrar emite el DIENTE de revisión crítica (output del agente PROPONE, no veredicto)" \
   || bad "H6b: el registrar no emitió el diente de revisión crítica; got: $dnt"
+
+# Lo que se autoriza es lo que se preguntó. Mientras el agente trabaja la ventana de 5 h se mueve, y el permiso se guarda al
+# terminar. cs_ <función> <tool_use_id> <% de la ventana>: el mismo agente de Claude, en la sesión COSTO.
+cs_limpio() { rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock "$CDIR/.delegacion-pregunta" 2>/dev/null; }
+cs_() { write_state "$3"; "$1" "$(payload "${4:-COSTO}" '' sonnet Agent "$2")"; }
+cs_limpio; o1="$(cs_ run_gate toolu_1 88)"; cs_ run_registrar toolu_1 92 >/dev/null; out="$(cs_ run_gate toolu_2 92)"
+ask_dice "$o1" 'sin costo marginal' && ask_dice "$out" 'OVERAGE' \
+  && ok "costo · autorizó uno cubierto por su ventana, que terminó con la ventana agotada → el siguiente, de pago, se pregunta" || bad "costo: un permiso para algo cubierto quedó como permiso para gastar; got: $o1 / $out"
+cs_limpio; o1="$(cs_ run_gate toolu_1 95)"; cs_ run_registrar toolu_1 5 >/dev/null; out="$(cs_ run_gate toolu_2 95)"; o2="$(cs_ run_gate toolu_3 5 OTRA)"
+ask_dice "$o1" 'OVERAGE' && is_aviso_solo "$out" && ask_dice "$o2" 'sin costo marginal' \
+  && ok "costo · autorizó gastar en esta sesión y la ventana se renovó a medio agente → su permiso vale, y solo para eso" || bad "costo: el permiso de pago se perdió o se volvió otro; got: $o1 / $out / $o2"
+# dos agentes en un mensaje: al primero le dicen que no, y el hermano que calló sí corre
+cs_limpio; o1="$(cs_ run_gate toolu_1 19)"; o2="$(cs_ run_gate toolu_2 19)"; cs_ run_registrar toolu_2 19 >/dev/null
+out="$(CLAUDE_DELEG_COALESCE_S=0 cs_ run_gate toolu_3 19)"
+is_ask "$o1" && is_silent "$o2" && is_ask "$out" \
+  && ok "costo · un no, y un hermano que corrió sin preguntar → no queda autorizado para siempre" || bad "costo: un hermano que nadie autorizó dejó el permiso puesto; got: $o1 / $o2 / $out"
+# Un Claude Code que no mande tool_use_id: no se sabe de cuál agente es la respuesta. cs_dos <evento> <% de la ventana>: preguntar,
+# correr y lanzar otro igual → qué dijo la primera vez / la segunda.
+cs_dos() { cs_limpio; write_state "$2"; o1="$(run_gate "$1")"; run_registrar "$1" >/dev/null; out="$(CLAUDE_DELEG_COALESCE_S=0 run_gate "$1")"; }
+for _p in 19 95; do
+  _ev="$(payload COSTO '' sonnet Agent)"
+  cs_dos "$_ev" $_p; is_ask "$o1" && is_aviso_solo "$out"; _con=$?
+  cs_dos "$(jq -c 'del(.tool_use_id)' <<<"$_ev")" $_p
+  [ $_con = 0 ] && is_ask "$o1" && is_ask "$out" \
+    && ok "costo · ventana al $_p%: con identificador del agente el permiso se guarda; sin él, se pregunta cada vez" || bad "costo: al $_p% guardó un permiso sin saber de cuál agente, o perdió el que sí se sabía; got: con=$_con $o1 / $out"
+done
+cs_limpio
 
 # == Registro de auditoría de pruebas: sonda-registro.sh + correr-pruebas.sh + gate de cerrar-slice ==
 # Historias (cada una con su rojo contra el código de hoy donde aplica). Entorno aislado en un temp propio.

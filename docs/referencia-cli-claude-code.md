@@ -122,6 +122,8 @@ Cuerpo = system prompt del agente.
 
 **Entrada:** cada hook recibe por **stdin** un JSON. Campos comunes a (casi) todos: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, y según el evento `permission_mode`, `prompt_id`, `tool_name`, `tool_input`, `tool_response`, `tool_use_id`, `prompt`, `stop_hook_active`, `source`/`trigger`, `last_assistant_message`, `error`, `message`. (Tabla completa por evento en [§4](#4-hooks-todos-los-eventos--io).)
 
+**Medido 2026-12-25 con la 2.1.352 (macOS):** `PreToolUse` y `PostToolUse` traen los dos `tool_use_id`, con el **mismo valor** para el mismo uso de la herramienta: sirve para relacionar lo que se decidió antes con lo que corrió. Los dos traen además `permission_mode`, `effort`, `model`, `context_window` y `prompt_id`. Eventos capturados (con Bash) en [`brain/tests/fixtures/eventos-claude/`](../brain/tests/fixtures/eventos-claude/LEEME.md).
+
 **Salida:** por **stdout** un JSON (con **exit code 0**), o se controla por **exit code**:
 - **exit 0** → éxito; se parsea stdout como JSON. stderr solo va al debug log.
 - **exit 2** → **error bloqueante**; stderr se muestra a Claude (o al usuario en eventos no bloqueantes); la acción se previene; el JSON de stdout se ignora.
@@ -294,7 +296,7 @@ mantenedores al momento de escribir esto.
 | 5 | **PreToolUse** | antes de ejecutar una tool | `tool_name`, `tool_input`, `tool_use_id`, `effort` | `permissionDecision: allow\|deny\|ask\|defer` + `permissionDecisionReason`, `updatedInput`; exit 2 bloquea. Matcher = tool; `if` = regla de permiso |
 | 6 | **PermissionRequest** | una tool necesita decisión de permiso | `tool_input`, `permission_type` | `decision:{behavior:allow\|deny, updatedInput}` |
 | 7 | **PermissionDenied** | el clasificador auto-mode denegó | `tool_name`, `tool_input` | `retry: true` (exit 0, no bloquea) |
-| 8 | **PostToolUse** | tras tool exitosa | `tool_response` | `decision:block`+`reason`, `additionalContext`, `updatedToolOutput`, `systemMessage`; exit 2 = stderr a Claude (la tool YA corrió) |
+| 8 | **PostToolUse** | tras tool exitosa | `tool_name`, `tool_input`, `tool_response`, `tool_use_id`, `duration_ms`, `effort` | `decision:block`+`reason`, `additionalContext`, `updatedToolOutput`, `systemMessage`; exit 2 = stderr a Claude (la tool YA corrió) |
 | 9 | **PostToolUseFailure** | tras tool fallida | `error` | `decision:block`+`reason`, `additionalContext` |
 | 10 | **PostToolBatch** | tras batch de tools paralelas | `tool_calls[]` | `decision:block` (para el loop antes del próximo model call), `additionalContext` |
 | 11 | **Stop** | Claude termina el turno | `last_assistant_message`, `stop_hook_active` | `decision:block`+`reason` (impide terminar → sigue), `additionalContext`; exit 2 previene stop |
