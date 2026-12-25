@@ -11,13 +11,15 @@
 #  (B) un mensaje de otra sesión cuyo PRIMER RENGLÓN (de origin.body) trae "PR #n", "MR !n" o un commit, y el primero que cita no
 #      lo nombró antes esta sesión en algo que mandó: si lo nombró, es la respuesta a una entrega suya. No se le agregan palabras
 #      ni patrones: los falsos positivos salen de ahí.
-# Una llegada queda pendiente hasta que se invoque la skill o se compacte; una nueva sustituye a la anterior, porque revisar cubre
-# lo que llegó antes. Tope: FORZAR_REVISION_MAX_FRENOS (3) por llegada; al tope avisa y suelta, y esa ya no frena.
-# Lo que no se puede leer no frena, y se dice en una línea.
+# Una llegada queda pendiente hasta que se invoque la skill, también si la sesión se compacta; una nueva sustituye a la anterior, porque
+# revisar cubre lo que llegó antes. Tope: FORZAR_REVISION_MAX_FRENOS (3) por turno; al tope avisa y suelta ese turno, y el siguiente
+# vuelve a frenar. Lo que no se puede leer no frena, y se dice en una línea.
+# APAGARLO (lo decide la persona): touch ~/.claude/state/forzar-revision/apagado (toda la máquina) o apagado.<session_id> (una sesión, aunque
+# ya esté abierta). Ni avisa ni frena, y lo dice una vez por sesión. Se enciende borrando el archivo.
 #
 # El registro llega a cientos de MB: el estado de la sesión guarda hasta qué byte se leyó y quién nombró primero cada PR y commit, y en
 # cada evento se lee solo lo nuevo. La primera vez en una sesión ya empezada, o si el registro ya no es el que se venía leyendo, se parte
-# de la última compactación, y se dice. Compactar no borra nada. Cada PR o commit se olvida a los FORZAR_REVISION_OLVIDA_DIAS (14) de su
+# de la última compactación, y se dice. Cada PR o commit se olvida a los FORZAR_REVISION_OLVIDA_DIAS (14) de su
 # última mención, porque una sesión puede durar meses y los números de PR se repiten entre repos; el estado entero, a los 14 días sin uso.
 set -u
 dice() { printf '{"systemMessage":"⚠️ forzar-revision: %s."}\n' "$1"; exit 0; }
@@ -40,6 +42,12 @@ CITAS='def citas: [match("(?<![A-Za-z0-9])[#!][0-9]+|(?<![A-Za-z0-9])[0-9a-f]{7,
 input=$(cat 2>/dev/null || true)
 campo() { printf '%s' "$input" | jq -r ".$1 // empty" 2>/dev/null; }
 tp=$(campo transcript_path); evento=$(campo hook_event_name); sid=$(campo session_id | tr -d '\n' | tr -c 'A-Za-z0-9_-' '_')
+DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/forzar-revision"
+for f in "$DIR/apagado" "$DIR/apagado.$sid"; do
+  [ -e "$f" ] || continue
+  [ ! -e "$DIR/$sid.dicho" ] && : 2>/dev/null > "$DIR/$sid.dicho" && dice "apagado por $f: no aviso ni freno cuando llega una entrega. Para encenderlo, borra ese archivo"
+  exit 0
+done
 if ! { [ -n "$tp" ] && [ -r "$tp" ]; }; then
   [ "$evento" != UserPromptSubmit ] || exit 0              # el primer mensaje de una sesión llega antes que su registro
   dice "no pude leer el registro de la sesión; no freno"
@@ -49,8 +57,8 @@ case "$tam" in ''|*[!0-9]*) dice "no pude medir el registro de la sesión; no fr
 
 # Estado por sesión y no por carpeta, porque una sesión cambia de worktree:
 #   {hasta, cola (huella de los últimos bytes leídos), de: {"#12": {q: "yo"|"otro", t: última mención}}, pend: {id, via, van}}
-DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/forzar-revision"; EST="$DIR/${sid:-$(basename "$tp" .jsonl)}.json"
-mkdir -p "$DIR" 2>/dev/null; find "$DIR" -mindepth 1 -mtime +14 -delete 2>/dev/null
+EST="$DIR/${sid:-$(basename "$tp" .jsonl)}.json"
+mkdir -p "$DIR" 2>/dev/null; find "$DIR" -mindepth 1 -mtime +14 ! -name 'apagado*' -delete 2>/dev/null
 [ -w "$DIR" ] || dice "no puedo guardar cuántas veces he frenado; no freno"        # sin cuenta no habría tope
 # Dos eventos de la misma sesión pueden correr casi juntos: el segundo espera a que el primero guarde.
 n=0
@@ -68,25 +76,26 @@ es_consulta() { case "$CONSULTA" in *" $1 "*) return 0 ;; esac; return 1; }
 # Los renglones que importan entre dos bytes del registro.
 tramo() { tail -c +"$(($1 + 1))" "$tp" 2>/dev/null | head -c "$(($2 - $1))" 2>/dev/null | LC_ALL=C grep -aF -e '"origin"' -e isCompactSummary -e estandar-pruebas -e '"SendMessage"'; }
 cola() { local i=$(($1 - 200)); [ "$i" -gt 0 ] || i=0; tail -c +"$((i + 1))" "$tp" 2>/dev/null | head -c "$(($1 - i))" 2>/dev/null | cksum; }
-desde=$(jq -r .hasta "$EST" 2>/dev/null); nota=""
+desde=$(jq -r .hasta "$EST" 2>/dev/null); nota=""; empieza=false
 if [ -z "$desde" ] || [ "$desde" -gt "$tam" ] || [ "$(cola "$desde")" != "$(jq -r .cola "$EST")" ]; then
   [ -z "$desde" ] || nota="el registro de la sesión ya no es el que venía leyendo; volví a empezar desde su última compactación"
-  n=1048576
+  n=1048576; empieza=true
   while [ "$n" -lt "$tam" ] && ! tramo $((tam - n)) "$tam" | jq -e -Rn 'any(inputs | fromjson?; .isCompactSummary? == true)' >/dev/null 2>&1; do n=$((n * 4)); done
   desde=0; [ "$n" -ge "$tam" ] || { desde=$((tam - n)); nota="${nota:-sesión ya empezada: no sé qué PR y commits nombró antes de su última compactación, y puedo frenar por una respuesta}"; }
 fi
 ant=/dev/null; [ ! -f "$EST" ] || ant="$EST"
-# Queda {de, corte, llegadas}: corte = después de lo pendiente hubo skill o compactación; llegadas, de la más reciente a la más vieja.
-leido=$(tramo "$desde" "$tam" | jq -cRn --slurpfile e "$ant" --argjson olvida "$OLVIDA" "$CITAS"'
-  def corte: .isCompactSummary == true
-    or (.type == "assistant" and any(.message.content[]?; .type? == "tool_use" and .name == "Skill"
-          and ((.input.skill // "") | . == "estandar-pruebas" or endswith(":estandar-pruebas"))));
+# Queda {de, corte, llegadas}: corte = después de lo pendiente se invocó la skill; llegadas, de la más reciente a la más vieja. Al empezar a
+# leer un registro no cuenta lo que llegó antes de su última compactación; lo que ya se había visto sigue pendiente aunque se compacte.
+leido=$(tramo "$desde" "$tam" | jq -cRn --slurpfile e "$ant" --argjson olvida "$OLVIDA" --argjson empieza "$empieza" "$CITAS"'
+  def skill: .type == "assistant" and any(.message.content[]?; .type? == "tool_use" and .name == "Skill"
+    and ((.input.skill // "") | . == "estandar-pruebas" or endswith(":estandar-pruebas")));
   def nombra($quien; $t; $texto): reduce ($texto | citas)[] as $c (.; .de as $de | .de[$c] = {q: ([$c | de_quien($de; $t)][0] // $quien), t: $t});
   reduce (inputs | fromjson? | select(type == "object" and .isSidechain != true)) as $f
     ({de: ($e[0].de // {}), corte: false, llegadas: []};
      (if $f.type == "attachment" then $f.attachment.origin? else $f.origin end) as $o
      | (try ($f.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) catch now) as $t
-     | if ($f | corte) then .corte = true | .llegadas = []
+     | if ($f | skill) then .corte = true | .llegadas = []
+       elif $f.isCompactSummary == true then (if $empieza then .llegadas = [] else . end)
        elif $f.type == "assistant" then
          reduce ($f.message.content[]? | select(.type? == "tool_use" and .name == "SendMessage") | .input.message? | strings) as $m (.; nombra("yo"; $t; $m))
        elif $o.kind? != "peer" then .
@@ -112,7 +121,7 @@ EOF
 # Un renglón a medio escribir no se da por leído: se vuelve a leer completo la próxima vez.
 hasta=$tam; [ -z "$(tail -c +"$tam" "$tp" 2>/dev/null | head -c 1)" ] || hasta=$desde
 estado=$(printf '%s' "$leido" | jq -c --slurpfile e "$ant" --argjson olvida "$OLVIDA" --argjson hasta "$hasta" --arg cola "$(cola "$hasta")" --arg id "$id" --arg via "$via" '
-  {hasta: $hasta, cola: $cola, de: (.de | with_entries(select(now - .value.t <= $olvida))), pend: (if $id != "" then (if $e[0].pend.id? == $id then $e[0].pend else {id: $id, via: $via, van: 0} end)
+  {hasta: $hasta, cola: $cola, de: (.de | with_entries(select(now - .value.t <= $olvida))), pend: (if $id != "" then (if $e[0].pend.id? == $id then $e[0].pend else {id: $id, via: $via, van: ($e[0].pend.van? // 0)} end)
                              elif .corte then null else $e[0].pend end)}')
 [ -z "$nota" ] || raro="${raro:+$raro. }$nota"
 
@@ -131,9 +140,10 @@ EOF
 fi
 
 van=$(printf '%s' "$estado" | jq -r '.pend.van // empty'); quien="un agente"; [ "$(printf '%s' "$estado" | jq -r '.pend.via // ""')" != B ] || quien="otra sesión"
+[ -z "$van" ] || [ "$(campo stop_hook_active)" = true ] || van=0      # turno nuevo: la cuenta empieza otra vez
 if [ -z "$van" ] || [ "$van" -gt "$MAX" ]; then guarda "$estado"; [ -z "$raro" ] || dice "$raro"; exit 0; fi
-guarda "$(printf '%s' "$estado" | jq -c '.pend.van += 1')" || dice "no pude guardar cuántas veces he frenado; no freno"
+guarda "$(printf '%s' "$estado" | jq -c --argjson v "$((van + 1))" '.pend.van = $v')" || dice "no pude guardar cuántas veces he frenado; no freno"
 if [ "$van" = "$MAX" ]; then
-  dice "$van frenos y nadie invocó la skill estandar-pruebas para la entrega de $quien; dejo de frenar por ella. Sigue SIN revisar"
+  dice "$van frenos en este turno y nadie invocó la skill estandar-pruebas para la entrega de $quien. Suelto este turno; en el siguiente vuelvo a frenar. Sigue SIN revisar"
 fi
 jq -n --arg r "$TEXTO" --arg s "⏸️ Llegó una entrega de $quien y falta revisarla con estandar-pruebas (freno $((van + 1)) de $MAX).${raro:+ ⚠️ $raro.}" '{decision:"block", reason:$r, systemMessage:$s}'

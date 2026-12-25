@@ -5450,10 +5450,14 @@ fr_nueva; fr_ficha web-fetch; fr_llega agente-turno '.origin.body="PR #12 en a1b
 fr_nueva; fr_ficha general-purpose; fr_llega agente-turno 'del(.origin.handback, .origin.handbackReportText, .origin.handbackToolUseId) | .origin.body="Voy en a1b2c3d"'; o1="$(fr_hook stop)"; fr_llega agente-turno; o2="$(fr_hook stop)"
 { [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: la nota de un agente que sigue trabajando no frena; su reporte sí" \
   || bad "fr: frenó por una nota a medio trabajo, o no por el reporte; got: $o1 / $o2"
+# Un agente en primer plano devuelve su resultado en la misma llamada, y además deja su reporte: cuenta igual, según lo que sea.
+for _f in general-purpose web-fetch; do fr_nueva; fr_ficha $_f; fr_llega agente-primer-plano; fr_llega agente-medio-turno; [ $_f = web-fetch ] && o2="$(fr_hook stop)" || o1="$(fr_hook stop)"; done
+{ [ "$(fr_dice "$o1")" = frena ] && [ -z "$o2" ]; } && ok "fr: el reporte de un agente en primer plano frena; el de uno de consulta, no" || bad "fr: en primer plano dejó pasar el reporte, o frenó por una consulta; got: $o1 / $o2"
 
-# Quien ignora el freno no se queda encerrado: a la cuarta avisa y suelta, y esa entrega ya no frena. La siguiente, sí.
-fr_nueva; fr_llega master-turno; r=""; for _i in 1 2 3 4 5; do r="$r$(fr_dice "$(fr_hook stop)") "; done; fr_llega master-turno; r="$r$(fr_dice "$(fr_hook stop)")"
-[ "$r" = "frena frena frena avisa nada frena" ] && ok "fr: tres frenos por entrega, avisa y suelta; la entrega nueva vuelve a frenar" || bad "fr: el tope no soltó, no avisó o apagó el freno para la siguiente entrega; got: $r"
+
+# Quien ignora el freno no se queda encerrado: a la cuarta avisa y suelta ese turno, aunque en ese rato le llegue otra entrega. En el siguiente vuelve a frenar, hasta que invoque la skill.
+fr_nueva; fr_llega master-turno; r=""; for _i in 1 2; do r="$r$(fr_dice "$(fr_hook stop)") "; for _j in 1 2 3 4; do r="$r$(fr_dice "$(fr_hook stop '.stop_hook_active=true')") "; [ $_j != 3 ] || fr_llega master-turno; done; done; fr_llega skill-estandar; r="$r$(fr_dice "$(fr_hook stop)")"
+[ "$r" = "frena frena frena avisa nada frena frena frena avisa nada nada" ] && ok "fr: tres frenos por turno, avisa y suelta; el turno siguiente vuelve a frenar, hasta que se invoca la skill" || bad "fr: el tope no soltó el turno, no avisó o apagó el freno para los siguientes; got: $r"
 
 # Quien entregó recibe la respuesta: cita el PR que esta sesión nombró primero, con un commit que nunca había visto. No es una entrega.
 fr_nueva; fr_llega mensaje-mandado; fr_llega master-turno '.origin.body="#12 integrado a develop: 6d4f082"'; o1="$(fr_hook stop)$(fr_hook llega-sesion)"
@@ -5510,12 +5514,21 @@ done
 
 # Dos fines de turno casi juntos no se pisan la cuenta, y el candado de uno que murió a medias no la detiene.
 fr_nueva; fr_llega master-turno; mkdir -p "$FRH/cfg/state/forzar-revision"; _k="$FRH/cfg/state/forzar-revision"; fr_hook stop >/dev/null; _c="$(ls "$_k")"; rm "$_k/$_c"; mkdir "$_k/$_c.candado"; touch -t "$(date -v-5M +%Y%m%d%H%M 2>/dev/null || date -d '5 minutes ago' +%Y%m%d%H%M)" "$_k/$_c.candado"
-fr_hook stop > "$FRH/a" & fr_hook stop > "$FRH/b" & wait; r="$(grep -ho 'freno [0-9] de 3' "$FRH/a" "$FRH/b" | sort | tr '\n' ' ')$(fr_dice "$(fr_hook stop)") $(fr_dice "$(fr_hook stop)") $(ls "$_k")"
+fr_hook stop '.stop_hook_active=true' > "$FRH/a" & fr_hook stop '.stop_hook_active=true' > "$FRH/b" & wait; r="$(grep -ho 'freno [0-9] de 3' "$FRH/a" "$FRH/b" | sort | tr '\n' ' ')$(fr_dice "$(fr_hook stop '.stop_hook_active=true')") $(fr_dice "$(fr_hook stop '.stop_hook_active=true')") $(ls "$_k")"
 [ "$r" = "freno 1 de 3 freno 2 de 3 frena avisa $_c" ] && ok "fr: dos eventos a la vez cuentan dos frenos, y un candado abandonado no estorba" || bad "fr: dos eventos se pisaron la cuenta, o un candado viejo dejó trabado el freno; got: $r"
 
-# Al compactar se cierra lo que quedó pendiente: Claude ya no tiene delante esa entrega.
-fr_nueva; fr_llega master-turno; o1="$(fr_hook stop)"; fr_llega compactacion; o2="$(fr_hook stop)"
-{ [ "$(fr_dice "$o1")" = frena ] && [ -z "$o2" ]; } && ok "fr: tras compactar no frena por una entrega de antes" || bad "fr: siguió frenando por una entrega anterior a la compactación, o nunca frenó; got: $o1 / $o2"
+# Compactar no perdona la entrega que ya se había visto; la que ya se revisó, o la de antes de que el freno empezara a leer la sesión, no vuelve.
+fr_nueva; fr_llega master-turno; r="$(fr_dice "$(fr_hook stop)")"; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"; fr_llega skill-estandar; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"
+fr_nueva; fr_llega master-turno; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"
+[ "$r" = "frena frena nada nada" ] && ok "fr: lo pendiente sigue pendiente después de compactar; lo ya revisado y lo de antes de empezar, no" || bad "fr: compactar borró lo pendiente, o revivió lo que no debía; got: $r"
+
+# La persona lo apaga con un archivo, para una sesión o para la máquina, aunque la sesión ya esté abierta: ni avisa ni frena, y lo dice una vez.
+r=""; for _a in apagado.$FRS apagado; do
+  fr_nueva; fr_llega master-turno; r="$r$(fr_dice "$(fr_hook stop)")"; _k="$FRH/cfg/state/forzar-revision"; touch "$_k/apagado.otra-sesion"; r="$r $(fr_dice "$(fr_hook stop)")"; touch -t 202001010000 "$_k/$_a"
+  o1="$(fr_hook stop)"; r="$r $(fr_dice "$o1") $(fr_dice "$(fr_hook stop)") $(fr_dice "$(fr_hook llega-sesion)")"; printf '%s' "$o1" | grep -q "$_k/$_a: no aviso ni freno" || r="$r sin decir cómo se enciende"
+  fr_hook stop '.session_id="otra"' >/dev/null; [ -e "$_k/$_a" ] || r="$r se borró solo"; rm "$_k/$_a"; r="$r $(fr_dice "$(fr_hook stop)") | "
+done
+[ "$r" = "frena frena avisa nada nada frena | frena frena avisa nada nada frena | " ] && ok "fr: apagado para la sesión o la máquina, ni avisa ni frena y lo dice una vez; al quitar el archivo vuelve" || bad "fr: apagado siguió actuando, calló que lo está o no se pudo volver a encender; got: $r"
 
 # Lo que no se puede leer no frena, y se dice una vez: sin la ficha del agente, o sin registro.
 fr_nueva; fr_llega agente-turno; o1="$(fr_hook stop)"; o2="$(fr_hook stop)"; o3="$(fr_hook stop '.transcript_path="/no/existe.jsonl"')"

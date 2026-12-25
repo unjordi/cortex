@@ -7,7 +7,7 @@ campos y su orden, y cambia todo texto que no esté en su lista de campos inofen
 - **`master-turno`, `master-medio-turno`:** el mensaje de otra sesión, como turno propio y a medio turno (`attachment` `queued_command`).
 - **`mensaje-mandado`:** la llamada a `SendMessage` con la que esta sesión le escribe a otra.
 - **`agente-turno`, `agente-medio-turno`:** el reporte de un agente (`origin.handback: true`), en las mismas dos formas. Es igual para un
-  agente en primer plano.
+  agente en primer plano. **`agente-primer-plano`:** el resultado que ese deja además en la misma llamada.
 - **`agente-lanzado`, `aviso-agente-espera`, `aviso-agente-termino`:** lo que deja un agente en segundo plano y no es su entrega.
 - **`ficha-general-purpose`, `ficha-web-fetch`:** `<registro sin .jsonl>/subagents/agent-<id>.meta.json`, de donde sale su tipo.
 - **`skill-estandar`:** la invocación de la skill `estandar-pruebas`. **`compactacion`:** el resumen que abre la conversación compactada.
