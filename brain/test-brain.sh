@@ -5416,7 +5416,7 @@ echo "== (nr-seed) nuevo-repo: siembra SOLO main+develop (+tags), NO todas las r
 NRSH="$SCRIPT_DIR/nuevo-repo.sh"
 if [ -f "$NRSH" ]; then
   NRW="$(mktemp -d "${TMPDIR:-/tmp}/nrseed.XXXXXX")"; mkdir -p "$NRW/bin" "$NRW/t" "$NRW/g"
-  git init -q --bare "$NRW/t/plantilla.git" >/dev/null 2>&1; git init -q --bare "$NRW/g/nuevo.git" >/dev/null 2>&1
+  git init -q --bare "$NRW/t/plantilla.git" >/dev/null 2>&1; git init -q --bare -b main "$NRW/g/nuevo.git" >/dev/null 2>&1
   ( git init -q "$NRW/work"; cd "$NRW/work"; git config user.email t@t; git config user.name t
     git checkout -q -b main; echo a > a; git add a; git commit -qm a; git tag v1.0
     git checkout -q -b develop; echo b > b; git add b; git commit -qm b
