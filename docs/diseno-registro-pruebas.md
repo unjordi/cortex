@@ -55,6 +55,9 @@ misma tanda, con la prueba que falla contra el código anterior.
 - **Nunca se omite**: un proyecto `toca-entorno` (contenedores, red real, sudo, BD), ni NADA con `--completa`
   (cierre de épica / antes de un release). El reporte dice cuántos se omitieron y por qué; **ante la duda, se
   corre** (una omisión equivocada es un verde falso).
+- **Nunca da verde sin haber corrido**: cero proyectos, o una entrada que ya no encuentra archivos, son error; y cada
+  comando corre sin entrada, para que uno que lea de ella no se coma los proyectos que siguen.
+- En cortex las entradas son TODOS los archivos del repo: la suite prueba también instaladores, libs, fixtures y docs.
 - Es distinta del registro: «auditada» vive en el repo y caduca al cambiar la prueba; «ya corrió en verde» vive
   en la caché y caduca al cambiar cualquier entrada.
 
