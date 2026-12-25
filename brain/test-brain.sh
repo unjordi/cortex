@@ -8756,6 +8756,12 @@ if [ "$(uname)" = "Darwin" ]; then
   else
     bad "cortex-fetch macOS: no encuentro $CF_TEST"
   fi
+  # El widget real de la Mac ante una lectura que no se pudo refrescar.
+  if command -v swiftc >/dev/null 2>&1; then
+    LV_OUT="$(bash "$SCRIPT_DIR/../macos/pruebas/lectura-vieja.test.sh" 2>&1)" \
+      && ok "widget macOS: una lectura vieja se muestra con su cuenta y antigüedad; error solo si no hay números" \
+      || bad "widget macOS FALLÓ ante una lectura vieja: $(printf '%s' "$LV_OUT" | tr '\n' ' ' | cut -c1-300)"
+  else echo "  SKIP widget macOS: sin swiftc"; fi
 fi
 if [ "$(uname)" = "Linux" ]; then
   CFL_TEST="$SCRIPT_DIR/../src/pruebas/cortex-fetch-auth.test.sh"
