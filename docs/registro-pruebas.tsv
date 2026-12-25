@@ -297,12 +297,6 @@ ad24e884cdfe1d148deb061315518cfe5d8e0b0467c4e439129dde9cad443527	b3p: M-4 — el
 bd82f32b8889eebba9a63f902ca787a064b47afa352d5befaafaa7a80c136636	b3q: M-6 REGRESIÓN — el worktree PRINCIPAL se propuso como zombie corriendo desde uno enlazado; got: $m6out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 5a6d4492f997475273fa6a7b67d92c59eeebdc00508b74ba0e418e80e7dad021	b3r(teeth): test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 5d2d9d0499d0bb65f6351c709f6c8314712dda88922ef64a0dfa157b4381aab7	b3r: M-3 — el worktree detached sigue invisible; got: $m3out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-19822147dc127726a3dbb96937ebb7ac0128193c68a56e2597338d84891246c1	cerrar-slice ($_fo) CI $v, ${_fl:-sin bandera}: $_got y debía ser $_esp; $(tail -1 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-03bb35b176d3444fdd3cdcbe024cf18ca55d8d55ddf8e389f3b51b73455574ca	cerrar-slice ($_fo) CI PENDIENTE sin bandera: no dice qué hacer; got: $(tail -1 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-8b3ca2569ae41c0e3157bad24fb60b817b0ba61e399f6ad64526afdd34ced561	cerrar-slice (glab) $v al consultar el CI: no se detuvo por eso; got: $o $(tail -1 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-ccc9fcd63e4194ad33375854d4d0ce357ca9af2ea321aa40823552a07310e572	cerrar-slice (gh) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-6871b77a31b2260f5fd4cea566aca27d94472b04e1afac2db48b19192f5979c9	cerrar-slice (glab) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-d160ab552a4fc848082f7ce80cfb7d98af3224eb2e12155e10bcb2178c85c336	cerrar-slice: no encuentro $CS	Q1-Q5,R1-R11,E1-E12	CONSERVAR	leido	2026-12-24
 3b2ce6e5b837bc259c58ec3999ea631b5673fa0ccad3d483ce3fb358ae329c44	target_dir: no cayó a CLAUDE_PROJECT_DIR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 20389e8ddfe2329863b0dd21768ab55246a0fcef3763ac2f3428cdaf10e7dc80	target_dir: cwd no ganó a PROJECT_DIR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 b096d7cb975851d3e50665d9e7ae718c779cce12f3fefe56ffbfe2efc396f4fb	target_dir: -C no ganó a cwd	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
@@ -800,8 +794,8 @@ HUECO	8	El instalador dejaba sin cablear un hook del cerebro si había uno propi
 HUECO	8	El instalador le cambiaba el matcher al hook propio de nombre parecido	arreglado	hook-propio: instalar alteró el matcher	2026-12-24
 HUECO	8	verificar-cerebro daba por cableado un hook del cerebro por uno propio de nombre parecido	arreglado	hook-propio: verificar-cerebro da por cableado	2026-12-24
 HUECO	8	El desinstalador borraba el cableado de hooks propios	arreglado	hook-propio: desinstalar no dejó exactamente	2026-12-24
-HUECO	9	El widget de Windows no llena ni muestra los límites por modelo	abierto	rama feat/windows-limites-por-modelo; falta verlo en la VM WinApps	2026-12-24
-HUECO	9	El widget de Windows muestra cuota vieja como buena: nadie escribe stale ni el estado del login	abierto	rama feat/windows-limites-por-modelo; falta verlo en la VM WinApps	2026-12-24
+HUECO	9	El widget de Windows no llena ni muestra los límites por modelo	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
+HUECO	9	El widget de Windows muestra cuota vieja como buena: nadie escribe stale ni el estado del login	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
 HUECO	9	El widget de la Mac muestra "error" en vez de la última lectura con su antigüedad	arreglado	widget macOS FALLÓ ante una lectura vieja	2026-12-24
 HUECO	9	El instalador culpa al settings.json cuando jq no se puede ejecutar	arreglado	jq-roto: el instalador no nombró la causa	2026-12-24
 005869d30caac56b834def14f6865bb5e2e4a4b5404d6556c71ffc45c826a0cb	jq-roto: el instalador no nombró la causa: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
@@ -809,7 +803,6 @@ dcd66e12e130c91541fbcaa692c04e5538fc2d7eec97277c14e9bb4e1f8aacbe	jq-roto: salió
 592c98c03a6b4652631c29fc2ded3547d1925905d7c6856949497f6a762fb73d	jq-roto: dejó a medias hooks, skills o normas, o tocó el settings.json	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 5568409d2e93d989a3809de6e8a576f4bdc11217ae41c6996557038b92b2d949	jq-roto: verificar-cerebro da por bueno un jq que no corre	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 d0cb1301fcf1c2a2daee38f2181f14f8d4e396ae99e9702d13f7e6c8d19a89b1	jq-roto: tras arreglar jq, reinstalar no cableó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-7487cc18905064b3295681bb8d89a2463f0b15df37aba28348b7e5d8f3f50928	widget macOS FALLÓ ante una lectura vieja: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 47145761e7f17db9e0b89c856794738642c6054d9a447d31de19850c72d48b57	g1: el instalador del cerebro a mano no mandó al widget:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 4cc0dd16bacdada064e6ddeee4d177607067e45293f732f7c71d1bcd3a9df178	g1: calló (o mandó al widget) ante un deploy ajeno:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 67ed1d7895d403bd8eb80c29358bb257510ba2343079cd3f702c142cdca7eeaa	g1: el aviso bloqueó o no salió por additionalContext (rc=$rc)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
@@ -937,3 +930,75 @@ HUECO	11	La mudanza de un master abortaba DESPUÉS de mover si el destino no ign
 HUECO	11	El dry de la mudanza decía que los gates pasan sin revisar conflictos de identidad ni fugas	arreglado	el conflicto de identidad no frenó a tiempo	2026-12-24
 HUECO	11	La mudanza rechazaba nombres <x>-master-<sufijo> que el exportador sí reconoce	arreglado	el nombre final no sigue el patrón del exportador	2026-12-24
 HUECO	11	paridad --t2-local reemplazaba la lista por omisión y dejaba de medir identidad y autorizaciones, en verde	arreglado	paridad: --t2-local dejó de medir la identidad	2026-12-24
+6b36e0b054b3f7f77c0523bb8b0b73674cba977d9d4cbdb60768cfb9163b8108	h: --dry-run borró algo o no listó lo viejo: sin listar[$r] borrado[$(h_faltan $HVIEJOS $HQUEDAN)]	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+085243aab0cb36bd1ffa519267dcfbc7bfcbce218e6d8451f18ea7ba31078aec	h: dejó residuo viejo[$r] o contó mal: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+24ddf039a101e428f2f6af269a2b17652c17b1acd305939f577c9fba464da0a5	h: borró lo que debía quedarse:$(h_faltan $HQUEDAN)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+cdbe352471393cf5b20762e6bbd4f288b90d624f522cd96f251d728c4f2aef79	h: las banderas de umbral no gobiernan el barrido (borrados de más:[$r])	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+18fdeae1dbd08d674961723a563e279610950f104a09a4f01fd71d70a6f6d5b7	h: una opción desconocida no lo detuvo (rc=$rc)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+cfc38c529e0408ae945082def51defe79daeb04c12c2e182dd96d4b80babf016	cerrar-slice ($_fo) CI $v, ${_fl:-sin bandera}: $_got y debía ser $_esp; $(tail -1 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+afe3e6b5f64d382736f68db21489cc36d52dcff2c91aa4e2946db4349744dd7d	cerrar-slice ($_fo) CI PENDIENTE sin bandera: no dice qué hacer; got: $(tail -1 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e215ec8eb4769a734e30a3aca97a8f844c336b2558093a42c923b80eb84c6f23	cerrar-slice (glab) $v al consultar el CI: no se detuvo por eso; got: $o $(tail -1 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d79cf13a3a91670b2470a30a3ed411350eb42d28bb244f9b7ee6203aa6155f09	cerrar-slice (gh) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3c6840c10612a7b42b0eaac15a55350c5633413b00225275c1f35dc81ca01ba9	cerrar-slice (glab) CI PENDIENTE con --auto-merge: no encola	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+589e929233c0ae91a4dd545f0654633a3ce499bac12df56ce17e714c8656bb4e	despertar-master --lista: no resolvió al transcript MÁS reciente por nombre (got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7f272e52cda55df77f00cbc59c35985bcab06497c6bacb3e3ae08bda6cf18baa	despertar-master --lista: estado de vida mal derivado del mtime	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c9f7689fb8734f96957e1b8f62d7e29a00bb7e34906d99d2c29d4cfd253dc20c	despertar-master: relanzó (o no detectó) una sesión viva — screen.log: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d830ff4103f9886905d247a43f17623e63cd68814673009cfdeb038f2829a63c	despertar-master: NO relanzó una sesión idle — screen.log: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4cc3cb3eaf62574554b85f1ac2bc5efcd7284f4cc7faf6e7bb3dc1b9cd320d8b	despertar-master: no detectó la sesión de fondo; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b9d007cfa30f9218d9d2efbf112c8b5633866f89f0a86467a4a8fff43cfb2677	despertar-master: relanzó una sesión de fondo viva — screen.log: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e1b7aae5b3a18a9088f38eec1a298f980ed9dc3ead0e0021dd7ca1732960b633	despertar-master --mensaje: no entregó el mensaje tras '--' — screen.log: $(cat 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+b77343c11f0d04160f1311d9e61a9a66530cdd2e6538e99fa8be2515d2b85b1e	despertar-master: no restauró ni despertó al master del respaldo — $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9cd384fb1a106dad229ba16b8c8a463f05664d8da06e6b1a0bc259554c087da1	despertar-master: no conectó Remote Control con su nombre — $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a712b25bb36bb3ccd8b6077eababf66da55fcb71ccaa3accfb0d52ddc463b554	despertar-master: no despertó la sesión por su id — $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4e398a7f4a66dff3baad68bb8767dab1abe6dd59470c0c6cc062f6b44c6830fa	despertar-master: no manejó el diálogo de Remote Control activo — $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9a55fd71c190486f10bd0234a928018c8a38fa0eda0d27f311f8075ea88fc182	despertar-master: con un nombre inexistente lanzó algo o no avisó — $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1d40a36d87c48e055006e802f4dba8ed0b4ec5934d8d02b8f88d044d217151f4	despertar-master --mensaje … --no-esperar: no respetó el no-esperar o no entregó el mensaje — out: $Mne	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c21f2fb2d1b7270f3f61de887f4a00a0e61f86321b236efe69d0909c87b70c85	despertar-master: el default ignora CLAUDE_CONFIG_DIR (mira \$HOME/.claude/projects fijo); got: $Lcfg	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+508560d7668a7f4bde001f47459abe2279abbb8016b19c50e71a234978b1ee70	despertar-master: no lo retoma en su casa:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+448d89885e910bff54dc32cea5ccc58865c67d3a7152276a5e3088abebeea68b	despertar-master: no subió del worktree a un repo con espacios en la ruta	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+87e5b88943ba4868633022b254016785d8e447627ccdc8ad082d85330ceece34	despertar-master: doble lanzamiento no evitado — lanzamientos=$nlanz · out2='$out2dm'	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+32e32fb8190ac7a1ab13615a3cf55f56e9bc38d9888e7049b661e4398b5db3e6	despertar-master: vida mal derivada del proceso:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+79e7f4fcb3e3d3d53be2f1c525312ea98605701021792e5e396769c76c6ce2ca	despertar-master --mensaje: archivo inexistente mal manejado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+aadde29a082b46d2b5d22acf8b83ca9d3bcc778949fce7dd4c26d3e430476977	despertar-master --cerrar: no cerró bien:$r — $cout	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9fed5d1f379636a00ef8f41293ad0adb19d2558696245450b3fefe5284b661e0	despertar-master --cerrar: dio por cerrado un master vivo — $cout	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+c2cb925ffd9396c30b8c17b95d174b235f4b33829e2132d381dc8867ea8aa334	reconstruir-contexto: [[links]] ausentes o COLGADOS →${rc_colgados:- (ninguno)}	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a2d3f87482541eb546c600426f4e9414230f22906be93a844af81dc78b4136d9	B1(a): feat/a transitivamente integrada NO reconocida (got '$rz')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+300937058653b9f07f412f49f05147c11eb8e0544650ad108c2e57420ee226b7	B1(a): un commit sin integrar se dio por zombie (got '$rz2') — SE AFLOJÓ	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d782a9592c0f69db31e992e695914f7854bddabb4810b762402e6c92368dee8b	B1(c) control: 'branch -D feat/b' sin integrar NO avisó (got '$solo')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c16742b8b586675b5c83d5d09f3bdda380e3b1f85562a6ac2fc3ced628351f8e	B1(c) scope-(p): el árbol no era idéntico o proteger-arbol dejó de avisar (¿se coló (p) en proteger-arbol?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1e8aa23020efb7d8713ae1e5c24bec77b3835f8a24778c4236b9b59b1ddc7dad	B1(c): el compound merge&&branch-D siguió avisando (got '$comp')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+08d2abff7a2f917dfdbca8856941d6165f549ebd6d29acd71c8fd17f49e3e558	H7: el compound con punto-y-coma quedó SILENCIOSO (borraría la rama sin integrar)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+88328caea20e17d22a9c4dbb1a6eb31daaf237d20cf4fa93fd36fb515f2dcec6	H7: el compound con || quedó SILENCIOSO (pérdida de datos)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c343d64a97f7dc3b16c7b2f5d01289933a70946c7cd9995b84e73e5b09a62946	B1b: feat/x integrada por (e) NO reconocida (got '$rz')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4f105bf370019389bbcdad07ae76df002cccdba2f540ff7eeb97d3c95c81fcf1	B1b: feat/x se dio por zombie pese al trabajo POSTERIOR al squash (got '$rz2') — PÉRDIDA DE DATOS	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+78bd830f446010b8504fc52ec6a28b327f2d1434c0db620106fb42c486923c6c	B1c: integración por base remota adelantada NO reconocida (got '$rz') — FP del pull-then-branch-D	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f5787624327fc09df26b3f64c249fbd3507da0705fd353ef9c13ca67bd5ea93a	B1c: feat/r2 dada por integrada sin base remota adelantada (got '$rz2') — SE AFLOJÓ	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b26e27a42cb73746396525291bb8ff6cddfdd3e37f91c014e4f4e5e419080dbe	tiers: sesion-inicio no corrió dentro de un repo git	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+34cc4e931a06ff3e171eeada5d2e9b35d4a769997b4aec8f4234f05a121a3fd7	tiers: sesion-inicio inyectó en una carpeta no-repo: ${si_nogit:0:60}	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e124c8a957306f7597fa24792dd60715c3c3797f4a7c77ca7887fc892df867cf	H18: NO atrapó el secreto de la rama estando en develop (FP): $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+d64559ba2a7b32072d4a4d15e032795ceb9f6e524ff79772b31f00a9267d5a71	H18: declaró limpio sin poder verificar la rama del MR: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+e505e6e934f848fc4467dd24faf72e9e0e0cce9878ee5c16c62ffda4265e856f	H18: fallback HEAD no atrapó el secreto estando en la ramita: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+127a9522f55d53191ea88a16dc7de510af4f079ab20f12a0771a76d94646d609	H18: cross-repo no manejado (dijo limpio o no avisó): $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1f94f9d77f0d893dbb1090c8837e91eca56374c8e86211f07cba14c1cb29644b	H18: frenó una rama limpia: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+db2cb7908894e5171fdc0861a53fd2aaa7d20534c8edf3de43e2bfd8cd03447f	contraprueba-gate: no frenó un slice con prueba nueva sin cita: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f956ad33d3667485fb88957fdc5637a02aa3bb647c5d362e91dddef8f0088497	contraprueba-gate: frenó un slice que sí cita su contraprueba: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+46a2e0f3a3600d179f227c157c121a04aa2634f1ae8e7cb2d51507e48ec37b8e	contraprueba-gate: exigió cita a un slice sin pruebas nuevas: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f3e50fedfbe83eb59b37256a644fcba9578c5a68917aef7832461c5000e08513	cortex-fetch FALLÓ ($_wd, $_q): $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1a32b82085f1b8d9c8b97ee906895d1f0062b4f055131fe0e3219b054efa914d	widget macOS FALLÓ ante una lectura vieja: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1627174829ab8321d56055585eefdff83f989a0d6be82fef56eecb0fe4da1945	widget Windows FALLÓ en su lógica: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+7f37ab4446ce2387289a410d48f8637118ccb76570be009de76cb71bb0b74292	vj: version.json SIGUE ausente del paquete instalado tras -u (rc=$VJ_RC, $(tail -1 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2d64f92b059b3903913488fc6f0072e4b837503c43c06092bd626e676135cabf	contraprueba: la prueba buena no se vio fallar contra la base (rc=$rc): $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+097eaa94b419b5a22ee62a8e4bdfa673822b1afbd0714d7f9c213bb3ac302faf	contraprueba: la tautología no se rechazó (rc=$rc): $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+05bfd7e1459dae78567591e007b5064670dd8a8669fd8a4a3d7631b015071317	contraprueba: la tubería del comando escondió el rojo (rc=$rc): $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8985768c3b1c5120ee656b7f97d2ca1ce1656c010a92ce61ec584b23b5e51b5c	contraprueba: archivo inexistente rc=$rc (esperaba 2): $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e5876d54ed1094d0705a9fcb666c8de622b334c74e3a05c31ffd2f684285d825	contraprueba: dio por contraprueba un comando que nunca corrió:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+7e75a3ee60f5e8fca882ca5490973aa03ae8243fa3ae225d5cccb461fff41854	contraprueba: dejó worktrees: $(git -C 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a8abd5ea546ebb2bf82441db86746569de8ace9c67a770da7f9d7dcdf2566c86	lint: la suite llama a comandos que no existen, y sus asertos prueban el vacío: $_noex	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+86bd2195515026d272c689162a25a333c5d2e6a8f269904b04c8021c104e9951	lint: $_tras prueba(s) ok/bad DESPUÉS del resumen → corren pero no cuentan; muévelas antes de 'echo ==> resultado'	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+HUECO	9	Una carpeta enlazada o negada en ~/.claude/projects tumbaba toda la lectura del widget de Windows, límites incluidos	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
+HUECO	9	El aviso "sin refrescar" iba al final del pie y se cortaba, en los tres widgets	arreglado	widget macOS FALLÓ ante una lectura vieja	2026-12-24
+HUECO	12	despertar-master abría al master en el último cwd: otra tarea, un worktree borrado o la ruta del transcript	arreglado	despertar-master: no lo retoma en su casa	2026-12-24
+HUECO	12	despertar-master cortaba en el primer espacio la ruta del repo principal de un worktree	arreglado	no subió del worktree a un repo con espacios	2026-12-24
+HUECO	12	contraprueba.sh daba por contraprueba un comando que no se pudo ejecutar	arreglado	dio por contraprueba un comando que nunca corrió	2026-12-24
+HUECO	12	limpiar residuo --dry-run contaba dos veces los .worktrees.log	arreglado	h: --dry-run borró algo o no listó lo viejo	2026-12-24
+HUECO	12	sesion-inicio no nombraba la rama de un repo sin commits	arreglado	sesion-inicio no corrió dentro de un repo git	2026-12-24
