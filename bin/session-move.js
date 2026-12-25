@@ -112,6 +112,20 @@ async function main() {
   const toDir = path.join(lib.projectsDir(), toSlug);
   const toFile = path.join(toDir, id + '.jsonl');
   if (fs.existsSync(toFile)) fail('el destino ya tiene una sesión con ese id (' + toFile + '); no la piso');
+  // El SIDECAR se revisa AQUÍ, antes de mutar: descubrirlo en el paso 5 dejaría el transcript en el slug
+  // nuevo y su sidecar en el viejo.
+  const sideSrc = path.join(path.dirname(found.file), id);
+  const sideDst = path.join(toDir, id);
+  if (fs.existsSync(sideSrc)) {
+    if (!fs.statSync(sideSrc).isDirectory()) {
+      fail('el sidecar ' + sideSrc + ' existe pero NO es un directorio (algo más lo creó). No muevo nada:'
+        + ' resuélvelo y reintenta.');
+    }
+    if (fs.existsSync(sideDst)) {
+      fail('el destino ya tiene un sidecar de sesión (' + sideDst + '); no lo piso. No muevo nada: reconcilia '
+        + sideSrc + ' → ' + sideDst + ' y reintenta.');
+    }
+  }
 
   // 1) respaldo (antes de tocar nada)
   const backupDir = path.join(lib.claudeBase(), 'session-move-backups');
@@ -181,18 +195,8 @@ async function main() {
   // corte a media copia deja el `.part` (housekeeping, no consumido por nadie) y el sidecar de origen
   // intacto — el transcript YA se movió (paso 4), así que esto NUNCA revierte el move: se reporta el
   // fallo y el operador termina el sidecar a mano.
-  const sideSrc = path.join(path.dirname(found.file), id);
-  const sideDst = path.join(toDir, id);
   let sidecar = { moved: false, files: 0 };
   if (fs.existsSync(sideSrc)) {
-    if (!fs.statSync(sideSrc).isDirectory()) {
-      fail('el sidecar ' + sideSrc + ' existe pero NO es un directorio (algo más lo creó); no lo toco.'
-        + ' El transcript YA se movió a ' + toFile + '. Resuelve el sidecar a mano.');
-    }
-    if (fs.existsSync(sideDst)) {
-      fail('el destino ya tiene un sidecar de sesión (' + sideDst + '); no lo piso. El transcript YA se'
-        + ' movió a ' + toFile + '. Reconcilia ' + sideSrc + ' → ' + sideDst + ' a mano.');
-    }
     const sidePart = sideDst + '.part.' + process.pid;
     try { fs.rmSync(sidePart, { recursive: true, force: true }); } catch (_) {}
     const nSrc = lib.listFilesRecursive(sideSrc).length;
