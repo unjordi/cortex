@@ -156,7 +156,7 @@ public sealed class QuotaService
         {
             if (LoadError != null && Snapshot == null) return "error";
             if (Snapshot == null) return "error";
-            if (Snapshot.Error != null) return "error";
+            if (Snapshot.SinDato) return "error";
             return Snapshot.Status ?? "error";
         }
     }
@@ -199,7 +199,7 @@ public sealed class QuotaService
         {
             if (LoadError is string err && Snapshot == null) return $"error: {err}";
             if (Snapshot == null) return "cargando…";
-            if (Snapshot.Error is string e) return $"error: {e}";
+            if (Snapshot.SinDato) return $"error: {Snapshot.Error}";
             string account = Snapshot.AccountEmail
                 ?? (Snapshot.Basis == "oauth" ? "datos reales" : Snapshot.Basis == "cost" ? "estimado local" : "sin dato");
             // Marca de "lectura preservada" (el fetch no pudo refrescar): distingue un dato reciente de
@@ -302,8 +302,16 @@ public sealed class QuotaService
     {
         Directory.CreateDirectory(CacheDir);
 
-        OAuthUsage? usage = await TryOAuthAsync();
+        var (usage, codigo) = await TryOAuthAsync();
         var (uuid, email) = ReadAccount();
+        long? refreshVence = ReadRefreshExpiresMs();
+        string authEstado = EstadoAuth.De(ReadOAuthToken() != null, codigo, refreshVence, DateTimeOffset.UtcNow);
+        var auth = new AuthInfo
+        {
+            State = authEstado,
+            ExpiresAt = refreshVence is long v ? DateTimeOffset.FromUnixTimeMilliseconds(v).ToString("yyyy-MM-ddTHH:mm:ssZ") : null,
+            AccountEmail = email,
+        };
         bool mismatch = ComputeMismatch(uuid, email);
         Stats stats = BuildLocalStats();      // transcripts → tokens/models/projects
         await EnrichCostAsync(stats);         // ccusage (best-effort) → $
@@ -337,6 +345,8 @@ public sealed class QuotaService
                 AccountUuid = uuid,
                 AccountMismatch = mismatch,
                 Error = null,
+                Stale = false,
+                Auth = auth,
                 FiveHour = new Bucket
                 {
                     Percent = Round1(five),
@@ -348,6 +358,7 @@ public sealed class QuotaService
                     Percent = Round1(week),
                     EquivWeeklyCostUsd = stats.Summary?.WeeklyCost,
                     ResetsAt = Isoz(usage.SevenDay?.ResetsAt) ?? NextMondayUtc(),
+                    ByModel = LimitesPorModelo.Desde(usage.Limits),
                 },
             };
             WriteAtomic(StateFile, JsonSerializer.Serialize(snap, JsonOpts));
@@ -359,13 +370,16 @@ public sealed class QuotaService
             // OAuth unreachable this run — keep the last good state.json (its
             // real %/resets, now aging) rather than blanking the UI. Still
             // refresh the account fields (read locally, so the mismatch guard
-            // stays live even while the % ages).
+            // stays live even while the % ages). Se marca vieja y con su motivo: nunca pasa por fresca.
             Reload();
             if (Snapshot != null)
             {
                 Snapshot.AccountEmail = email;
                 Snapshot.AccountUuid = uuid;
                 Snapshot.AccountMismatch = mismatch;
+                Snapshot.Stale = true;
+                Snapshot.Auth = auth;
+                Snapshot.Error = EstadoAuth.Motivo(authEstado);
                 WriteAtomic(StateFile, JsonSerializer.Serialize(Snapshot, JsonOpts));
             }
         }
@@ -379,7 +393,9 @@ public sealed class QuotaService
                 AccountEmail = email,
                 AccountUuid = uuid,
                 AccountMismatch = mismatch,
-                Error = "sin credenciales OAuth o endpoint /usage inalcanzable",
+                Error = EstadoAuth.Motivo(authEstado),
+                Stale = true,
+                Auth = auth,
                 FiveHour = null,
                 Weekly = null,
             };
@@ -412,10 +428,11 @@ public sealed class QuotaService
 
     // ---- 1. OAuth /usage ---------------------------------------------------
 
-    private static async Task<OAuthUsage?> TryOAuthAsync()
+    /// La lectura y el código HTTP (null = no hubo respuesta): con él se distingue login expirado de red caída.
+    private static async Task<(OAuthUsage? usage, int? codigo)> TryOAuthAsync()
     {
         string? token = ReadOAuthToken();
-        if (token == null) return null;
+        if (token == null) return (null, null);
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get,
@@ -423,11 +440,26 @@ public sealed class QuotaService
             req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
             req.Headers.TryAddWithoutValidation("anthropic-beta", "oauth-2025-04-20");
             using var res = await Http.SendAsync(req);
-            if (!res.IsSuccessStatusCode) return null;
+            int codigo = (int)res.StatusCode;
+            if (!res.IsSuccessStatusCode) return (null, codigo);
             var json = await res.Content.ReadAsStringAsync();
             var usage = JsonSerializer.Deserialize<OAuthUsage>(json);
             // Sanity: must carry the 5-hour utilization.
-            return usage?.FiveHour?.Utilization != null ? usage : null;
+            return (usage?.FiveHour?.Utilization != null ? usage : null, codigo);
+        }
+        catch { return (null, null); }
+    }
+
+    /// Vencimiento (epoch ms) del refresh token del login activo; null si no se puede leer.
+    private static long? ReadRefreshExpiresMs()
+    {
+        try
+        {
+            if (!File.Exists(CredentialsFile)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(CredentialsFile, Encoding.UTF8));
+            return doc.RootElement.TryGetProperty("claudeAiOauth", out var o) &&
+                   o.TryGetProperty("refreshTokenExpiresAt", out var e) &&
+                   e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var ms) ? ms : null;
         }
         catch { return null; }
     }
