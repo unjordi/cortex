@@ -69,15 +69,15 @@ printf '[revision-ci] batería corrida sobre %s con %s archivos de prueba del PR
 printf '%s\n' "$CAEN" | T="$T" REV="$REV" perl -CSDA -Mutf8 -e '
   open my $s, "<:utf8", "$ENV{T}/salida";
   my @fail = grep { /\A.*\bFAIL\b/ } split /^(?=.*\b(?:PASS|FAIL|SKIP)\b)/m, do { local $/; <$s> // "" };
-  my $rev = $ENV{REV}; utf8::decode($rev); my %dice;
-  for (split /\n/, $rev) { s/\r$//; $dice{$1} = $2 if /^\s*No cae contra la base: (.*?) — (\S.*)$/; }
+  my $rev = $ENV{REV}; utf8::decode($rev); # el nombre puede traer " — ": se busca completo
+  my $dice = sub { $rev =~ /^[ \t]*No cae contra la base: \Q$_[0]\E — (\S[^\r\n]*)/m ? $1 : "" };
   my $mal = 0;
   while (my $n = <STDIN>) {
     chomp $n; my $lit = $n; $lit =~ s/(?<!\\)(?:\$\(|`).*//s;
     my $re = join ".*?", map { my $x = $_; $x =~ s/\\(.)/$1/g; quotemeta $x } split /(?<!\\)\$(?:\{[^}]*\}|\w+|[?#@*!])/, $lit, -1;
     my ($l) = grep { /$re/s } @fail;
     if (defined $l) { $l =~ s/^\s+|\s+$//g; $l =~ s/\s*\n\s*/ /g; print "  cayó: $n\n      ", substr($l, 0, 300), "\n"; }
-    elsif ($dice{$n}) { print "  no cae, declarada: $n\n      $dice{$n}\n"; }
+    elsif (my $q = $dice->($n)) { print "  no cae, declarada: $n\n      $q\n"; }
     else { print "  NO CAYÓ: $n\n"; $mal++; push @f, $n; }
   }
   if ($mal) { print "[revision-ci] $mal pruebas no caen contra la base y la revisión no lo explica. Si es la dirección contraria, agrega a la revisión:\n", map { "No cae contra la base: $_ — <por qué>\n" } @f; exit 1; }

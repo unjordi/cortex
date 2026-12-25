@@ -8489,7 +8489,7 @@ rci_suite() { printf 'mal() { echo "  FAIL: $1"; }\n%s\n' "$1" > "$RCIR/tests/su
 rci_pr() { [ $# = 0 ] && echo '[]' > "$RCIT/pr.json" || jq -n '[{number: 7, comments: ($ARGS.positional | map({body: .}))}]' --args "gracias" "$@" > "$RCIT/pr.json"; }   # un comentario por argumento
 rci() { ( cd "$RCIR" && PATH="$RCIT/bin:$PATH" GITHUB_REF_NAME="$(git rev-parse --abbrev-ref HEAD)" bash "$RCI" --develop develop 2>&1 ); }
 rci_rama() { git -C "$RCIR" checkout -q -b "$1" "${2:-develop}"; }; rci_guarda() { git -C "$RCIR" add -A && git -C "$RCIR" commit -q -m "$1"; }
-RCI_IGUALES='r=$(bash calc.sh 2 2); [ "$r" = 4 ] || mal "suma dos iguales"'; RCI_VIEJA='r=$(bash calc.sh 0 0); [ "$r" = 0 ] || mal "suma ceros"'
+RCI_IGUALES='r=$(bash calc.sh 2 2); [ "$r" = 4 ] || mal "suma dos iguales — sin signo"'; RCI_VIEJA='r=$(bash calc.sh 0 0); [ "$r" = 0 ] || mal "suma ceros"'
 ( cd "$RCIR" && git init -q -b develop && git config user.email t@t && git config user.name t )
 echo 'echo $(($1 + $1))' > "$RCIR/calc.sh"; echo '# registro' > "$RCIR/docs/registro-pruebas.tsv"; rci_suite "$RCI_IGUALES
 $RCI_VIEJA"; rci_guarda base
@@ -8504,7 +8504,7 @@ rci_pr "Se ve bien, va $(git -C "$RCIR" rev-parse HEAD)"; o1="$(rci)"; r1=$?; rc
 
 # La revisión es de un commit: la de antes de los últimos cambios no vale. Basta con que una nombre la cabeza, aunque después comenten otra cosa.
 rci_pr "$(rci_rev "Leí las dos." develop)"; o1="$(rci)"; r1=$?; rci_pr "$(rci_rev "Leí las dos.
-No cae contra la base: suma dos iguales — sigue igual")" "$(rci_rev "la de otro día" develop)"; o2="$(rci)"; r2=$?
+No cae contra la base: suma dos iguales — sin signo — sigue igual")" "$(rci_rev "la de otro día" develop)"; o2="$(rci)"; r2=$?
 { [ $r1 != 0 ] && printf '%s' "$o1" | grep -q "espera $(git -C "$RCIR" rev-parse HEAD | cut -c1-12)" && ! printf '%s' "$o1" | grep -q 'batería corrida' && [ $r2 = 0 ]; } \
   && ok "rci: la revisión de otro commit no vale y dice cuál espera; la de la cabeza del PR, sí" || bad "rci: aceptó la revisión de otro commit, o no la de la cabeza; rc=$r1/$r2 got: $o1 / $o2"
 
@@ -8513,7 +8513,7 @@ rci_pr "$(rci_rev "Leí las dos.")"; o1="$(rci)"; r1=$?; _l="$(printf '%s\n' "$o
   && ok "rci: dice qué prueba cayó y con qué línea, y falla por la que no cae; la que el PR no toca ni se menciona" || bad "rci: no distinguió la que cae de la que no; rc=$r1 got: $o1"
 
 rci_pr "$(rci_rev "Leí las dos.
-$(printf '%s' "$_l" | sed 's/<por qué>/es la dirección contraria/')")"; o1="$(rci)"; r1=$?; rci_pr "$(rci_rev "No cae contra la base: suma dos — porque sí")"; o2="$(rci)"; r2=$?
+$(printf '%s' "$_l" | sed 's/<por qué>/es la dirección contraria/')")"; o1="$(rci)"; r1=$?; rci_pr "$(rci_rev "No cae contra la base: suma dos iguales — porque sí")"; o2="$(rci)"; r2=$?
 { [ -n "$_l" ] && [ $r1 = 0 ] && printf '%s' "$o1" | grep -A1 'no cae, declarada: suma dos iguales' | grep -q 'es la dirección contraria' && [ $r2 != 0 ]; } \
   && ok "rci: declarada en la revisión con la línea que el paso imprime, pasa; con un pedazo del nombre, no" || bad "rci: la declaración no sirvió, o un pedazo del nombre cubrió la prueba; rc=$r1/$r2 got: $o1 / $o2"
 
