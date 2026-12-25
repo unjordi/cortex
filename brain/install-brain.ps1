@@ -71,16 +71,19 @@ if ([Environment]::GetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH','User') -n
 # rara) sigue con CRLF. Aqui quitamos los CR (byte 0x0D) de TODO .sh del repo antes de correr bash,
 # byte a byte para no meter BOM ni tocar la codificacion. Idempotente (si ya esta en LF, no hace nada).
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-# En una instalacion MANUAL de Windows (pwsh -File brain\install-brain.ps1
-# tras un clon a mano, SIN pasar por bootstrap.ps1) CLAUDE_BRAIN_DIR quedaba sin definir -> los hooks bash caian
-# a ~/.cortex (inexistente en Windows; aqui el clon vive en %LOCALAPPDATA%\cortex-repo) y el auto-sync
-# del cerebro fallaba MUDO. Si no esta definida, la exportamos desde el RepoRoot en FORWARD-SLASH (bash se
-# atraganta con backslashes) -- mismo patron que bootstrap.ps1. Si bootstrap ya la puso, se respeta.
-if (-not $env:CLAUDE_BRAIN_DIR) {
-  $brainBash = $RepoRoot -replace '\\','/'
+# CLAUDE_BRAIN_DIR dice a los hooks bash donde esta la fuente del cerebro (en FORWARD-SLASH: bash se atraganta con
+# los backslashes). Se fija si no esta, si apunta a algo que ya no existe, o si apunta a un clon que dejo un
+# instalador anterior y ahora manda el paquete del exe (ese clon ya no se actualiza). Uno propio se respeta.
+$brainBash = $RepoRoot -replace '\\','/'
+$actual = [Environment]::GetEnvironmentVariable('CLAUDE_BRAIN_DIR','User')
+if (-not $actual) { $actual = $env:CLAUDE_BRAIN_DIR }
+$deInstalador = @("$env:LOCALAPPDATA\cortex-repo", "$env:LOCALAPPDATA\claude-brain-repo", "$env:USERPROFILE\claude-brain") | ForEach-Object { $_ -replace '\\','/' }
+$delPaquete = Test-Path (Join-Path $RepoRoot 'brain/.version-completa')
+if (-not $actual -or -not (Test-Path $actual) -or ($delPaquete -and ($deInstalador -contains ($actual -replace '\\','/')))) {
   [Environment]::SetEnvironmentVariable('CLAUDE_BRAIN_DIR', $brainBash, 'User')
-  $env:CLAUDE_BRAIN_DIR = $brainBash
+  $actual = $brainBash
 }
+$env:CLAUDE_BRAIN_DIR = $actual
 $fixed = 0
 Get-ChildItem -Path $RepoRoot -Recurse -Filter *.sh -File -ErrorAction SilentlyContinue | ForEach-Object {
   $bytes = [IO.File]::ReadAllBytes($_.FullName)
@@ -91,52 +94,32 @@ Get-ChildItem -Path $RepoRoot -Recurse -Filter *.sh -File -ErrorAction SilentlyC
 }
 if ($fixed -gt 0) { Write-Host "==> cortex: normalice a LF $fixed script(s) .sh que venian con CRLF (fix Git-for-Windows)" }
 
-# -- Dependencia de los hooks: jq (sin jq los guards fallan abierto y no puedo cablear settings.json) --
-# jq lo instala winget en %LOCALAPPDATA%\Microsoft\WinGet\Links (u otra carpeta): ese dir SI esta en el
-# PATH de Windows y PowerShell lo ve, pero un bash de LOGIN (-l) reconstruye su PATH desde /etc/profile
-# y puede NO incluirlo. Resolvemos jq desde PowerShell y prependemos su carpeta a $env:PATH del proceso,
-# para que el bash hijo (que hereda este PATH) lo vea igual que PowerShell. Verificamos con un bash
-# NO-login (-c), el MISMO modo con que abajo corre install-brain.sh (el check refleja el run).
-$jqCmd = Get-Command jq -ErrorAction SilentlyContinue
-$jqExe = if ($jqCmd) { $jqCmd.Source } else { $null }
-# Si jq NO esta en el PATH, LOCALIZARLO en las rutas conocidas de WinGet (mismo patron con que arriba
-# hallamos bash.exe fuera del PATH). Caso real: `winget install jqlang.jq` deja jq como shim en
-# %LOCALAPPDATA%\Microsoft\WinGet\Links\jq.exe o dentro de ...\WinGet\Packages\jqlang.jq*\...\jq.exe,
-# pero esa carpeta puede NO estar en el PATH -> `command -v jq` en bash falla y el instalador no cablea
-# (y peor: install-brain.sh SALE 0 igual -> el heal del widget diria "curado" mintiendo). Al hallarlo lo
-# agregamos al PATH de este PROCESO (lo hereda el bash hijo, para cablear ya) y al PATH de USUARIO
-# (persistente, para terminales/Claude Code futuros).
-if (-not $jqExe) {
-  $jqLink = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\jq.exe'
-  if (Test-Path $jqLink) {
-    $jqExe = $jqLink
-  } else {
-    $pkgRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
-    if (Test-Path $pkgRoot) {
-      $found = Get-ChildItem -Path $pkgRoot -Filter 'jq.exe' -Recurse -File -ErrorAction SilentlyContinue |
-               Where-Object { $_.Directory.FullName -like '*jqlang.jq*' } | Select-Object -First 1
-      if ($found) { $jqExe = $found.FullName }
-    }
-  }
+# -- jq: los hooks lo REQUIEREN (sin el no actuan y no se cablea settings.json) --
+# Cuenta el que Git Bash puede EJECUTAR, no el que PowerShell encuentra: winget deja en WinGet\Links un enlace
+# que en algunas maquinas bash no puede correr ("Permission denied"). Si no hay uno que corra, se busca otro (el
+# real de winget, el que trae el exe del widget) y se copia a ~\bin, que el bash.exe de Git pone al frente del PATH.
+function Test-Jq([string]$ruta) {
+  & $bashExe -c "printf '{}' | '$ruta' empty" *> $null
+  return ($LASTEXITCODE -eq 0)
 }
-if ($jqExe) {
-  $jqDir = Split-Path -Parent $jqExe
-  # PATH del PROCESO: para que el bash hijo (que hereda este PATH) vea jq en esta misma corrida.
-  if (($env:PATH -split ';') -notcontains $jqDir) { $env:PATH = $jqDir + ';' + $env:PATH }
-  # PATH de USUARIO (persistente): para que jq siga visible mas alla de esta sesion (igual que Git\bin).
-  $jqUserPath = [Environment]::GetEnvironmentVariable('PATH','User')
-  if ($null -eq $jqUserPath) { $jqUserPath = '' }
-  if (($jqUserPath -split ';') -notcontains $jqDir) {
-    Write-Host "==> cortex: agrego '$jqDir' al PATH de usuario (jq lo REQUIEREN los hooks del cerebro)"
-    [Environment]::SetEnvironmentVariable('PATH', ($jqUserPath.TrimEnd(';') + ';' + $jqDir), 'User')
-    $script:pathChanged = $true
+if (-not (Test-Jq 'jq')) {
+  $candidatos = @(Get-ChildItem -Path "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\jqlang.jq*" -Filter 'jq.exe' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  $candidatos += @(Get-Command jq -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+  $candidatos += (Join-Path $RepoRoot 'bin\jq.exe')
+  $casaBin = Join-Path $env:HOME 'bin'
+  foreach ($c in $candidatos) {
+    if (-not $c -or -not (Test-Path $c) -or -not (Test-Jq ($c -replace '\\','/'))) { continue }
+    New-Item -ItemType Directory -Force -Path $casaBin | Out-Null
+    Copy-Item $c (Join-Path $casaBin 'jq.exe') -Force
+    Write-Host "==> cortex: puse en $casaBin un jq que Git Bash puede ejecutar (de $c)"
+    break
   }
-}
-& $bashExe -c "command -v jq >/dev/null 2>&1"
-if ($LASTEXITCODE -ne 0) {
-  Write-Host "ADVERTENCIA: 'jq' no esta disponible en bash. Los hooks lo REQUIEREN (sin jq"
-  Write-Host "  no actuan y el instalador no cablea el settings.json)."
-  Write-Host "  Instalalo: winget install jqlang.jq  (o choco/scoop install jq)"
+  if (-not (Test-Jq 'jq') -and (Test-Path (Join-Path $casaBin 'jq.exe'))) {   # un bash que no agrega ~/bin por su cuenta
+    $up = [Environment]::GetEnvironmentVariable('PATH','User')
+    if (($up -split ';') -notcontains $casaBin) { [Environment]::SetEnvironmentVariable('PATH', ($casaBin + ';' + $up), 'User'); $script:pathChanged = $true }
+    $env:PATH = $casaBin + ';' + $env:PATH
+  }
+  if (-not (Test-Jq 'jq')) { Write-Host "ERROR: no encontre un jq que Git Bash pueda ejecutar. Instalalo (winget install jqlang.jq) y re-corre." }
 }
 
 # -- Detector de aliases de PowerShell NATIVO (bloque <!-- shells:powershell --> del artefacto LEAN) --

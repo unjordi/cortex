@@ -1,0 +1,41 @@
+<Project>
+  <!-- Mete dentro del exe todo lo que la máquina necesita: el cerebro, los ayudantes de node, un jq que Git Bash
+       puede ejecutar, el desinstalador y la versión. Así el exe del release se instala solo, sin clonar.
+       Activo en Release (o con -p:ConPaquete=true); un build de Debug sale sin paquete y no se instala. -->
+  <PropertyGroup>
+    <ConPaquete Condition="'$(ConPaquete)' == '' And '$(Configuration)' == 'Release'">true</ConPaquete>
+    <RaizRepo>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../..'))</RaizRepo>
+    <JqVersion>1.8.2</JqVersion>
+    <JqSha256>a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627</JqSha256>
+  </PropertyGroup>
+
+  <Target Name="EmpacarCerebro" BeforeTargets="BeforeBuild" Condition="'$(ConPaquete)' == 'true'">
+    <PropertyGroup>
+      <_Pq>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/obj/paquete'))</_Pq>
+      <_PqZip>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/obj/cortex-paquete.zip'))</_PqZip>
+      <_JqCache>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/obj/jq-$(JqVersion)'))</_JqCache>
+      <_Prefijo>$([System.IO.File]::ReadAllText('$(RaizRepo)/brain/VERSION').Trim())</_Prefijo>
+    </PropertyGroup>
+    <Exec Command="git rev-parse --short=7 HEAD" WorkingDirectory="$(RaizRepo)" ConsoleToMSBuild="true" StandardOutputImportance="low"><Output TaskParameter="ConsoleOutput" PropertyName="_Sha" /></Exec>
+    <!-- por época y no con un formato de git: el % se escapa distinto en Windows y en Mac -->
+    <Exec Command="git rev-list --max-count=1 --timestamp HEAD" WorkingDirectory="$(RaizRepo)" ConsoleToMSBuild="true" StandardOutputImportance="low"><Output TaskParameter="ConsoleOutput" PropertyName="_Epoca" /></Exec>
+    <PropertyGroup><_Fecha>$([System.DateTime]::UnixEpoch.AddSeconds($(_Epoca.Split(' ')[0])).ToString('yyyy-MM-ddTHH:mm:ssZ'))</_Fecha></PropertyGroup>
+    <Exec Command="git rev-list --count HEAD" WorkingDirectory="$(RaizRepo)" ConsoleToMSBuild="true" StandardOutputImportance="low"><Output TaskParameter="ConsoleOutput" PropertyName="_Cuenta" /></Exec>
+
+    <RemoveDir Directories="$(_Pq)" />
+    <ItemGroup>
+      <_Cerebro Include="$(RaizRepo)/brain/**/*" Exclude="$(RaizRepo)/brain/tests/**;$(RaizRepo)/brain/test-brain.sh;$(RaizRepo)/brain/**/.DS_Store" />
+      <_Ayudante Include="$(RaizRepo)/bin/*.js;$(RaizRepo)/bin/claude-session" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_Cerebro)" DestinationFiles="@(_Cerebro->'$(_Pq)/brain/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(_Ayudante)" DestinationFolder="$(_Pq)/bin" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)../../uninstall.ps1" DestinationFolder="$(_Pq)" />
+    <DownloadFile SourceUrl="https://github.com/jqlang/jq/releases/download/jq-$(JqVersion)/jq-windows-amd64.exe" DestinationFolder="$(_JqCache)" DestinationFileName="jq.exe" Condition="!Exists('$(_JqCache)/jq.exe')" />
+    <VerifyFileHash File="$(_JqCache)/jq.exe" Hash="$(JqSha256)" />
+    <Copy SourceFiles="$(_JqCache)/jq.exe" DestinationFolder="$(_Pq)/bin" />
+    <WriteLinesToFile File="$(_Pq)/brain/.version-completa" Lines="$(_Prefijo).$(_Cuenta)" Overwrite="true" />
+    <WriteLinesToFile File="$(_Pq)/version.json" Lines="{&quot;version&quot;:&quot;$(_Prefijo).$(_Cuenta)&quot;,&quot;sha&quot;:&quot;$(_Sha)&quot;,&quot;date&quot;:&quot;$(_Fecha)&quot;,&quot;branch&quot;:&quot;main&quot;}" Overwrite="true" />
+    <ZipDirectory SourceDirectory="$(_Pq)" DestinationFile="$(_PqZip)" Overwrite="true" />
+    <ItemGroup><EmbeddedResource Include="$(_PqZip)" LogicalName="cortex-paquete.zip" WithCulture="false" /></ItemGroup>
+  </Target>
+</Project>

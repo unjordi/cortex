@@ -30,4 +30,5 @@
          plain `dotnet build` / `dotnet run` stays simple during development. -->
   </PropertyGroup>
 
+  <Import Project="Paquete.targets" />
 </Project>
