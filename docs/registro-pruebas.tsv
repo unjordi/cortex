@@ -728,3 +728,58 @@ a89e5f76255d4fd6dccae702fa73c57cb6da0fdc0865e3527f2d6d5bb8efffb3	e7c: consolidar
 3a527eca9afe6875a70c720a7801385bccf0df71fb70bdc97154496cca34117b	e7c: ¡install-brain borró una skill ajena del usuario!	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 26264996ae980434045871b7a52f0f413c1c393075204fe31624ad468bf12533	e7c: 2ª corrida falló (exit $e9rc2)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 f2d5d659d51dbeea2fd4af2fec748b12557696c1c5d9987f0d1710123e0f2aa6	e7c: la 2ª corrida REPORTÓ podar consolidar-cerebro de nuevo (no era idempotente)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b6f63d868921bfaad1960f14046c79ffd084402346818da279d9dc5d8657e662	e6.3: home absoluto hardcodeado en: $hp_hits	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d02fd83063792bda3935b6380be66e92277078eb9343162d4d6e89e3972015f6	e6: falta el MANIFEST ($MF)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+13e270feb9c60427acbd17fa04de70d7e6138a86b0c6fef4b659221b9363a688	e6: línea sin al menos 3 campos: '$name $tier $kind $extra'	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f9d1c2a9b78697843378d03ef34b09d11e38b21de1d4be8e7ca117dbbf4ee23a	e6: línea sin EXACTAMENTE 3 campos: '$name $tier $kind $extra'	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+49b520d039d79cf65470a0a2291010b3acae49221459ab665a313ca020d272d7	e6: tier inválido '$tier' (entrada $name) — tras 'solo cerebro global' solo valen global/retirado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+05e27d266e948774005eaf2be0a264da42e85539408b597d37e81795d4b0efc0	e6: kind inválido '$kind' (entrada $name)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2f435c253904fa2a607447a53d00fe525cf0c915732c6c5380c0b25a70fd8dfd	e6b: cambió lo que corre antes de cada Bash: [$got_bash]	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+dadce9e8332fb9389fd7d5696c3f952d0b30496a3dd3a0ee5774fb393520bf75	e6c: falta README.md o MANIFEST	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d691a6d29bd35d5030df52042e9c3c15f3a68f4d07e564b3d271a58430912bcc	e6c: el hook '$b' del MANIFEST NO aparece en el árbol del README	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8c4ce67099ea3e0c9186c139d39d3752b8b2317b3cbe4e948950325cdde80f52	e6c4: DRIFT de leyenda — algún .dot quedó con una leyenda vieja (corre: bash docs/flowcharts/gen-leyenda-arbol.sh --check para ver cuál, y --inject <f> para regenerarlo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4b9cc30841faf1590210eaad4e2fe85820f06e62c7bef3c5773d9edd78906769	e6c5: no encontré .dot/.svg en $FCDIR (¿se dejaron de commitear?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c6ff55dbca2b65bd0e981c65f10de2a91c72b89fb673ccc0161253c33dbdcd13	e6c5: .svg RANCIO (su texto ≠ el render del .dot) —$svg_mal — regenéralos con: bash docs/flowcharts/gen-charts.sh --force	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6833fda4329f9ff7715e54cd29c531cdf0b1ba1613bd837bfe1c85f9fcc9020a	e8: no encuentro el instalador $iname	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1e6c0a795a5b041b8a530472c32829bdb507bd23d03fda1f20149626c03b3048	e8: $iname dejó otro .zshrc: $(tr '\n' '|' < 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9de2ac2ff005ee747d452e3610c414036461a44071d940b372cfb445ce7f3590	e8: $iname NO es idempotente: $(tr '\n' '|' < 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+ee9beb2efe97a305f10aa232172dc024ca32e5938f41083891675fa70307d92a	exportar-sesion-master: el respaldo de un master no quedó íntegro en ~/.claude-sessions (label='$(ex_label s1)')	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+7825b8a5b009af593dfb5c0c42d8a1988f6ec07e70e3c471c059af85788572fd	exportar-sesion-master: escribió en la carpeta de nube o en masters.json	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+241f7eb85ac8648d9eab2e86662ef9b85404deefbf40f6bcceec2c01b5bf44cf	exportar-sesion-master: ignoró CLAUDE_SESSIONS_LOCAL	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+3c558daa2b909fd20098391cfd4bb282e2ce6f8f1e662ac29dda8cc8d381908e	exportar-sesion-master: no respaldó con su nombre base:$_exm	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+52b41f2fcb31eb3a9c7c3bf93799586307201f3212c57247fa83b8e96119bfba	exportar-sesion-master: respaldó sesiones que no son master:$_exm	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+66d13e6da498e294753da91c5be16fc7ee900665f8ffac8dd97b92bbba47451c	exportar-sesion-master: rehízo un respaldo reciente o no puso al día uno viejo (reciente=$_ex1)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+83cc22dced2ee3ecae09dfe3c51e35336cf1e04490bbdb4350733da371d169aa	exportar-sesion-master: detuvo el turno ${_exs}s o lanzó $(grep -c x 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+908062447870530a8b09fb0305b4e588cd989d41d0c67b16f96f092bee0b8145	exportar-sesion-master: una exportación corrupta pisó el respaldo bueno	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1544952ece7d750027682f8c6a43d9de24e309c35027ba1747afad41eca55bab	seed.sh: el roster no priorizó el curado sobre el meta (out: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+317db6e766d6232ee6f0f41f6008709daf187a52fcaa7d3b6bf53faa2bdba6fc	seed.sh: no derivó el roster del <id>.meta.json (out: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+138e96f7db775cae4e3ba328303f629990e5b4606614a1a78bf661d43e67aec7	seed.sh: el legacy masters.json se leyó pese a haber masters-<host>.json (ccc revivió — ids viejos siembran sesiones muertas)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+0e6b2b722665f3a536bf4ff8f564f8598568e39641d865064f4c4b10923ce145	seed.sh: sembró una sesión cuyo repo no está en esta máquina	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+e5d1306fa70a3011500cb4b1f41ad7b869dde0ee9f32f39c73ef2671e403e7b8	seed.sh (#3b): no avisó del id fantasma ddd (out: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ca1acbb6655a08564b2d47e9586fabebe28e77ad0564305fbb290f0f02c75965	seed.sh (#3b): marcó fantasma a bbb que SÍ tiene respaldo (.gz/.meta)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b24e978446344ceaede2b9c332e8a1da66362a7ab3c11a08fd278a13dc749726	publicar-roster: no publicó masters-<host>.json con el contenido local (pub='$pub')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9a980072aa579c0bc640c389b2fee2cc9f0da87d4a9ad5ebf9846167f23b094c	publicar-roster: no publicó los respaldos de la sesión listada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b259dfdc3642fa49947ddd04eb1cc15a7ce3d9d561011606853bf1b539d2853c	publicar-roster: publicó una sesión NO listada (el filtro por masters.json no funcionó)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5cdbbb2f8d4c7c5c22ce662a56138e283c9bbedce49d4310eb9324f5e1dbb5a6	publicar-roster: no actualizó el respaldo más nuevo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f5fc1b028f2284649b826c79e88328d707a7087988fa8b4208f16bb95b45f699	publicar-roster: pisó con el local un respaldo más nuevo de la carpeta	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+e118ef8bba6d1cfe87d791260acec8ce7bb7ca057d87e1b07c559dceb3cc996a	publicar-roster: sin masters.json local no hizo fallback (el resume cross-máquina se apagaría)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fcde01e557e22d4fae9a327e779411d766874ce4667a652731e5c56ee1e4beb5	publicar-roster: sin folder configurado NO salió limpio (exit≠0)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6b33fd45d3349bac75807a59173a0557de6ca20c56b7efd7f9eb6a58e84f07a0	A4 publicar-roster: ignoró CLAUDE_CONFIG_DIR (no publicó el roster curado de CFG; pub2='$pub2')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fd2ab844158ffdd07388950468b4bf9ae14568a6f487693c4696fa18c77f1941	publicar-roster: falta el script $PR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+838f1a1a29248f28179a896c17fb5146aed2d6e56757c142bb5ca02b3bbd3530	--curar: no escribió el master vivo con el target correcto (got '$cr_live', esperado 'code/cortex')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e601f4261f3945abef13120a1326ee5de5f6e1ed1d3e344532cbef84df1f021c	--curar: no honró CLAUDE_CONFIG_DIR al escribir el roster	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8349f4273e398998b6a0511a79dd0651a0ca358e5122e97041b7ffc4cc3ef739	--curar: borró una entrada curada que no estaba viva	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+77e46bfbe8fd776f901dfafcadada246802f04e793b01974f49461b84aa39959	--curar: quedó más de una entrada 'cortex-master' o el id rancio sobrevivió (merge por id revive el N8)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c503cd9b8312dc4b4237e5ebb86a806e707b1e4c4d44cc790120d309af713488	--curar LOCK: escribió el roster pese al lock ocupado (sin lock); got: $clk	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c6b475b88109c8cb7b860723a49095d29e7d333a2bb2dcb5151c795ad9937a2c	--curar LOCK: no recuperó el lock huérfano o no lo liberó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4c200742ed823b844392283df7e69fcf4f69b622ce511400f11a1c04238ffb8d	reubicar-master (#2): MJ no resolvió al roster local (got '$mjo')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e18c5444420270bb0c6c85289645ba48ca5426ab1ea3fa0a2d8c2476563f7b74	b-recipe: alguna receta no corrió el extractor: [$rec]	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8477196f26aa11b44966c764f055b8c2e1192be7e315e0847b20ecda5bf3a707	arbol: DRIFT entre catálogos → corre docs/flowcharts/verificar-arbol-sync.sh para ver cuál	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5e26ed9d7641fd38bc32ad6967085f58cb73d28a43c2fc387a0485a3ecdec33a	f2: $1 → no lo cazó o no dijo cuál (antes rc=$antes, después rc=$f2rc)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+cc2ee00a1105412778d22ce18b0e200db8929596cc28e2730b5f71a7040df27c	f3: baseline de flowcharts dio ❌ — revisa docs/flowcharts antes de confiar en el resto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1d6cec0935e538a5d01ded2c333ecc2dd1b5238a9b0cab71224fc7c123a56639	f3-fix: el fixture limpio dio ❌ (el derivador de ev_de o los paths fallan)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7ff49b69d75dd52365c8bbddd560f94abd2056beff93d08104173668f9f304c2	f3-fix A: no cazó un chart fantasma	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3ebb72a75fa95d19d6940843b52a242d8d781a9ce6ac325a40ed4f1019552a5c	f3-fix A2: no cazó un chart huérfano o sin su .drawio	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+565c37d9056a3f5d0d8026b48a7e27c107274462f79e32ef49a2f46a665f625c	f3-fix B: no cazó el conteo stale del fan-out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ae08fb4474b6e1acdde1d3e4e665d4abc204b772391bdb19334f529e9ab0eb31	f3-fix C: no cazó un hook retirado como vivo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1289a7d87aeadb1b5f54cb113121c51e5ee9513d3b8ee42dd64737e7224fad05	f3-fix: FP — avisó por una mención histórica en un comentario	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24

@@ -5784,25 +5784,14 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
-echo "== (e6b) install-brain: EXACTAMENTE 5 hooks en PreToolUse/Bash + aviso-contexto en PostToolUse (sin matcher) =="
-# El fan-out de guards sobre Bash es un set CERRADO de 4 (rama-vieja se RETIRÓ — tier `retirado` en el
-# MANIFEST; merge-squash-guard + confirmar-merge-develop se fusionaron en merge-develop-guard, y
-# git-branch-guard se consolidó en él como su PASO 0 el 2026-10-21; recordar-dashboard se retiró, puramente
-# advisory); aviso-contexto va en PostToolUse sin matcher (casa toda tool). El cableado
-# se DERIVA del MANIFEST vía ev_de() en install-brain.sh → verificamos ese mapeo (no líneas register_hook
-# literales: el instalador las colapsó a un loop). Si alguien agrega/quita un guard de Bash del mapeo,
-# este test lo caza.
-want_bash="entorno-maquina-guard no-bypass-deploy proteger-arbol fondo-por-tiempo"
-want_bash_sorted="$(printf '%s\n' $want_bash | sort | tr '\n' ' ' | sed 's/ *$//')"
-got_bash="$(grep -E '\) *echo *"PreToolUse\|Bash"' "$INSTALLER" | sed -E 's/\).*//' | tr '|' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -vE '^$' | sort | tr '\n' ' ' | sed 's/ *$//')"
-if [ "$got_bash" = "$want_bash_sorted" ]; then
-  ok "e6b: ev_de() mapea EXACTAMENTE los 4 hooks de PreToolUse/Bash"
-else
-  bad "e6b: el set PreToolUse/Bash de ev_de() cambió · got:[$got_bash] want:[$want_bash_sorted]"
-fi
-# (el grep del instalador 'aviso-contexto…) echo "PostToolUse…' se retiró: e7 ~L6972 YA corre install-brain
-#  en un HOME falso y asevera sobre el settings.json RESULTANTE que ev_of aviso-contexto == "PostToolUse|"
-#  —entrada real (el instalador corre) → efecto medido (el cableado), no el texto del instalador.)
+echo "== (e6b) install-brain: qué corre antes de CADA comando de Bash =="
+# Cada hook de aquí se paga en todos los comandos de todas las sesiones: agregar o quitar uno es una decisión.
+E6BH="$(mktemp -d "${TMPDIR:-/tmp}/brain-e6b.XXXXXX")"; HOME="$E6BH" bash "$INSTALLER" >/dev/null 2>&1
+got_bash="$(jq -r '.hooks.PreToolUse[]|select((.matcher//"")|split("|")|index("Bash"))|.hooks[].command' "$E6BH/.claude/settings.json" 2>/dev/null | sed 's|.*/||; s|\.sh.*||' | sort | tr '\n' ' ')"
+[ "$got_bash" = "entorno-maquina-guard fondo-por-tiempo no-bypass-deploy proteger-arbol " ] \
+  && ok "e6b: antes de cada Bash corren exactamente los 4 hooks acordados" \
+  || bad "e6b: cambió lo que corre antes de cada Bash: [$got_bash]"
+rm -rf "$E6BH"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e6c) doc=realidad: cada kind=hook del MANIFEST aparece en el árbol del README (sA2/B1) =="
@@ -5819,37 +5808,8 @@ else
   done
   [ "$miss_rm" = 0 ] && ok "e6c: todo kind=hook del MANIFEST está documentado en el README"
 fi
-# e6c2: el árbol del README RAÍZ es la FUENTE que gen-leyenda-arbol parsea para la leyenda de los
-# flowcharts; sin vigilarlo contra el MANIFEST driftearía (hooks faltantes → leyenda incompleta). Formato
-# de árbol = nombre pelón (sin `.sh`), dentro del bloque 🔒 Hooks Forzosos.
-RMROOT="$SCRIPT_DIR/../README.md"
-if [ -f "$RMROOT" ] && [ -f "$MF" ]; then
-  arbol_root=$(awk '/^🔒[[:space:]]+Hooks[[:space:]]+Forzosos/{c=1} c&&/^```/{exit} c' "$RMROOT")
-  miss_root=0
-  for b in $(awk '$1!~/^#/ && NF>=3 && $2!="retirado" && $3=="hook"{print $1}' "$MF"); do
-    printf '%s' "$arbol_root" | grep -qF "$b" || { bad "e6c2: el hook '$b' del MANIFEST NO está en el árbol del README RAÍZ (la leyenda de los flowcharts lo omitiría)"; miss_root=1; }
-  done
-  [ "$miss_root" = 0 ] && ok "e6c2: todo kind=hook del MANIFEST está en el árbol del README RAÍZ (leyenda de flowcharts completa)"
-else
-  bad "e6c2: falta el README RAÍZ ($RMROOT) o el MANIFEST"
-fi
-# e6c3: sin test para el generador de la leyenda, un cambio de formato del árbol del README lo rompería en
-# SILENCIO (leyenda vacía). Corre el generador y afirma 4 familias + suficientes filas de pieza (no-vacío).
 GEN="$SCRIPT_DIR/../docs/flowcharts/gen-leyenda-arbol.sh"
-if [ -f "$GEN" ]; then
-  genout=$(bash "$GEN" 2>/dev/null)
-  fams=$(printf '%s' "$genout" | grep -oE '🔒 Hooks Forzosos|🔔 Automático|📜 Normas|💡 Skills' | sort -u | grep -c .)
-  rows=$(printf '%s' "$genout" | grep -cE '<tr><td bgcolor.*</td><td bgcolor')
-  { [ "$fams" -eq 4 ] && [ "$rows" -ge 20 ]; } \
-    && ok "e6c3: gen-leyenda-arbol emite las 4 familias + $rows filas (no vacío)" \
-    || bad "e6c3: gen-leyenda-arbol salió incompleto (familias=$fams, filas=$rows) — ¿cambió el formato del árbol del README?"
-else bad "e6c3: no encuentro gen-leyenda-arbol.sh"; fi
-
-# e6c4: la leyenda que el generador PRODUCE tiene que ser la que los charts TRAEN INCRUSTADA. e6c2 vigila
-# que el README liste todo hook y e6c3 que el generador no salga vacío — las dos pasaban en verde mientras
-# los 14 .dot arrastraban una leyenda vieja (rama-vieja ya retirado, checkpoint-mecanico ausente), porque
-# NADIE comparaba la salida contra los archivos. Medir que la maquinaria corre no es medir que su resultado
-# está puesto: esto compara byte a byte y falla si algún chart quedó atrás.
+# e6c4: la leyenda que produce el generador es la que los charts traen incrustada (byte a byte).
 if [ -f "$GEN" ]; then
   if bash "$GEN" --check >/dev/null 2>&1; then
     ok "e6c4: la leyenda incrustada en cada .dot es byte-igual a la que genera el árbol del README"
@@ -5899,111 +5859,91 @@ echo "== (e8) installer: la migración de rebrand barre el bloque PATH viejo 'cl
 # El marcador VIEJO real que las eras previas SÍ escribieron lleva el prefijo '# claude-brain:'
 # (era claude-brain). El rename #312 renombró mecánicamente el old_marker a '# cortex: …', string que
 # NUNCA se escribió en ningún rc → sembrarlo aquí probaba un fantasma. ensure_path_local_bin barre el real.
-OLD_LINE='# claude-brain: ~/.local/bin en el PATH (claude, claude-quota-fetch)'
 CASE_LINE='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
 for inst in "$SCRIPT_DIR/../install.sh" "$SCRIPT_DIR/../macos/install.sh"; do
   iname="$(basename "$(dirname "$inst")")/$(basename "$inst")"
   if [ ! -f "$inst" ]; then bad "e8: no encuentro el instalador $iname"; continue; fi
   EP="$(mktemp -d "${TMPDIR:-/tmp}/brain-ep.XXXXXX")"
-  { printf '%s\n' 'export FOO=1' ''; printf '%s\n' "$OLD_LINE" "$CASE_LINE" 'alias ll=ls'; } > "$EP/.zshrc"
+  # los dos marcadores que sí se escribieron en rc reales, cada uno con su línea 'case'
+  printf '%s\n' 'export FOO=1' '# claude-brain: ~/.local/bin en el PATH (claude, claude-quota-fetch)' "$CASE_LINE" 'alias ll=ls' \
+    '# claude-brain: ~/.local/bin en el PATH (claude, claude-brain-fetch)' "$CASE_LINE" 'alias la=ls' > "$EP/.zshrc"
   fn="$(sed -n '/^ensure_path_local_bin()/,/^}/p' "$inst")"
   ( eval "$fn"; HOME="$EP" ensure_path_local_bin ) >/dev/null 2>&1
-  onew="$(grep -c 'cortex-fetch' "$EP/.zshrc" 2>/dev/null)"; onew="${onew:-0}"
-  oold="$(grep -c 'claude-quota-fetch' "$EP/.zshrc" 2>/dev/null)"; oold="${oold:-0}"
-  oali="$(grep -c 'alias ll=ls' "$EP/.zshrc" 2>/dev/null)"; oali="${oali:-0}"
-  if [ "$oold" -eq 0 ] && [ "$onew" -eq 1 ] && [ "$oali" -eq 1 ]; then
-    ok "e8: $iname barre el marcador viejo y deja 1 bloque nuevo, sin tocar el resto"
-  else
-    bad "e8: $iname — viejo=$oold nuevo=$onew alias=$oali (esperado viejo=0 nuevo=1 alias=1)"
-  fi
+  _e8q="$(printf '%s\n' 'export FOO=1' 'alias ll=ls' 'alias la=ls' '' '# cortex: ~/.local/bin en el PATH (claude, cortex-fetch)' "$CASE_LINE")"
+  [ "$(cat "$EP/.zshrc")" = "$_e8q" ] \
+    && ok "e8: $iname barre los dos bloques viejos y deja 1 bloque nuevo, sin tocar el resto" \
+    || bad "e8: $iname dejó otro .zshrc: $(tr '\n' '|' < "$EP/.zshrc")"
   ( eval "$fn"; HOME="$EP" ensure_path_local_bin ) >/dev/null 2>&1
-  onew2="$(grep -c 'cortex-fetch' "$EP/.zshrc" 2>/dev/null)"; onew2="${onew2:-0}"
-  if [ "$onew2" -eq 1 ]; then ok "e8: $iname idempotente (2ª corrida sigue en 1 bloque)"; else bad "e8: $iname NO idempotente (nuevo=$onew2)"; fi
+  [ "$(cat "$EP/.zshrc")" = "$_e8q" ] && ok "e8: $iname idempotente (la 2ª corrida no cambia el rc)" || bad "e8: $iname NO es idempotente: $(tr '\n' '|' < "$EP/.zshrc")"
   rm -rf "$EP"
 done
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-# ── exportar-sesion-master: carpeta default (~/.claude-sessions) / override / no-master silencioso / C ──
-echo "== exportar-sesion-master: respaldo de sesiones *-master (carpeta default/override; detached) =="
-EXFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-ex.XXXXXX")"; EXHOME="$EXFIX/home"; mkdir -p "$EXHOME"
-extx="$EXFIX/t.jsonl"; printf '{"type":"user"}\n' > "$extx"   # transcript falso, SIN título *-master
-J_STOP="{\"session_id\":\"deadbeef\",\"transcript_path\":\"$extx\",\"cwd\":\"$EXHOME\",\"hook_event_name\":\"Stop\"}"
-# (1) sin override → usa/crea el default LOCAL ~/.claude-sessions (Opción A: el exportador escribe LOCAL)
-( unset CLAUDE_SESSIONS_LOCAL CLAUDE_SESSIONS_DRIVE; printf '%s' "$J_STOP" | HOME="$EXHOME" bash "$HOOKS/exportar-sesion-master.sh" ) >/dev/null 2>&1
-[ -d "$EXHOME/.claude-sessions" ] && ok "exportar-sesion-master: sin override → crea/usa el default LOCAL ~/.claude-sessions" || bad "exportar-sesion-master: no usó el default ~/.claude-sessions"
-# (2) sesión NO-master (sin <sid>.meta.json, sin título *-master) en Stop → silencio, sin export
-[ -z "$(ls "$EXHOME/.claude-sessions"/*.jsonl.gz 2>/dev/null)" ] && ok "exportar-sesion-master: sesión no-master → NO exporta (silencio)" || bad "exportar-sesion-master: exportó una sesión no-master"
-# (3) override LOCAL: CLAUDE_SESSIONS_LOCAL apunta la carpeta a otro lado (la crea). Opción A: el exportador
-# YA NO lee CLAUDE_SESSIONS_DRIVE (esa var es ahora el folder del widget/seed, no del exportador).
-EXDRIVE="$EXFIX/nube"
-bash -c 'printf "%s" "$1" | HOME="$2" CLAUDE_SESSIONS_LOCAL="$3" bash "$4"' _ "$J_STOP" "$EXHOME" "$EXDRIVE" "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
-[ -d "$EXDRIVE" ] && ok "exportar-sesion-master: override CLAUDE_SESSIONS_LOCAL → usa esa carpeta local" || bad "exportar-sesion-master: ignoró el override CLAUDE_SESSIONS_LOCAL"
-# (3b) Opción A: el exportador NO escribe al Drive aunque CLAUDE_SESSIONS_DRIVE apunte a otro lado (lo ignora).
-EXNODRIVE="$EXFIX/nube-drive"
-bash -c 'printf "%s" "$1" | HOME="$2" CLAUDE_SESSIONS_DRIVE="$3" bash "$4"' _ "$J_STOP" "$EXHOME" "$EXNODRIVE" "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
-[ ! -d "$EXNODRIVE" ] && ok "exportar-sesion-master: Opción A — IGNORA CLAUDE_SESSIONS_DRIVE (ya no escribe al Drive; eso lo hace el widget)" || bad "exportar-sesion-master: TODAVÍA escribe al Drive por CLAUDE_SESSIONS_DRIVE (Opción A lo prohíbe)"
-# (4) estructural: default LOCAL en el código + export DETACHED (nohup) con lock por-sid (C: no 'Hook cancelled')
-grep -qF 'CLAUDE_SESSIONS_LOCAL:-$HOME/.claude-sessions' "$HOOKS/exportar-sesion-master.sh" \
-  && ok "exportar-sesion-master: default LOCAL ~/.claude-sessions en el código (override por CLAUDE_SESSIONS_LOCAL)" || bad "exportar-sesion-master: sin el default LOCAL ~/.claude-sessions en el código"
-{ grep -qF 'nohup' "$HOOKS/exportar-sesion-master.sh" && grep -qF '.export-$sid.lock' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: export DETACHED (nohup) + lock por-sid (no se ahoga en los grandes)" || bad "exportar-sesion-master: el export no es detached/lockeado"
-# (5) A4: reconoce "<x>-master (N)" (el duplicado que pone el CLI al continuar una sesión) como master y da el
-# NAME BASE canónico. Causa del FP: el `case *-master)` solo matcheaba títulos que TERMINAN en -master → un
-# "cortex-master (2)" dejaba de exportarse EN SILENCIO. Prueba la función real extraída (determinista, bash-3.2).
-eval "$(sed -n '/^_master_base()/,/^}/p' "$HOOKS/exportar-sesion-master.sh")"
-{ [ "$(_master_base 'cortex-master (2)')" = "cortex-master" ] && [ "$(_master_base 'axon-master (10)')" = "axon-master" ]; } \
-  && ok "exportar-sesion-master: reconoce '<x>-master (N)' como master → NAME BASE canónico (sin ' (N)')" \
-  || bad "exportar-sesion-master: NO reconoce el '<x>-master (N)' del CLI (sigue perdiéndose el export en silencio)"
-{ [ "$(_master_base 'games-master')" = "games-master" ] && [ -z "$(_master_base 'cortex-developer')" ]; } \
-  && ok "exportar-sesion-master: '<x>-master' pelado OK y 'developer' (no-master) rechazado (ambas direcciones)" \
-  || bad "exportar-sesion-master: _master_base mal clasifica el caso pelado o un no-master"
-# B-20: '<x>-master-<sufijo>' con sufijo ALFANUMÉRICO (p. ej. 'claudio-master-3000', la sesión PRINCIPAL de
-# unjordi) se exporta → base canónica; antes se perdía EN SILENCIO (A4 solo cubrió el ' (N)'). FALLA contra el
-# código viejo (devolvía vacío). El sufijo exige ser alfanumérico para NO tragarse un 'mi-master-plan.md'.
-{ [ "$(_master_base 'claudio-master-3000')" = "claudio-master-3000" ] \
-  && [ "$(_master_base 'claudio-master-3000 (2)')" = "claudio-master-3000" ] \
-  && [ "$(_master_base 'x-master-12 (3)')" = "x-master-12" ]; } \
-  && ok "exportar-sesion-master (B-20): '<x>-master-<sufijo alnum>' y su ' (N)' → se exportan con base canónica" \
-  || bad "exportar-sesion-master (B-20): el master con sufijo (incl. la sesión principal de unjordi) sigue perdiéndose en silencio"
-{ [ -z "$(_master_base 'mi-master-plan.md')" ] && [ -z "$(_master_base 'master')" ] && [ -z "$(_master_base 'masterclass')" ]; } \
-  && ok "exportar-sesion-master (B-20): sufijo no-alfanumérico ('plan.md'), 'master' pelado y 'masterclass' → NO master (no sobre-captura)" \
-  || bad "exportar-sesion-master (B-20): sobre-capturó un no-master (plan.md / master / masterclass)"
-{ grep -qF '_master_base "$t"' "$HOOKS/exportar-sesion-master.sh" && ! grep -qE 'case "\$t" in \*-master\)' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: los puntos de reconocimiento cablean _master_base (no quedó el 'case *-master)' pelado viejo)" \
-  || bad "exportar-sesion-master: quedó un 'case \$t in *-master)' pelado sin soporte del sufijo (N)"
-# (6) OPCIÓN A: el hook YA NO escribe un masters.json compartido (mataba los conflictos de Drive). El fast-path
-# de Stop ahora detecta "master conocido" por el <sid>.meta.json per-sid, no grepeando masters.json.
-{ ! grep -qF 'm.masters.push' "$HOOKS/exportar-sesion-master.sh" && ! grep -qE 'mjlock|m\.masters=m\.masters' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: Opción A — el register block de masters.json se RETIRÓ (ya no auto-escribe el compartido)" \
-  || bad "exportar-sesion-master: TODAVÍA auto-escribe masters.json (el register block sigue ahí → conflictos de Drive)"
-{ grep -qF '$sid.meta.json' "$HOOKS/exportar-sesion-master.sh" && grep -qE 'is_master=1' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: fast-path por <sid>.meta.json (paridad: señal per-sid sin contención)" \
-  || bad "exportar-sesion-master: el fast-path no usa <sid>.meta.json"
-# (7) behavioral (FALLA contra el código viejo): con un masters.json PREEXISTENTE + el engine presente (stub)
-# + node, el flujo LLEGA al punto donde el viejo REGISTRABA. El viejo le agregaba la entrada {id,name,target};
-# el nuevo (Opción A) lo deja INTACTO. El export detached (nohup) corre aparte y su resultado no importa aquí.
-EXMJ="$EXDRIVE/masters.json"; mkdir -p "$EXDRIVE" "$EXHOME/.local/bin"
-: > "$EXHOME/.local/bin/session-export.js"   # stub: basta que EXISTA para pasar el chequeo del engine
-printf '{"masters":[]}\n' > "$EXMJ"; before="$(cat "$EXMJ")"
-exmtx="$EXFIX/m.jsonl"; printf '{"type":"custom-title","customTitle":"demo-master"}\n{"cwd":"%s/code/x"}\n' "$EXHOME" > "$exmtx"
-JSE="{\"session_id\":\"feedface\",\"transcript_path\":\"$exmtx\",\"cwd\":\"$EXHOME/code/x\",\"hook_event_name\":\"SessionEnd\"}"
+# ── exportar-sesion-master: corre el hook con el MOTOR REAL (bin/session-export.js) sobre un HOME falso ──
+echo "== exportar-sesion-master: respaldo de sesiones *-master =="
 if command -v node >/dev/null 2>&1; then
-  bash -c 'printf "%s" "$1" | HOME="$2" CLAUDE_SESSIONS_LOCAL="$3" bash "$4"' _ "$JSE" "$EXHOME" "$EXDRIVE" "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
-  sleep 0.3   # deja que el nohup detached termine por si tocara algo
-  [ "$(cat "$EXMJ")" = "$before" ] \
-    && ok "exportar-sesion-master: un master en SessionEnd NO toca un masters.json preexistente (Opción A; el viejo lo registraba)" \
-    || bad "exportar-sesion-master: el hook MODIFICÓ masters.json (Opción A exige que NO lo escriba)"
-else
-  ok "exportar-sesion-master: (7) SKIP sin node"
-fi
+EXFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-ex.XXXXXX")"; EXHOME="$EXFIX/home"; EXPROJ="$EXHOME/.claude/projects/-x"; mkdir -p "$EXPROJ" "$EXHOME/.local/bin"
+ex_sesion() { printf '{"type":"custom-title","customTitle":"%s"}\n{"type":"user","cwd":"/x/code/demo"}\n' "$2" > "$EXPROJ/$1.jsonl"; }  # <sid> <título>
+ex_hook() {  # <sid> <evento> [VAR=valor…] — corre el hook y espera a que termine el respaldo en 2º plano
+  local sid="$1" ev="$2" i; shift 2
+  printf '{"session_id":"%s","transcript_path":"%s","cwd":"/x","hook_event_name":"%s"}' "$sid" "$EXPROJ/$sid.jsonl" "$ev" \
+    | env -u CLAUDE_SESSIONS_LOCAL -u CLAUDE_SESSIONS_DRIVE -u CLAUDE_CONFIG_DIR -u CLAUDE_PROJECTS_DIR -u CLAUDE_SESSIONS_DEBOUNCE_MIN \
+      HOME="$EXHOME" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." "$@" bash "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
+  for i in $(seq 1 100); do [ -e "$EXHOME/.claude-sessions/.export-$sid.lock" ] || [ -e "$EXFIX/otra/.export-$sid.lock" ] || break; sleep 0.1; done
+}
+EXL="$EXHOME/.claude-sessions"
+ex_label() { jq -r '.label // empty' "$EXL/$1.meta.json" 2>/dev/null; }
+# (1) sin configurar nada: respaldo íntegro en ~/.claude-sessions, y nada en la nube ni en un roster existente
+mkdir -p "$EXL"; printf '{"masters":[]}\n' > "$EXL/masters.json"
+ex_sesion s1 demo-master; ex_hook s1 SessionEnd CLAUDE_SESSIONS_DRIVE="$EXFIX/nube"
+{ [ "$(gzip -dc "$EXL/s1.jsonl.gz" 2>/dev/null)" = "$(cat "$EXPROJ/s1.jsonl")" ] && [ "$(ex_label s1)" = demo-master ]; } \
+  && ok "exportar-sesion-master: al cerrar un master deja su transcript íntegro y su nombre en ~/.claude-sessions" \
+  || bad "exportar-sesion-master: el respaldo de un master no quedó íntegro en ~/.claude-sessions (label='$(ex_label s1)')"
+{ [ -f "$EXL/s1.jsonl.gz" ] && [ ! -e "$EXFIX/nube" ] && [ "$(cat "$EXL/masters.json")" = '{"masters":[]}' ]; } \
+  && ok "exportar-sesion-master: no escribe en la carpeta de nube ni en masters.json" \
+  || bad "exportar-sesion-master: escribió en la carpeta de nube o en masters.json"
+ex_hook s1 SessionEnd CLAUDE_SESSIONS_LOCAL="$EXFIX/otra"
+[ -f "$EXFIX/otra/s1.jsonl.gz" ] && ok "exportar-sesion-master: CLAUDE_SESSIONS_LOCAL cambia la carpeta del respaldo" || bad "exportar-sesion-master: ignoró CLAUDE_SESSIONS_LOCAL"
+# (2) qué títulos son de un master, y con qué nombre se guardan (el CLI agrega " (N)" al continuar una sesión)
+_exm=""; _exi=0
+while IFS='|' read -r _t _q; do _exi=$((_exi+1)); ex_sesion "t$_exi" "$_t"; ex_hook "t$_exi" SessionEnd; [ "$(ex_label "t$_exi")" = "$_q" ] || _exm="$_exm [$_t → '$(ex_label "t$_exi")']"; done <<'TIT'
+cortex-master (2)|cortex-master
+axon-master (10)|axon-master
+claudio-master-3000|claudio-master-3000
+claudio-master-3000 (2)|claudio-master-3000
+TIT
+[ -z "$_exm" ] && ok "exportar-sesion-master: respalda '<x>-master (N)' y '<x>-master-<sufijo>' con su nombre base" || bad "exportar-sesion-master: no respaldó con su nombre base:$_exm"
+_exm=""
+for _t in cortex-developer mi-master-plan.md master masterclass; do _exi=$((_exi+1)); ex_sesion "t$_exi" "$_t"; ex_hook "t$_exi" SessionEnd; [ ! -e "$EXL/t$_exi.jsonl.gz" ] || _exm="$_exm $_t"; done
+[ -z "$_exm" ] && ok "exportar-sesion-master: una sesión que no es master no se respalda" || bad "exportar-sesion-master: respaldó sesiones que no son master:$_exm"
+# (3) al final de cada turno: con un respaldo reciente no repite; con uno viejo lo pone al día
+echo '{"type":"user","message":"turno nuevo"}' >> "$EXPROJ/s1.jsonl"; ex_hook s1 Stop
+_ex1="$(gzip -dc "$EXL/s1.jsonl.gz" | grep -c 'turno nuevo')"; touch -t 202601010000 "$EXL/s1.jsonl.gz"; ex_hook s1 Stop
+{ [ "$_ex1" = 0 ] && [ "$(gzip -dc "$EXL/s1.jsonl.gz" | grep -c 'turno nuevo')" = 1 ]; } \
+  && ok "exportar-sesion-master: en cada turno solo rehace el respaldo si ya está viejo" || bad "exportar-sesion-master: rehízo un respaldo reciente o no puso al día uno viejo (reciente=$_ex1)"
+# (4) un motor lento no detiene el turno, y dos avisos seguidos no lanzan dos respaldos de la misma sesión
+printf 'require("fs").appendFileSync(process.env.EXLOG,"x\\n"); setTimeout(()=>{},4000)\n' > "$EXHOME/.local/bin/session-export.js"
+_exj="{\"session_id\":\"s1\",\"transcript_path\":\"$EXPROJ/s1.jsonl\",\"hook_event_name\":\"PreCompact\"}"; _ex0=$SECONDS
+for _k in 1 2; do printf '%s' "$_exj" | env -u CLAUDE_SESSIONS_LOCAL EXLOG="$EXFIX/log" HOME="$EXHOME" bash "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1; done
+_exs=$((SECONDS-_ex0)); sleep 1
+{ [ "$_exs" -lt 3 ] && [ "$(grep -c x "$EXFIX/log")" = 1 ]; } \
+  && ok "exportar-sesion-master: el respaldo corre en segundo plano y no se encima" || bad "exportar-sesion-master: detuvo el turno ${_exs}s o lanzó $(grep -c x "$EXFIX/log" 2>/dev/null) respaldos a la vez"
+rm -f "$EXL/.export-s1.lock"
+# (5) una exportación rota no pisa el respaldo bueno
+printf 'const p=process.argv,fs=require("fs"),d=p[p.indexOf("--repo")+1]+"/.claude/sessions";fs.mkdirSync(d,{recursive:true});fs.writeFileSync(d+"/s1.jsonl.gz","basura");fs.writeFileSync(process.env.EXLOG,"corrio")\n' > "$EXHOME/.local/bin/session-export.js"
+ex_hook s1 SessionEnd EXLOG="$EXFIX/log"
+{ [ "$(cat "$EXFIX/log")" = corrio ] && gzip -t "$EXL/s1.jsonl.gz" 2>/dev/null; } \
+  && ok "exportar-sesion-master: una exportación corrupta no pisa el respaldo bueno" || bad "exportar-sesion-master: una exportación corrupta pisó el respaldo bueno"
 rm -rf "$EXFIX"
+else echo "  SKIP exportar-sesion-master: sin node"; fi
 
 # ── seed.sh (Opción A): el roster se DERIVA de masters-<host>.json (curado GANA) + <id>.meta.json (respaldo) ──
 echo "== seed.sh: roster sin masters.json compartido — curado por-host gana al meta; meta deriva target =="
 SDFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-seed.XXXXXX")"; SDHOME="$SDFIX/home"; SDDRIVE="$SDFIX/drive"
 mkdir -p "$SDHOME/.local/bin" "$SDHOME/code/cortex" "$SDHOME/code/axon" "$SDDRIVE"
-: > "$SDHOME/.local/bin/session-import.js"   # stub JS vacío (válido): node lo corre sin hacer nada → "siembro" sin importar de verdad
+echo 'require("fs").appendFileSync(process.env.SDLOG, process.argv.slice(2).join(" ")+"\n")' > "$SDHOME/.local/bin/session-import.js"   # anota qué se importa y a dónde
+export SDLOG="$SDFIX/log"; : > "$SDLOG"; sd_importa() { grep -qx -- "--repo $SDHOME/$2 --sessions-dir $SDDRIVE --only $1" "$SDLOG"; }
 # id bbb: meta apunta a un WORKTREE (el bug chafa); el curado por-host lo fija al repo canónico code/cortex.
 printf '{"id":"bbb","label":"cortex-master (viejo)","originCwd":"/Users/x/code/cortex/.cortex-wt/A1"}\n' > "$SDDRIVE/bbb.meta.json"
 printf '{"masters":[{"id":"bbb","name":"cortex-master","target":"code/cortex"}]}\n' > "$SDDRIVE/masters-host1.json"
@@ -6012,21 +5952,24 @@ printf '{"id":"aaa","label":"axon-master","originCwd":"/home/x/code/axon"}\n' > 
 # id ccc: SOLO en el masters.json LEGACY (con su .gz presente). Mina #2 (claudio): como ya hay un
 # masters-<host>.json, el legacy PIERDE del todo → ccc NO debe sembrarse (ids viejos no reviven sesiones muertas).
 printf '{"masters":[{"id":"ccc","name":"games-master","target":"code/cortex"}]}\n' > "$SDDRIVE/masters.json"
+# id eee: su repo no está clonado en esta máquina.
+printf '{"id":"eee","label":"otro-master","originCwd":"/home/x/code/no-clonado"}\n' > "$SDDRIVE/eee.meta.json"; : > "$SDDRIVE/eee.jsonl.gz"
 : > "$SDDRIVE/bbb.jsonl.gz"; : > "$SDDRIVE/aaa.jsonl.gz"; : > "$SDDRIVE/ccc.jsonl.gz"
 out="$(HOME="$SDHOME" CLAUDE_SESSIONS_DRIVE="$SDDRIVE" bash "$HOOKS/../sesiones-master/seed.sh" 2>&1 || true)"
 # bbb debe sembrarse al repo CANÓNICO (code/cortex), no al worktree del meta → curado gana.
-printf '%s' "$out" | grep -q "siembro cortex-master" && printf '%s' "$out" | grep -q "code/cortex" \
-  && ! printf '%s' "$out" | grep -q 'cortex-wt/A1' \
+sd_importa bbb code/cortex \
   && ok "seed.sh: el curado masters-<host>.json GANA al meta (bbb → code/cortex, no al worktree del meta)" \
   || bad "seed.sh: el roster no priorizó el curado sobre el meta (out: $(printf '%s' "$out" | tr '\n' '|'))"
 # aaa derivado del meta (/home/x stripped → code/axon) y sembrado.
-printf '%s' "$out" | grep -q "siembro axon-master" && printf '%s' "$out" | grep -q "code/axon" \
+sd_importa aaa code/axon \
   && ok "seed.sh: un id SOLO en metas se DERIVA (aaa → code/axon, prefijo de \$HOME de origen quitado)" \
   || bad "seed.sh: no derivó el roster del <id>.meta.json (out: $(printf '%s' "$out" | tr '\n' '|'))"
 # mina #2: con un masters-<host>.json presente, el masters.json LEGACY se IGNORA → ccc (solo legacy) NO se siembra.
-printf '%s' "$out" | grep -q "games-master" \
+grep -q -- '--only ccc' "$SDLOG" \
   && bad "seed.sh: el legacy masters.json se leyó pese a haber masters-<host>.json (ccc revivió — ids viejos siembran sesiones muertas)" \
   || ok "seed.sh: con masters-<host>.json presente, el legacy masters.json PIERDE (ccc NO se siembra)"
+{ [ -s "$SDLOG" ] && ! grep -q -- '--only eee' "$SDLOG" && [ ! -e "$SDHOME/code/no-clonado" ]; } \
+  && ok "seed.sh: una sesión cuyo repo no está en esta máquina se salta" || bad "seed.sh: sembró una sesión cuyo repo no está en esta máquina"
 # #3b (claudio): un id del roster CURADO sin .meta.json NI .gz es un FANTASMA (fixture viejo/entrada mala) →
 # avisa fuerte en vez de omitir en silencio. ddd solo vive en un masters-<host>.json, sin respaldo alguno.
 printf '{"masters":[{"id":"ddd","name":"viejo-master","target":"code/cortex"}]}\n' > "$SDDRIVE/masters-host2.json"
@@ -6038,7 +5981,7 @@ out2="$(HOME="$SDHOME" CLAUDE_SESSIONS_DRIVE="$SDDRIVE" bash "$HOOKS/../sesiones
 printf '%s' "$out2" | grep -q 'fantasma cortex-master' \
   && bad "seed.sh (#3b): marcó fantasma a bbb que SÍ tiene respaldo (.gz/.meta)" \
   || ok "seed.sh (#3b) control: un id con respaldo (.gz/.meta) NO se marca fantasma"
-rm -rf "$SDFIX"
+rm -rf "$SDFIX"; unset SDLOG
 
 # ── publicar-roster.sh (Opción A, slice 2): publica el masters.json LOCAL + respaldos al folder configurado ──
 echo "== publicar-roster.sh: el masters.json local → masters-<host>.json + .gz/.meta al folder de sync =="
@@ -6070,6 +6013,10 @@ if [ -f "$PR" ]; then
   [ "$(cat "$PD/x.jsonl.gz" 2>/dev/null)" = "NEW" ] \
     && ok "publicar-roster: re-copia un respaldo cuando el origen es MÁS NUEVO (frescura)" \
     || bad "publicar-roster: no actualizó el respaldo más nuevo"
+  touch -t 202601010000 "$PL/x.jsonl.gz"; printf 'DE OTRA MAQUINA' > "$PD/x.jsonl.gz"
+  HOME="$PH" CLAUDE_SESSIONS_DRIVE="$PD" CLAUDE_SESSIONS_LOCAL="$PL" bash "$PR" >/dev/null 2>&1
+  [ "$(cat "$PD/x.jsonl.gz")" = 'DE OTRA MAQUINA' ] \
+    && ok "publicar-roster: no pisa un respaldo más nuevo que ya estaba en la carpeta" || bad "publicar-roster: pisó con el local un respaldo más nuevo de la carpeta"
   # FALLBACK (migración suave, claudio): SIN masters.json local (aún no curado) → NO apaga en silencio; deriva
   # de los metas locales y sube TODO lo exportado (incluida 'y'). Así el resume cross-máquina sigue vivo hasta
   # que /despertar-master --curar siembre el roster.
@@ -6125,9 +6072,6 @@ if [ -f "$DM" ] && command -v node >/dev/null 2>&1; then
   node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).masters; const c=m.filter(x=>x.name==="cortex-master"); process.exit((c.length===1 && c[0].id==="a6d50000-0000-0000-0000-000000000001")?0:1)' "$CRC/masters.json" 2>/dev/null \
     && ok "--curar: el vivo GANA por nombre — una entrada vieja del mismo nombre (otra sesión) se DESCARTA (no acumula ids rancios; cierra N8)" \
     || bad "--curar: quedó más de una entrada 'cortex-master' o el id rancio sobrevivió (merge por id revive el N8)"
-  node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).masters; process.exit(m.some(x=>x.id==="stale-cortex-id")?1:0)' "$CRC/masters.json" 2>/dev/null \
-    && ok "--curar: el id rancio 'stale-cortex-id' ya NO está en el roster" \
-    || bad "--curar: el id rancio sobrevivió al curado"
   # LOCK (MEDIO auditoría 2026-10-22): --curar toma masters.json.lock (compartido con reubicar-master, que
   # reescribe el MISMO roster). Con un lock FRESCO ocupado → REHÚSA y NO reescribe (no pisa una mudanza
   # concurrente); con DESPERTAR_LOCK_SLEEP=0 no espera los ~20s. Falla vs el viejo (que no tomaba lock).
@@ -6163,46 +6107,23 @@ if [ -f "$RMS" ]; then
   { [ "$mjo" = "$RMCFG/masters.json" ] && [ -f "$RMCFG/masters.json" ]; } \
     && ok "reubicar-master (#2): el roster se crea/upserta en el LOCAL \$CLAUDE_CONFIG_DIR/masters.json (no en el Drive)" \
     || bad "reubicar-master (#2): MJ no resolvió al roster local (got '$mjo')"
-  # el masters.json del Drive NO se crea/toca (es legacy read-only bajo Opción A)
-  [ ! -f "$RMDRIVE/masters.json" ] \
-    && ok "reubicar-master (#2): el masters.json COMPARTIDO del Drive queda intacto (no se escribe)" \
-    || bad "reubicar-master (#2): tocó el masters.json del Drive (Opción A lo prohíbe)"
-  # fallback sin CLAUDE_CONFIG_DIR → ~/.claude, nunca el Drive
-  mjh="$(HOME="$RM2/fh2" DRIVE="$RMDRIVE" bash -c 'unset CLAUDE_CONFIG_DIR; '"$RM_MJ"'; printf "%s" "$MJ"' 2>/dev/null)"
-  [ "$mjh" = "$RM2/fh2/.claude/masters.json" ] \
-    && ok "reubicar-master (#2): sin CLAUDE_CONFIG_DIR → ~/.claude/masters.json (nunca el Drive)" \
-    || bad "reubicar-master (#2): el fallback no es ~/.claude/masters.json (got '$mjh')"
   rm -rf "$RM2"
 else
   echo "  SKIP #2: falta reubicar-master.sh"
 fi
 
 # ── (b-recipe) las recetas de skills resuelven el binario SIN `ls` (claudio 2026-10-22) ──
-echo "== (b-recipe) recetas de skills: resolver el binario SIN \`ls\` (un ls aliaseado a eza rompe node) =="
-# Causa medida en cachy: el Bash tool corre zsh con `ls`=eza (color); `node \"\$(ls … | head -1)\"` recibe una
-# línea con escapes ANSI en vez de la ruta → MODULE_NOT_FOUND → el andamio del /checkpoint truena. El fix:
-# for + [ -f ] (y `command ls -t` para "el más reciente"). Prueba el EFECTO bajo zsh+eza + guarda la regresión.
-if command -v zsh >/dev/null 2>&1 && command -v eza >/dev/null 2>&1; then
-  RZ="$(mktemp -d "${TMPDIR:-/tmp}/brain-recipe.XXXXXX")"; touch "$RZ/binA.js"
-  printf 'alias ls="eza -al --color=always"\n' > "$RZ/.zshrc"
-  rec_vieja="$(ZDOTDIR="$RZ" zsh -ic "ls \"$RZ/binA.js\" \"$RZ/binB.js\" 2>/dev/null | head -1" 2>/dev/null)"
-  [ "$rec_vieja" != "$RZ/binA.js" ] \
-    && ok "b-recipe: la receta VIEJA \`ls|head\` NO resuelve la ruta bajo un ls aliaseado a eza (reproduce el bug de cachy)" \
-    || bad "b-recipe: la receta vieja resolvió la ruta — no reproduce el bug (got '$rec_vieja')"
-  rec_nueva="$(ZDOTDIR="$RZ" zsh -ic "for _ck in \"$RZ/binA.js\" \"$RZ/binB.js\"; do [ -f \"\$_ck\" ] && { printf %s \"\$_ck\"; break; }; done" 2>/dev/null)"
-  [ "$rec_nueva" = "$RZ/binA.js" ] \
-    && ok "b-recipe: la receta NUEVA \`for + [ -f ]\` resuelve la ruta real bajo el mismo ls aliaseado (fix)" \
-    || bad "b-recipe: la receta nueva no resolvió la ruta (got '$rec_nueva')"
+echo "== (b-recipe) las recetas de checkpoint y reconstruir-contexto encuentran el extractor aunque \`ls\` sea un alias =="
+# Se corren los bucles TAL COMO vienen en los SKILL.md, bajo un zsh cuyo \`ls\` devuelve basura (eza con color).
+if command -v zsh >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  RZ="$(mktemp -d "${TMPDIR:-/tmp}/brain-recipe.XXXXXX")"; mkdir -p "$RZ/.cortex/bin"; echo "alias ls=\"printf '\\033[32m%s\\033[0m'\"" > "$RZ/.zshrc"
+  echo 'console.log("CORRIO "+process.argv.slice(2).join(" "))' > "$RZ/.cortex/bin/checkpoint-mecanico.js"
+  awk '/for _ck in/{f=1} f{print} /^ *done/{f=0}' "$HOOKS/../skills/checkpoint/SKILL.md" "$HOOKS/../skills/reconstruir-contexto/SKILL.md" > "$RZ/recetas.sh"
+  rec="$(HOME="$RZ" ZDOTDIR="$RZ" zsh -ic ". '$RZ/recetas.sh'" 2>/dev/null | grep '^CORRIO' | tr '\n' '|')"
+  [ "$rec" = "CORRIO --self --ensure|CORRIO --self --ensure|CORRIO --self --ventana previa --out /tmp/andamio-previa.md|" ] \
+    && ok "b-recipe: las 3 recetas corren el extractor con sus opciones" || bad "b-recipe: alguna receta no corrió el extractor: [$rec]"
   rm -rf "$RZ"
-else
-  echo "  SKIP b-recipe: falta zsh o eza (el bug es específico de un ls aliaseado a eza)"
-fi
-# REGRESIÓN (falla contra la receta vieja): ningún SKILL.md de continuidad usa `node "$(ls …)"` ni `$(ls ` sin `command`
-if grep -rlF '$(ls ' "$HOOKS/../skills/checkpoint/SKILL.md" "$HOOKS/../skills/reconstruir-contexto/SKILL.md" >/dev/null 2>&1; then
-  bad "b-recipe: quedó un \$(ls …) sin 'command' en checkpoint/reconstruir-contexto SKILL.md (rompe bajo un ls aliaseado)"
-else
-  ok "b-recipe: checkpoint/reconstruir-contexto SKILL.md ya NO resuelven rutas con \$(ls …) (robusto a un ls aliaseado)"
-fi
+else echo "  SKIP b-recipe: falta zsh o node"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -6230,22 +6151,17 @@ cp "$HOOKS/MANIFEST" "$ASFIX/brain/hooks/MANIFEST"
 cp "$SCRIPT_DIR/../README.md" "$ASFIX/README.md"
 cp "$SCRIPT_DIR/../.claude/memory/MEMORY.md" "$ASFIX/.claude/memory/MEMORY.md"
 cp "$SCRIPT_DIR/../docs/flowcharts/verificar-arbol-sync.sh" "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh"
-# (1) baseline: el estado REAL (ya corregido en esta misma tanda) está en paridad → ✅
-if bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" >/dev/null 2>&1; then
-  ok "f2: baseline (README/MEMORY reales, ya corregidos) → checker en ✅ (control: no hay falso rojo)"
-else
-  bad "f2: baseline en paridad dio ❌ — revisa README.md/MEMORY.md antes de confiar en el resto de esta batería"
-fi
-# (2) DRIFT deliberado: renombra un hook SOLO en la copia de MEMORY.md (línea EXACTA del árbol, no toca
-#     las docenas de menciones del mismo nombre en el Detalle 1:1 más abajo en el archivo).
-sed -i.bak 's/^├─ 💸 delegacion-gate /├─ 💸 delegacion-gate-fantasma /' "$ASFIX/.claude/memory/MEMORY.md"
-f2out="$(bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" 2>&1)"; f2rc=$?
-[ "$f2rc" -ne 0 ] \
-  && ok "f2: drift de UN hook en MEMORY.md (README intacto) → checker CAZA el drift (exit≠0)" \
-  || bad "f2: el checker NO detectó un hook renombrado solo en MEMORY.md — el checker viejo (solo Skills) habría dado el MISMO ✅ falso que encontró la auditoría"
-printf '%s' "$f2out" | grep -qi 'hooks' \
-  && ok "f2: el mensaje de drift señala la familia de Hooks (no solo Skills)" \
-  || bad "f2: el checker falló pero sin mencionar Hooks — ¿sigue siendo el chequeo de Skills el que reventó por otra razón?"
+f2_drift() {  # <descripción> <nombre que debe señalar> <archivo> <programa awk>
+  local f="$ASFIX/$3" antes; cp "$f" "$ASFIX/orig"; bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" >/dev/null 2>&1; antes=$?
+  LC_ALL=C awk "$4" "$ASFIX/orig" > "$f"; f2out="$(bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" 2>&1)"; f2rc=$?
+  { [ "$antes" = 0 ] && [ "$f2rc" = 1 ] && printf '%s' "$f2out" | grep '❌\|solo en' | grep -q -- "$2"; } \
+    && ok "f2: $1 → lo caza y dice cuál" || bad "f2: $1 → no lo cazó o no dijo cuál (antes rc=$antes, después rc=$f2rc)"
+  cp "$ASFIX/orig" "$f"
+}
+f2_drift "un hook renombrado solo en MEMORY.md" delegacion-gate-fantasma .claude/memory/MEMORY.md '/^├─ 💸 delegacion-gate /{sub(/delegacion-gate/,"delegacion-gate-fantasma")} {print}'
+f2_drift "un hook retirado que sigue en el árbol" rama-vieja README.md '{print} /^├─ 💸 delegacion-gate /{print "├─ 🧹 rama-vieja  x"}'
+f2_drift "un hook vivo del MANIFEST que falta en los dos árboles" hook-recien-creado brain/hooks/MANIFEST '{print} END{print "hook-recien-creado global hook"}'
+f2_drift "una skill que falta en el README" mandato-loop README.md '!/^├─ .* mandato-loop /{print}'
 rm -rf "$ASFIX"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6274,6 +6190,9 @@ csx >/dev/null 2>&1 && ok "f3-fix: fixture LIMPIO (charts existen, conteo 4, sin
 printf '| 12 | orquestar |\n' >> "$CSX/docs/flowcharts/CONVENCIONES.md"
 csx | grep -q 'chart fantasma' && ok "f3-fix A: chart listado en CONVENCIONES sin su .dot → CAZA (chart fantasma)" || bad "f3-fix A: no cazó un chart fantasma"
 sed -i.bak '/| 12 |/d' "$CSX/docs/flowcharts/CONVENCIONES.md"
+printf 'digraph{ label="09 suelto"; }\n' > "$CSX/docs/flowcharts/09-s.dot"; f3h="$(csx)"
+{ printf '%s' "$f3h" | grep -q 'chart huérfano' && printf '%s' "$f3h" | grep -q 'falta su 09-s.drawio'; } && ok "f3-fix A2: un .dot sin fila en la tabla y sin su .drawio → CAZA las dos cosas" || bad "f3-fix A2: no cazó un chart huérfano o sin su .drawio"
+rm -f "$CSX/docs/flowcharts/09-s.dot"
 # DRIFT B: conteo stale 'fan-out de 6' (≠ ev_de=4)
 printf 'digraph{ label="08 fan-out de 6"; }\n' > "$CSX/docs/flowcharts/08-z.dot"; : > "$CSX/docs/flowcharts/08-z.drawio"; printf '| 08 | x |\n' >> "$CSX/docs/flowcharts/CONVENCIONES.md"
 csx | grep -q 'conteo del fan-out' && ok "f3-fix B: 'fan-out de 6' con ev_de=4 → CAZA el conteo stale" || bad "f3-fix B: no cazó el conteo stale del fan-out"
