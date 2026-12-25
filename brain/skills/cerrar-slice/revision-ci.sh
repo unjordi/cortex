@@ -64,18 +64,19 @@ git show "$RAMA:$ADAP" > "$T/adaptador.sh"
 [ $? -ne 97 ] || _err "el adaptador ($ADAP) no define adaptador_correr_bateria: no puedo comprobar que las pruebas caigan contra la base."
 printf '[revision-ci] batería corrida sobre %s con %s archivos de prueba del PR. Última línea: %s\n' "$(git rev-parse --short "$BASE")" "$(grep -c . "$T/archivos")" "$(tail -n 1 "$T/salida" | cut -c1-200)"
 
-# El nombre que lista el adaptador puede traer variables del shell: en la salida van con su valor, así que valen cualquier texto; desde un
-# comando incrustado ya no se compara.
+# El nombre que lista el adaptador puede traer variables del shell: en la salida van con su valor, así que valen cualquier texto, también de
+# varios renglones: una falla llega hasta el siguiente PASS, FAIL o SKIP. Desde un comando incrustado ya no se compara.
 printf '%s\n' "$CAEN" | T="$T" REV="$REV" perl -CSDA -Mutf8 -e '
-  open my $s, "<:utf8", "$ENV{T}/salida"; my @fail = grep { /\bFAIL\b/ } <$s>; chomp @fail;
+  open my $s, "<:utf8", "$ENV{T}/salida";
+  my @fail = grep { /\A.*\bFAIL\b/ } split /^(?=.*\b(?:PASS|FAIL|SKIP)\b)/m, do { local $/; <$s> // "" };
   my $rev = $ENV{REV}; utf8::decode($rev); my %dice;
   for (split /\n/, $rev) { s/\r$//; $dice{$1} = $2 if /^\s*No cae contra la base: (.*?) — (\S.*)$/; }
   my $mal = 0;
   while (my $n = <STDIN>) {
     chomp $n; my $lit = $n; $lit =~ s/(?<!\\)(?:\$\(|`).*//s;
-    my $re = join ".*", map { my $x = $_; $x =~ s/\\(.)/$1/g; quotemeta $x } split /(?<!\\)\$(?:\{[^}]*\}|\w+|[?#@*!])/, $lit, -1;
-    my ($l) = grep { /$re/ } @fail; 
-    if (defined $l) { $l =~ s/^\s+//; print "  cayó: $n\n      ", substr($l, 0, 300), "\n"; }
+    my $re = join ".*?", map { my $x = $_; $x =~ s/\\(.)/$1/g; quotemeta $x } split /(?<!\\)\$(?:\{[^}]*\}|\w+|[?#@*!])/, $lit, -1;
+    my ($l) = grep { /$re/s } @fail;
+    if (defined $l) { $l =~ s/^\s+|\s+$//g; $l =~ s/\s*\n\s*/ /g; print "  cayó: $n\n      ", substr($l, 0, 300), "\n"; }
     elsif ($dice{$n}) { print "  no cae, declarada: $n\n      $dice{$n}\n"; }
     else { print "  NO CAYÓ: $n\n"; $mal++; push @f, $n; }
   }

@@ -8495,7 +8495,7 @@ echo 'echo $(($1 + $1))' > "$RCIR/calc.sh"; echo '# registro' > "$RCIR/docs/regi
 $RCI_VIEJA"; rci_guarda base
 rci_rama fix/suma; echo 'echo $(($1 + $2))' > "$RCIR/calc.sh"; rci_suite "$RCI_IGUALES # con dos cifras
 $RCI_VIEJA
-r=\$(bash calc.sh 2 3); [ \"\$r\" = 5 ] || mal \"suma dos distintos; dio \$r en vez de 5\""; rci_guarda arreglo
+r=\$(bash calc.sh 2 3; echo fin); [ \"\$r\" = \"\$(printf '5\nfin')\" ] || mal \"suma dos distintos; dio \$r en vez de 5\""; rci_guarda arreglo   # lo que imprime al caer lleva dos renglones
 RCI_M='<!-- revision-estandar-pruebas -->'; rci_rev() { printf '%s\n%s\nRevisado en %s.' "$RCI_M" "$1" "$(git -C "$RCIR" rev-parse "${2:-HEAD}" | cut -c1-8)"; }   # la que publica cerrar-slice
 
 rci_pr "Se ve bien, va $(git -C "$RCIR" rev-parse HEAD)"; o1="$(rci)"; r1=$?; rci_pr; o2="$(rci)"; r2=$?
@@ -8509,13 +8509,20 @@ No cae contra la base: suma dos iguales — sigue igual")" "$(rci_rev "la de otr
   && ok "rci: la revisión de otro commit no vale y dice cuál espera; la de la cabeza del PR, sí" || bad "rci: aceptó la revisión de otro commit, o no la de la cabeza; rc=$r1/$r2 got: $o1 / $o2"
 
 rci_pr "$(rci_rev "Leí las dos.")"; o1="$(rci)"; r1=$?; _l="$(printf '%s\n' "$o1" | grep '^No cae contra la base:')"
-{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -A1 'cayó: suma dos distintos' | grep -q 'FAIL: suma dos distintos; dio 4 en vez de 5' && printf '%s' "$o1" | grep -q 'NO CAYÓ: suma dos iguales' && ! printf '%s' "$o1" | grep -q 'suma ceros'; } \
+{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -A1 'cayó: suma dos distintos' | grep -q 'FAIL: suma dos distintos; dio 4 fin en vez de 5' && printf '%s' "$o1" | grep -q 'NO CAYÓ: suma dos iguales' && ! printf '%s' "$o1" | grep -q 'suma ceros'; } \
   && ok "rci: dice qué prueba cayó y con qué línea, y falla por la que no cae; la que el PR no toca ni se menciona" || bad "rci: no distinguió la que cae de la que no; rc=$r1 got: $o1"
 
 rci_pr "$(rci_rev "Leí las dos.
 $(printf '%s' "$_l" | sed 's/<por qué>/es la dirección contraria/')")"; o1="$(rci)"; r1=$?; rci_pr "$(rci_rev "No cae contra la base: suma dos — porque sí")"; o2="$(rci)"; r2=$?
 { [ -n "$_l" ] && [ $r1 = 0 ] && printf '%s' "$o1" | grep -A1 'no cae, declarada: suma dos iguales' | grep -q 'es la dirección contraria' && [ $r2 != 0 ]; } \
   && ok "rci: declarada en la revisión con la línea que el paso imprime, pasa; con un pedazo del nombre, no" || bad "rci: la declaración no sirvió, o un pedazo del nombre cubrió la prueba; rc=$r1/$r2 got: $o1 / $o2"
+
+# Dos que caen, y otra que no y se les parece: empieza como una y acaba como la otra. No cuenta como caída.
+rci_rama fix/parecidas; echo 'echo $(($1 - $2))' > "$RCIR/resta.sh"; rci_suite 'r=$(bash resta.sh 5 3 2>/dev/null)
+[ "$r" = 2 ] || mal "resta; dio $r y debía dar 2"
+[ "$r" != 9 ] || mal "resta; dio $r y sobra"
+[ "$r" = 2 ] || mal "no hay resta y sobra"'; rci_guarda parecidas; rci_pr "$(rci_rev ok)"; o1="$(rci)"; r1=$?
+{ [ $r1 != 0 ] && [ "$(printf '%s\n' "$o1" | grep -c '^  cayó: ')" = 2 ] && printf '%s' "$o1" | grep -qF 'NO CAYÓ: resta; dio $r y sobra'; } && ok "rci: no confunde la prueba que no cae con las que caen a su lado" || bad "rci: dio por caída una prueba por lo que dicen las de al lado; rc=$r1 got: $o1"
 
 # La batería se muere contra la base antes de llegar a la prueba nueva: eso no es verla caer.
 rci_rama fix/muere fix/suma; echo 'echo $(($1 + $2))' > "$RCIR/lib.sh"; rci_suite '[ -f lib.sh ] || { echo "falta lib.sh"; exit 1; }
