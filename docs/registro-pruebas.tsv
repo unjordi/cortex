@@ -193,8 +193,6 @@ dadba8a218aef3a7371ec7a608071fb1d9db95bcbe3566e53c1d3b01c6907e31	b3i: con PR-cac
 8213ff9556b67fca4de141f096b4b3c3e798a5665cc17bc811dad182ddb39b59	b3j(teeth): remota no existía, test mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 42e04fb385ef7d7dae37a825b9f0127149068e4ae720e7cf73044db70d629353	b3j: no avisó que la remota va adelante; got: $c1out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 be87b6e363e7716c817811a7207d8a4dcc62543cbf6c1e191f7b54e37fbaf4b1	b3j: PÉRDIDA DE DATOS — el commit del colega ya no aparece en la remota	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-33949deff872385deb91c205fb0f168e381f59ca6b9815e7e92a3de4d7006ee4	cerrar-slice: no se detuvo por la prueba sin auditar; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-d957b2cbdda3a7b3a1cd2b625221d657c2105f817670ff7d327851df4f739d29	cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 132883379e99c74ae06854ded667f1d9b4b381c2b11578e4477aadde2fc96d05	es_merge_mr: NO reconoció → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 86491c87b373370aa2b5b79b219a05390d98a91f3a3dce2083e11fc82b42febd	es_merge_mr: contó como merge → $2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 6240faa653aa19c213e9ed0bba6c4b17fc81d65d5bd557c0b926637155cf00f4	G7: no detectó como zombie la ramita squash-mergeada a la rama personal; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
@@ -1032,3 +1030,6 @@ cd06071204f5ee3899fcb6eaa937ac2b985a4f7902aeb872dc559695e9be6b29	b3-submod: el d
 79514c362c75306902c28cfe1cf62e85f3e1115c1a9551b884208c84e5c70480	b3-submod: --purgar-sucios se llevó trabajo del submódulo o no purgó; got: $smout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 HUECO	14	El barrido no quitaba nunca un worktree con submódulo y decía "0 archivos"	arreglado	b3-submod: no barrió el worktree con submódulo limpio	2026-12-24
 HUECO	14	--purgar-sucios se llevaba commits sin subir y stashes del submódulo	arreglado	b3-submod: --purgar-sucios se llevó	2026-12-24
+748520a4fc34096938b0a220280b5e3b51a00c5679f9dd9a5c70eaf56da040b7	cerrar-slice: no se detuvo por la prueba sin auditar de la rama, desde $_d; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+27d853de04947e9fdefe57173ff9311fa9756d2b110ab5917a194d6c774efc51	cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+HUECO	15	cerrar-slice juzgaba el registro de la carpeta donde se corre, no el de la rama que integra	arreglado	cerrar-slice: no se detuvo por la prueba sin auditar de la rama	2026-12-24

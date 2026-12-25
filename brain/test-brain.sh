@@ -328,22 +328,25 @@ bash "$RUNNER" --adaptador "$RPDIR/radap-2ent.sh" --cache-dir "$RRC/2ent" >/dev/
   && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error"
 
 # Quien cierra un slice en un repo que adoptó el registro: con una prueba sin auditar, cerrar-slice.sh se detiene y
-# la nombra; con todas registradas, llega al merge. Corre el script real en un repo de juguete con foro falso.
+# la nombra; con todas registradas, llega al merge. Se juzga la rama que se integra, se corra desde donde se corra.
+# Corre el script real en un repo de juguete con foro falso.
 GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude" "$RPDIR/csbin"
 cp "$RPDIR/adap.sh" "$GREPO/.claude/estandar-pruebas-adaptador.sh"
 ( cd "$GREPO" && git init -q && git config user.email t@t && git config user.name t && git checkout -q -b develop \
   && git commit -q --allow-empty -m base && git checkout -q -b feat/x && git commit -q --allow-empty -m x ) >/dev/null 2>&1
 printf '#!/usr/bin/env bash\nexit 0\n' > "$RPDIR/csbin/gitleaks"
 printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$RPDIR/csbin/gh"; chmod +x "$RPDIR/csbin"/*
-cierra_slice() { ( cd "$GREPO" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --message "cierra el slice de prueba" 2>&1 ); }
+cierra_slice() { ( cd "$GREPO" && git add -A && git commit -qm registro && git checkout -q "$1" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --branch feat/x --message "cierra el slice de prueba" 2>&1 ); r=$?; git -C "$GREPO" checkout -q feat/x; return $r; }
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x"   # falta P2
-o="$(cierra_slice)"; rc=$?
-{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'P2' && ! printf '%s' "$o" | grep -q 'correría'; } \
-  && ok "cerrar-slice · repo con una prueba sin auditar → se detiene y la nombra" || bad "cerrar-slice: no se detuvo por la prueba sin auditar; rc=$rc got: $o"
+for _d in feat/x develop; do
+  o="$(cierra_slice $_d)"; rc=$?; echo "$_d" >> "$GREPO/vuelta"
+  { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'P2' && ! printf '%s' "$o" | grep -q 'correría'; } \
+    && ok "cerrar-slice · desde $_d, la rama trae una prueba sin auditar → se detiene y la nombra" || bad "cerrar-slice: no se detuvo por la prueba sin auditar de la rama, desde $_d; rc=$rc got: $o"
+done
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
-o="$(cierra_slice)"; rc=$?
+o="$(cierra_slice develop)"; rc=$?
 { [ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q 'correría'; } \
-  && ok "cerrar-slice · repo con todas las pruebas registradas → llega al merge" || bad "cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o"
+  && ok "cerrar-slice · con todas las pruebas de la rama registradas → llega al merge" || bad "cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o"
 rm -rf "$RPDIR"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 write_state 19
