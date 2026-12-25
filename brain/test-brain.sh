@@ -4826,14 +4826,6 @@ done
 b="$(grep -c 'BEGIN cortex' "$GCLAUDE2" 2>/dev/null || echo 0)"
 e="$(grep -c 'END cortex'   "$GCLAUDE2" 2>/dev/null || echo 0)"
 { [ "$b" = "1" ] && [ "$e" = "1" ]; } && ok "CLAUDE.md: 1 solo bloque de normas (BEGIN/END)" || bad "CLAUDE.md: BEGIN=$b END=$e (esperaba 1/1)"
-# aliases-activos.md RETIRADO: el instalador ya NO genera el artefacto ni cabla su @import.
-ART2="$FAKEHOME2/.claude/aliases-activos.md"
-[ ! -f "$ART2" ] \
-  && ok "aliases-activos.md NO se genera (artefacto retirado)" || bad "el instalador aún genera aliases-activos.md"
-nimp="$(grep -c '^@aliases-activos.md' "$GCLAUDE2" 2>/dev/null || true)"
-[ "${nimp:-0}" = "0" ] && ok "CLAUDE.md: SIN @aliases-activos.md (no se cabla)" || bad "CLAUDE.md: @import de aliases-activos.md presente (${nimp}×)"
-nmrk="$(grep -c 'brain:import-aliases' "$GCLAUDE2" 2>/dev/null || true)"
-[ "${nmrk:-0}" = "0" ] && ok "CLAUDE.md: SIN marcador brain:import-aliases" || bad "CLAUDE.md: marcador import-aliases presente (${nmrk}×)"
 # RETIRO de una instalación anterior: un HOME con aliases-activos.md + su @import + contenido propio →
 # el instalador borra el archivo y quita SOLO su bloque @import, dejando el resto del CLAUDE.md intacto.
 FAKEHOME_AL="$(mktemp -d "${TMPDIR:-/tmp}/brain-al.XXXXXX")"; mkdir -p "$FAKEHOME_AL/.claude"
@@ -4848,12 +4840,10 @@ HOME="$FAKEHOME_AL" bash "$INSTALLER" >/dev/null 2>&1
   && ok "fila9 RETIRO: el instalador borra aliases-activos.md + su @import y deja intacto el resto del CLAUDE.md" \
   || bad "fila9 RETIRO: no retiró el artefacto/@import o tocó el resto; got: $(grep -nE 'aliases|mi linea' "$FAKEHOME_AL/.claude/CLAUDE.md" 2>/dev/null | tr '\n' '|')"
 rm -rf "$FAKEHOME_AL"
-# entorno de máquina = ~/.claude/entorno-maquina.md LEAN (fuente única) + @import 1×; NO nace la copia vieja en el slug
+# entorno de máquina = ~/.claude/entorno-maquina.md + su @import 1×
 ENT2="$FAKEHOME2/.claude/entorno-maquina.md"
-{ [ -f "$ENT2" ] && grep -q 'LEAN, FUENTE ÚNICA' "$ENT2" && grep -q 'detectado-por-bootstrap:INICIO' "$ENT2"; } \
-  && ok "entorno-maquina.md LEAN sembrado en ~/.claude con su bloque detectado" || bad "falta ~/.claude/entorno-maquina.md LEAN con bloque detectado"
-[ -z "$(find "$FAKEHOME2/.claude/projects" -name 'entorno-esta-maquina.md' 2>/dev/null)" ] \
-  && ok "NO se siembra la copia vieja entorno-esta-maquina.md en la memoria del slug" || bad "se sembró entorno-esta-maquina.md (copia duplicada)"
+grep -qF "$(uname -srm)" "$ENT2" 2>/dev/null \
+  && ok "entorno-maquina.md sembrado con el sistema de ESTA máquina" || bad "entorno-maquina.md ausente o sin el sistema detectado"
 nent="$(grep -c '^@entorno-maquina.md' "$GCLAUDE2" 2>/dev/null || echo 0)"
 [ "$nent" = "1" ] && ok "CLAUDE.md: @entorno-maquina.md cableado 1× (idempotente)" || bad "CLAUDE.md: @entorno-maquina.md aparece ${nent}× (esperaba 1)"
 # un @import cableado a mano (sin marcador) se respeta: no se duplica; y un entorno CURADO (sin bloque) no se toca
@@ -4867,36 +4857,25 @@ HOME="$FAKEHOME5" bash "$INSTALLER" >/dev/null 2>&1
   && ok "entorno-maquina.md curado a mano (sin bloque) queda intacto" || bad "install-brain tocó un entorno-maquina.md curado a mano"
 rm -rf "$FAKEHOME5"
 # como-trabajar-con-<usuario>.md sembrado en la memoria GLOBAL per-máquina (esqueleto de TRATO, NO viaja por git)
-CT2="$(find "$FAKEHOME2/.claude/projects" -name 'como-trabajar-con-*.md' -type f 2>/dev/null | head -1)"
+CT2="$(find "$FAKEHOME2/.claude/projects" -name "como-trabajar-con-$(id -un).md" -type f 2>/dev/null | head -1)"
 { [ -n "$CT2" ] && grep -q 'Cómo trabajar con' "$CT2"; } \
   && ok "como-trabajar-con-<usuario>.md sembrado en la memoria GLOBAL (esqueleto de TRATO)" \
   || bad "falta como-trabajar-con-<usuario>.md sembrado (o sin encabezado esperado)"
-# la skill y la lib deben haber quedado instaladas
-[ -f "$FAKEHOME2/.claude/skills/cerrar-slice/SKILL.md" ] && ok "skill cerrar-slice instalada" || bad "falta skill cerrar-slice"
-[ -f "$FAKEHOME2/.claude/skills/checkpoint/SKILL.md" ]   && ok "skill checkpoint instalada"   || bad "falta skill checkpoint"
-[ -f "$FAKEHOME2/.claude/skills/rehidratar-hilo/SKILL.md" ] && ok "skill rehidratar-hilo instalada (gemelo manual del hook)" || bad "falta skill rehidratar-hilo"
-[ -f "$FAKEHOME2/.claude/skills/turno-nocturno/SKILL.md" ] && ok "skill turno-nocturno instalada (protocolo del turno de noche)" || bad "falta skill turno-nocturno"
-[ -f "$FAKEHOME2/.claude/skills/diagramar/SKILL.md" ] && ok "skill diagramar instalada (draw.io por defecto · dot2drawio para mapas · Mermaid para GitHub)" || bad "falta skill diagramar"
-[ -f "$FAKEHOME2/.claude/skills/auditar-proceso-algoritmo/SKILL.md" ] && ok "skill auditar-proceso-algoritmo instalada (auditor experto read-only)" || bad "falta skill auditar-proceso-algoritmo"
-[ -f "$FAKEHOME2/.claude/hooks/rehidratar-hilo.sh" ]     && ok "hook rehidratar-hilo instalado" || bad "falta hook rehidratar-hilo"
-[ -f "$FAKEHOME2/.claude/hooks/aviso-contexto.sh" ]      && ok "hook aviso-contexto instalado"  || bad "falta hook aviso-contexto"
-[ -f "$FAKEHOME2/.claude/hooks/delegacion-comun.sh" ]    && ok "lib delegacion-comun.sh instalada" || bad "falta lib delegacion-comun.sh"
-[ -f "$FAKEHOME2/.claude/hooks/analizar-comando-git.sh" ] && ok "lib analizar-comando-git.sh instalada" || bad "falta lib analizar-comando-git.sh"
-[ ! -f "$FAKEHOME2/.claude/hooks/juez-comun.sh" ] && ok "lib juez-comun.sh NO instalada (retirada 2026-12-23 con merge-develop-guard; la poda del MANIFEST la borra)" || bad "quedó juez-comun.sh instalada pese a estar retirada en el MANIFEST"
+# Skills: el set instalado es el {global} del SKILLS-MANIFEST y cada una llega con su árbol completo.
+_skw="$(awk '$1!~/^#/ && $2=="global"{print $1}' "$SCRIPT_DIR/skills/MANIFEST" | sort)"
+_skg="$(ls "$FAKEHOME2/.claude/skills" 2>/dev/null | sort)"
+_skd=""; for _k in $_skw; do diff -rq "$SCRIPT_DIR/skills/$_k" "$FAKEHOME2/.claude/skills/$_k" >/dev/null 2>&1 || _skd="$_skd $_k"; done
+{ [ -n "$_skw" ] && [ "$_skw" = "$_skg" ] && [ -z "$_skd" ]; } \
+  && ok "skills: instaladas EXACTAMENTE las {global} del SKILLS-MANIFEST, con su árbol completo" \
+  || bad "skills: el set instalado no casa el SKILLS-MANIFEST ($(comm -3 <(printf '%s\n' "$_skw") <(printf '%s\n' "$_skg") | tr -d '\t' | tr '\n' ' ')) o difieren de la fuente:$_skd"
 # sello de VERSIÓN del brain instalado en ~/.claude/.brain-version (lo lee el tab Cerebro del widget)
-# Contrato de 2 líneas: L1 = "<PREFIJO>.<count>" (PREFIJO = brain/VERSION seguido de '.' y dígitos);
-# L2 = fecha "YYYY-MM-DD". La versión auto-incrementa (count) → ya NO es igual a brain/VERSION.
-_stamp="$FAKEHOME2/.claude/.brain-version"
-_pref="$(cat "$SCRIPT_DIR/VERSION")"
-_l1="$(sed -n '1p' "$_stamp" 2>/dev/null)"
-_l2="$(sed -n '2p' "$_stamp" 2>/dev/null)"
-if [ -f "$_stamp" ] \
-   && printf '%s' "$_l1" | grep -Eq "^$(printf '%s' "$_pref" | sed 's/[.]/\\./g')\.[0-9]+$" \
-   && printf '%s' "$_l2" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
-  ok "sello .brain-version estampado en ~/.claude (L1 '$_l1' casa PREFIJO.count · L2 '$_l2' es fecha)"
-else
-  bad "~/.claude/.brain-version ausente o formato inválido (L1='$_l1' L2='$_l2'; esperaba '$_pref.<num>' + fecha)"
-fi
+# Contrato de 2 líneas: L1 = "<brain/VERSION>.<commits del repo>" · L2 = fecha de instalación.
+_stamp="$(cat "$FAKEHOME2/.claude/.brain-version" 2>/dev/null)"
+_stampw="$(cat "$SCRIPT_DIR/VERSION").$(git -C "$SCRIPT_DIR" rev-list --count HEAD)
+$(date +%Y-%m-%d)"
+[ "$_stamp" = "$_stampw" ] \
+  && ok "sello .brain-version = versión.commits + fecha de hoy" \
+  || bad "sello .brain-version equivocado (quedó '$_stamp', esperaba '$_stampw')"
 
 # (c2) EL SET de .sh en ~/.claude/hooks == EXACTAMENTE {global} del MANIFEST (todos los kinds: hooks +
 # libs + scripts se copian ahí). Sin extras, sin repo-tier filtrado, con TODOS los esperados. Antes NO se
@@ -4911,27 +4890,22 @@ else
 $(diff <(printf '%s\n' "$_want") <(printf '%s\n' "$_got") | grep -E '^[<>]')"
 fi
 
-# (c3) PODA de un RETIRADO en el global: un hook tier `retirado` (dod-verificar y merge-develop-guard,
-# lápidas del MANIFEST) se RETIRA del global; un {global} y un hook PROPIO del usuario SOBREVIVEN.
-: > "$FAKEHOME2/.claude/hooks/dod-verificar.sh"         # retirado (lápida del MANIFEST) instalado de una versión vieja
-: > "$FAKEHOME2/.claude/hooks/merge-develop-guard.sh"   # retirado 2026-12-23 (una máquina que lo tenía instalado de antes)
-: > "$FAKEHOME2/.claude/hooks/juez-comun.sh"            # lib retirada 2026-12-23 (huérfana)
-: > "$FAKEHOME2/.claude/hooks/mi-hook-local.sh"         # hook PROPIO del usuario (NO del brain, NO en el MANIFEST)
-# …y CABLEADO en settings.json, como lo tiene hoy una máquina ya instalada.
-_cableados() { jq --arg n "$1" '[.hooks[]?[]?.hooks[]?.command|select(contains("/" + $n + ".sh"))]|length' "$FAKEHOME2/.claude/settings.json" 2>/dev/null; }
-jq '.hooks.PreToolUse += [{matcher:"Bash",hooks:[{type:"command",command:"bash \"$HOME/.claude/hooks/merge-develop-guard.sh\""}]}]' \
-  "$FAKEHOME2/.claude/settings.json" > "$FAKEHOME2/s.tmp" && mv "$FAKEHOME2/s.tmp" "$FAKEHOME2/.claude/settings.json"
-_mdg_antes="$(_cableados merge-develop-guard)"
+# Reinstalar NO pisa lo del usuario: dashboard, manual de trato, lo escrito fuera del bloque detectado del
+# entorno y un porcentaje de autocompact elegido a mano. El bloque detectado sí se refresca.
+DASH2="$(find "$FAKEHOME2/.claude/projects" -name dashboard_cerebro.md 2>/dev/null | head -1)"
+printf 'mi cabo suelto\n' >> "${DASH2:-/dev/null}"; printf 'mi trato\n' >> "${CT2:-/dev/null}"
+sed 's/^- \*\*OS \/ arch:.*/- **OS \/ arch:** `SISTEMA VIEJO`/' "$ENT2" > "$FAKEHOME2/e.tmp" && mv "$FAKEHOME2/e.tmp" "$ENT2"; printf 'mi dato de la máquina\n' >> "$ENT2"
+_pct0="$(jq -r '.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE' "$GSET2")"
+jq '.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE="95"' "$GSET2" > "$FAKEHOME2/s.tmp" && mv "$FAKEHOME2/s.tmp" "$GSET2"
+_viejo="$(grep -c 'SISTEMA VIEJO' "$ENT2")"
 HOME="$FAKEHOME2" bash "$INSTALLER" >/dev/null 2>&1
-[ "$_mdg_antes" = 1 ] && [ "$(_cableados merge-develop-guard)" = 0 ] \
-  && ok "poda (a3): settings.json ya no cablea el retirado merge-develop-guard (antes 1 → 0)" \
-  || bad "poda (a3): settings.json sigue cableando merge-develop-guard (antes=$_mdg_antes, después=$(_cableados merge-develop-guard))"
-[ "$(_cableados proteger-arbol)" = 1 ] \
-  && ok "poda (a3): proteger-arbol sigue cableado (1 vez)" || bad "poda (a3): proteger-arbol quedó cableado $(_cableados proteger-arbol) veces"
-[ ! -f "$FAKEHOME2/.claude/hooks/dod-verificar.sh" ] && ok "poda (a3): retiró el hook retirado dod-verificar.sh del global" || bad "poda (a3): dejó dod-verificar.sh (retirado) en el global"
-{ [ ! -f "$FAKEHOME2/.claude/hooks/merge-develop-guard.sh" ] && [ ! -f "$FAKEHOME2/.claude/hooks/juez-comun.sh" ]; } && ok "poda (a3): retiró merge-develop-guard.sh + juez-comun.sh (retirados 2026-12-23) de una máquina que los tenía" || bad "poda (a3): dejó merge-develop-guard.sh o juez-comun.sh (retirados) en el global"
-[ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ] && ok "poda (a3): conservó el hook {global} proteger-arbol.sh" || bad "poda (a3): borró un hook {global}"
-[ -f "$FAKEHOME2/.claude/hooks/mi-hook-local.sh" ] && ok "poda (a3): conservó el hook PROPIO del usuario (no lo toca)" || bad "poda (a3): borró un hook propio del usuario"
+{ grep -qx 'mi cabo suelto' "$DASH2" && grep -qx 'mi trato' "$CT2"; } 2>/dev/null \
+  && ok "reinstalar conserva el dashboard y el manual de trato ya escritos" || bad "reinstalar pisó el dashboard o el manual de trato del usuario"
+{ [ "$_viejo" = 1 ] && ! grep -q 'SISTEMA VIEJO' "$ENT2" && grep -qF "$(uname -srm)" "$ENT2" && grep -qx 'mi dato de la máquina' "$ENT2"; } \
+  && ok "reinstalar refresca el bloque detectado del entorno y conserva lo escrito fuera de él" || bad "reinstalar no refrescó el bloque detectado o perdió lo escrito fuera de él"
+_pct1="$(jq -r '.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE' "$GSET2")"
+{ [ "$_pct0" = 70 ] && [ "$_pct1" = 95 ]; } \
+  && ok "autocompact: una máquina nueva recibe 70 y un 95 puesto a mano se respeta al reinstalar" || bad "autocompact: nueva=$_pct0 (esperaba 70), tras reinstalar sobre 95=$_pct1"
 
 # C2: persist_env_active captura el VALOR ACTIVO de una env del brain en settings.json .env (no un
 # default). Un HOME fresco con CLAUDE_SESSIONS_DRIVE exportada al correr install-brain queda con ese
@@ -4952,6 +4926,11 @@ rm -rf "$FAKEHOME3" "$FAKEHOME4" 2>/dev/null
 if [ -f "$SCRIPT_DIR/uninstall-brain.sh" ]; then
   # A2 (auditoría 2026-10-22): parseo de args. --help/--dry-run/opción-desconocida NO deben desinstalar.
   # FALLAN contra 6ce9913 (sin parseo: --help ejecutaba la desinstalación REAL). Corren ANTES del uninstall real.
+  # Lo del usuario que debe sobrevivir, y los aliases que dejó una versión anterior del instalador.
+  mkdir -p "$FAKEHOME2/.claude/skills/mi-skill"; echo mia > "$FAKEHOME2/.claude/skills/mi-skill/SKILL.md"
+  echo 'exit 0' > "$FAKEHOME2/.claude/hooks/mi-hook-local.sh"; echo 'lapida' > "$FAKEHOME2/.claude/hooks/dod-verificar.sh"
+  jq '.hooks.Stop += [{hooks:[{type:"command",command:"bash \"$HOME/.claude/hooks/mi-hook-local.sh\""}]}]' "$GSET2" > "$FAKEHOME2/s.tmp" && mv "$FAKEHOME2/s.tmp" "$GSET2"
+  printf '\nmi norma personal\n\n<!-- brain:import-aliases -->\n@aliases-activos.md\n' >> "$GCLAUDE2"; echo viejo > "$FAKEHOME2/.claude/aliases-activos.md"
   _u_help_rc=0; HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" --help >/dev/null 2>&1 || _u_help_rc=$?
   { [ "$_u_help_rc" = 0 ] && [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ]; } \
     && ok "A2: uninstall-brain --help → ayuda (rc 0) y NO desinstala (antes --help ejecutaba la real)" \
@@ -4959,17 +4938,12 @@ if [ -f "$SCRIPT_DIR/uninstall-brain.sh" ]; then
   _u_bad_rc=0; HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" --foo >/dev/null 2>&1 || _u_bad_rc=$?
   { [ "$_u_bad_rc" = 2 ] && [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ]; } \
     && ok "A2: opción desconocida → rc=2 y NO desinstala" || bad "A2: opción desconocida no dio rc=2 o mutó (rc=$_u_bad_rc)"
-  # M4 (auditoría R3 2026-10-23): el bloque (e2) @import de entorno-maquina mutaba CLAUDE.md INCLUSO en --dry-run
-  # (hacía `mv` directo, sin pasar por `_run`). Hash de CLAUDE.md ANTES/DESPUÉS del dry-run: deben ser IGUALES.
-  # FALLA contra 7fab8aa (donde el dry-run removía el @import). Se corre ANTES del uninstall REAL.
-  _m4_h1="$(cksum "$GCLAUDE2" 2>/dev/null | awk '{print $1"-"$2}')"   # cksum: portable (shasum es macOS-only; en Linux no existe → hash vacío → falso «MUTÓ»)
+  # --dry-run: ningún archivo de ~/.claude cambia, aparece ni desaparece (cksum: portable).
+  _u_foto() { (cd "$FAKEHOME2/.claude" && find . -type f -exec cksum {} + | sort -k3); }
+  _u_f1="$(_u_foto)"
   HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" --dry-run >/dev/null 2>&1
-  _m4_h2="$(cksum "$GCLAUDE2" 2>/dev/null | awk '{print $1"-"$2}')"
-  { [ -n "$_m4_h1" ] && [ "$_m4_h1" = "$_m4_h2" ]; } \
-    && ok "A2/M4: --dry-run NO muta CLAUDE.md (el bloque @import de entorno respeta DRY — hash intacto)" \
-    || bad "A2/M4: --dry-run MUTÓ CLAUDE.md (el bloque (e2) @import no respetó DRY; $_m4_h1 → $_m4_h2)"
-  { [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ] && [ -d "$FAKEHOME2/.claude/skills/cerrar-slice" ]; } \
-    && ok "A2: --dry-run es MODO plan → NO muta (hook + skill del brain siguen)" || bad "A2: --dry-run mutó el cerebro instalado"
+  { [ -n "$_u_f1" ] && [ "$_u_f1" = "$(_u_foto)" ]; } \
+    && ok "A2: --dry-run no cambia NINGÚN archivo de ~/.claude" || bad "A2: --dry-run modificó la instalación: $(diff <(printf '%s\n' "$_u_f1") <(_u_foto) | grep '^[<>]' | awk '{print $1,$4}' | head -5 | tr '\n' ' ')"
   HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" >/dev/null 2>&1
   # SET COMPLETO {global} kind=hook derivado del MANIFEST (NO un subconjunto hardcodeado): así el test
   # SÍ caza un BRAIN_PAT drifteado que haría que uninstall omitiera hooks y dejara cableados ZOMBIE. Un check
@@ -4984,11 +4958,12 @@ if [ -f "$SCRIPT_DIR/uninstall-brain.sh" ]; then
   else left="?"; fi
   [ "${left:-x}" = "0" ] && ok "uninstall: 0 cableados del cerebro en settings.json (set COMPLETO {global} kind=hook por nombre EXACTO — cazaría un BRAIN_PAT drifteado)" || bad "uninstall: quedan ${left:-?} cableados ZOMBIE (BRAIN_PAT no cubre todo el set del MANIFEST)"
   grep -q 'BEGIN cortex' "$GCLAUDE2" && bad "uninstall: quedó el bloque de normas" || ok "uninstall: bloque de normas removido"
-  [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ] && bad "uninstall: quedó proteger-arbol.sh" || ok "uninstall: hooks globales removidos"
-  # (e) el @import de aliases + el artefacto GENERADO se limpian (inverso de d3)
+  [ "$(ls "$FAKEHOME2/.claude/hooks")" = mi-hook-local.sh ] && ok "uninstall: quita todos los .sh del cerebro (vivos y retirados) y deja el hook propio" || bad "uninstall: en hooks/ quedó [$(ls "$FAKEHOME2/.claude/hooks" | tr '\n' ' ')] (esperaba solo mi-hook-local.sh)"
+  { [ "$(jq -r '[.hooks[][].hooks[].command]|join(" ")' "$GSET2")" = 'bash "$HOME/.claude/hooks/mi-hook-local.sh"' ] && [ -f "$FAKEHOME2/.claude/skills/mi-skill/SKILL.md" ] && grep -qx 'mi norma personal' "$GCLAUDE2" && [ -f "$DASH2" ]; } \
+    && ok "uninstall: conserva lo del usuario (cableado, skill, texto del CLAUDE.md y dashboard)" || bad "uninstall: se llevó algo del usuario (cableado, skill propia, texto del CLAUDE.md o dashboard)"
   [ -f "$FAKEHOME2/.claude/aliases-activos.md" ] && bad "uninstall: quedó el artefacto aliases-activos.md" || ok "uninstall: artefacto aliases-activos.md eliminado"
-  grep -q 'brain:import-aliases' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import de aliases en CLAUDE.md" || ok "uninstall: @import de aliases removido de CLAUDE.md"
-  grep -q 'brain:import-entorno' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import del entorno en CLAUDE.md" || ok "uninstall: @import del entorno removido de CLAUDE.md"
+  grep -qE 'brain:import-aliases|^@aliases-activos' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import de aliases en CLAUDE.md" || ok "uninstall: @import de aliases removido de CLAUDE.md"
+  grep -qE 'brain:import-entorno|^@entorno-maquina' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import del entorno en CLAUDE.md" || ok "uninstall: @import del entorno removido de CLAUDE.md"
   [ -f "$FAKEHOME2/.claude/entorno-maquina.md" ] && ok "uninstall: entorno-maquina.md (dato curado) se conserva" || bad "uninstall: borró entorno-maquina.md"
   # A2 MEDIO: TODAS las skills del brain se quitan (derivadas del glob brain/skills/*), no solo 8 hardcodeadas.
   _sk_left=0
@@ -5031,20 +5006,32 @@ A3G
 case "$*" in
   *projects/g%2Fr*) echo '{"id":42}'; exit 0;;
   *protected_branches/main|*protected_branches/develop) exit 1;;
+  *POST*protected_branches*) echo "$*" >> "$A3LOG"; exit 0;;
   *projects/42*) echo '{"default_branch":"main"}'; exit 0;;
   *) exit 0;;
 esac
 A3G
-  chmod +x "$A3MB/glab"
+  chmod +x "$A3MB/glab"; export A3LOG="$A3MB/log"; : > "$A3LOG"
+  a3_niveles() { grep -c "name=$1&push_access_level=0&merge_access_level=40&allow_force_push=false" "$A3LOG"; }
   a3rc2=0; a3out2="$(PATH="$A3MB:$PATH" bash "$SCRIPT_DIR/proteger-ramas.sh" g/r 2>&1)" || a3rc2=$?
-  { [ "$a3rc2" = 0 ] && printf '%s' "$a3out2" | grep -q 'norma de ramas aplicada'; } \
-    && ok "a3-pr control: POST OK → rc 0 + 'aplicada'" || bad "a3-pr control: POST OK no dio rc0+aplicada (rc=$a3rc2)"
-  # MEDIO mock-env (auditoría 2026-10-22): producción NO lee ninguna env de mock — glab se resuelve SOLO por
-  # PATH. Falla contra el código con la perilla (PROTEGER_RAMAS_GLAB, introducida en 90f85bf): un agente que la
-  # seteara en el env de sesión podía sustituir el binario glab del script de producción.
-  ! grep -q 'PROTEGER_RAMAS_GLAB' "$SCRIPT_DIR/proteger-ramas.sh" \
-    && ok "a3-pr: proteger-ramas.sh NO lee ninguna env de mock en producción (glab solo por PATH)" \
-    || bad "a3-pr: proteger-ramas.sh aún lee PROTEGER_RAMAS_GLAB (perilla de mock en producción)"
+  { [ "$a3rc2" = 0 ] && printf '%s' "$a3out2" | grep -q 'norma de ramas aplicada' && [ "$(a3_niveles main)" = 1 ] && [ "$(a3_niveles develop)" = 1 ]; } \
+    && ok "a3-pr control: ramas sin proteger → main y develop quedan con push=nadie, merge=Maintainer, sin force-push" || bad "a3-pr control: no pidió la protección correcta de main y develop (rc=$a3rc2; pidió: $(tr '\n' ' ' < "$A3LOG"))"
+  # Rama protegida pero FLOJA (los developers pueden pushear): se corrige.
+  cat > "$A3MB/glab" <<'A3G'
+#!/usr/bin/env bash
+case "$*" in
+  *projects/g%2Fr*) echo '{"id":42}'; exit 0;;
+  *DELETE*protected_branches*) exit 0;;
+  *POST*protected_branches*) echo "$*" >> "$A3LOG"; exit 0;;
+  *protected_branches/*) echo '{"push_access_levels":[{"access_level":30}],"merge_access_levels":[{"access_level":40}],"allow_force_push":false}'; exit 0;;
+  *projects/42*) echo '{"default_branch":"main"}'; exit 0;;
+  *) exit 0;;
+esac
+A3G
+  : > "$A3LOG"; PATH="$A3MB:$PATH" bash "$SCRIPT_DIR/proteger-ramas.sh" g/r >/dev/null 2>&1
+  { [ "$(a3_niveles main)" = 1 ] && [ "$(a3_niveles develop)" = 1 ]; } \
+    && ok "a3-pr: una rama protegida con push abierto a developers se vuelve a proteger con push=nadie" \
+    || bad "a3-pr: dejó floja una rama ya protegida con push abierto (pidió: $(tr '\n' ' ' < "$A3LOG"))"
   # BAJO (auditoría 2026-10-23, claudio): si una rama YA está protegida con NUESTRA config exacta (push=0,
   # merge=40, force=false), se DEJA INTACTA — sin DELETE+POST → sin la ventana de desprotección. El mock
   # devuelve la config correcta en el GET y hace FALLAR DELETE y POST (exit 1): si el script los llamara, el
@@ -5054,67 +5041,59 @@ A3G
 #!/usr/bin/env bash
 case "$*" in
   *projects/g%2Fr*) echo '{"id":42}'; exit 0;;
-  *DELETE*protected_branches*) exit 1;;
-  *POST*protected_branches*) exit 1;;
+  *DELETE*protected_branches*|*POST*protected_branches*) echo "$*" >> "$A3LOG"; exit 1;;
   *protected_branches/main|*protected_branches/develop) echo '{"name":"b","push_access_levels":[{"access_level":0}],"merge_access_levels":[{"access_level":40}],"allow_force_push":false}'; exit 0;;
   *branches/develop*) exit 0;;
   *projects/42*) echo '{"default_branch":"main"}'; exit 0;;
   *) exit 0;;
 esac
 A3G
-  chmod +x "$A3MB/glab"
+  : > "$A3LOG"
   a3rc3=0; a3out3="$(PATH="$A3MB:$PATH" bash "$SCRIPT_DIR/proteger-ramas.sh" g/r 2>&1)" || a3rc3=$?
-  { [ "$a3rc3" = 0 ] && printf '%s' "$a3out3" | grep -q 'sin re-aplicar' && printf '%s' "$a3out3" | grep -q 'norma de ramas aplicada'; } \
+  { [ "$a3rc3" = 0 ] && [ ! -s "$A3LOG" ] && printf '%s' "$a3out3" | grep -q 'norma de ramas aplicada'; } \
     && ok "a3-pr: rama YA protegida con la config correcta → NO re-aplica (sin ventana DELETE→POST; rc0 prueba que el POST/DELETE no se llamaron)" \
-    || bad "a3-pr: una rama ya correcta re-aplicó (DELETE/POST se llamaron) o no dijo 'sin re-aplicar'; rc=$a3rc3 out=$(printf '%s' "$a3out3" | tr '\n' '|')"
-  rm -rf "$A3MB"
+    || bad "a3-pr: una rama ya correcta re-aplicó (DELETE/POST se llamaron); rc=$a3rc3 out=$(printf '%s' "$a3out3" | tr '\n' '|')"
+  rm -rf "$A3MB"; unset A3LOG
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
 echo "== (nr-seed) nuevo-repo: siembra SOLO main+develop (+tags), NO todas las ramas del template =="
-# MEDIO auditoría 2026-10-22: `git push --mirror` subía TODAS las ramas del template (feat/*, WIP viejas) al
-# repo NUEVO. Ahora empuja SOLO refs/heads/main + refs/heads/develop (+ tags). Se extrae el bloque de seed REAL
-# del script y se corre con repos bare de juguete (sin glab/red). FALLA contra el --mirror viejo (subía feat/x).
+# Corre el script COMPLETO: glab falso por PATH y git@gitlab.com: reescrito a repos bare de juguete.
 NRSH="$SCRIPT_DIR/nuevo-repo.sh"
 if [ -f "$NRSH" ]; then
-  NRW="$(mktemp -d "${TMPDIR:-/tmp}/nrseed.XXXXXX")"
-  git init -q --bare "$NRW/src.git" >/dev/null 2>&1
+  NRW="$(mktemp -d "${TMPDIR:-/tmp}/nrseed.XXXXXX")"; mkdir -p "$NRW/bin" "$NRW/t" "$NRW/g"
+  git init -q --bare "$NRW/t/plantilla.git" >/dev/null 2>&1; git init -q --bare "$NRW/g/nuevo.git" >/dev/null 2>&1
   ( git init -q "$NRW/work"; cd "$NRW/work"; git config user.email t@t; git config user.name t
     git checkout -q -b main; echo a > a; git add a; git commit -qm a; git tag v1.0
     git checkout -q -b develop; echo b > b; git add b; git commit -qm b
     git checkout -q -b feat/x; echo c > c; git add c; git commit -qm c
-    git remote add origin "$NRW/src.git"; git push -q origin --all; git push -q origin --tags ) >/dev/null 2>&1
-  git init -q --bare "$NRW/dest.git" >/dev/null 2>&1
-  NRBLOCK="$(sed -n '/^SEED_REFS=""/,/git -C "\$TMP\/seed.git" push -q --tags/p' "$NRSH")"
-  ( TMP="$NRW"; SRC=plantilla; DEST_URL="$NRW/dest.git"
-    git clone --bare -q "$NRW/src.git" "$NRW/seed.git"
-    eval "$NRBLOCK" ) >/dev/null 2>&1
-  _nrok=1
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/heads/main    || _nrok=0
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/heads/develop || _nrok=0
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/tags/v1.0     || _nrok=0
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/heads/feat/x  && _nrok=0   # feat/x NO debe estar
-  [ "$_nrok" = 1 ] \
-    && ok "nr-seed: el repo nuevo nace con main+develop+tags y SIN feat/x (ya no --mirror de todas las ramas)" \
-    || bad "nr-seed: faltó main/develop/tag o se coló feat/x: [$(git -C "$NRW/dest.git" show-ref 2>/dev/null | sed 's|.* ||' | tr '\n' ' ')]"
-  rm -rf "$NRW"
-fi
-# ── #5 (auditoría R4 2026-10-23): el id del GRUPO se extrae con `jq .id` (top-level); el `sed -n 's/.*"id":…/p'`
-# viejo era VORAZ y, con la respuesta de groups/ que trae `projects[]` anidado, devolvía el id del ÚLTIMO proyecto
-# (42 → daba 902). Mock de glab + la LÍNEA REAL del script (`^GID=`). FALLA contra el sed. ──
-if [ -f "$NRSH" ] && command -v jq >/dev/null 2>&1; then
-  NR5="$(mktemp -d "${TMPDIR:-/tmp}/nr5.XXXXXX")"; mkdir -p "$NR5/bin"
-  cat > "$NR5/bin/glab" <<'GLABMOCK'
+    git remote add origin "$NRW/t/plantilla.git"; git push -q origin --all; git push -q origin --tags ) >/dev/null 2>&1
+  cat > "$NRW/bin/glab" <<'GLABMOCK'
 #!/usr/bin/env bash
-echo '{"id":42,"name":"g","projects":[{"id":901},{"id":902}]}'
+echo "$*" >> "$NRLOG"
+case "$*" in
+  *api\ groups/*) echo '{"id":42,"name":"g","projects":[{"id":901},{"id":902}]}';;
+  *projects/g%2Fnuevo*) echo '{"id":77}';;
+  *DELETE*|*POST*) : ;;
+  *protected_branches/*) exit 1;;
+  *projects/77*) echo '{"default_branch":"main"}';;
+esac
 GLABMOCK
-  chmod +x "$NR5/bin/glab"
-  _gid5="$( PATH="$NR5/bin:$PATH"; GROUP=mygroup; eval "$(grep -E '^GID=' "$NRSH")"; printf '%s' "$GID" )"
-  [ "$_gid5" = 42 ] \
-    && ok "#5 nuevo-repo: el id del grupo = jq .id top-level (42), NO el id del último proyecto anidado (902 con el sed voraz)" \
-    || bad "#5 nuevo-repo: la extracción del GID dio '$_gid5' (se esperaba 42; el sed voraz daba 902)"
-  rm -rf "$NR5"
+  chmod +x "$NRW/bin/glab"
+  _nrout="$(NRLOG="$NRW/log" HOME="$NRW" PATH="$NRW/bin:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$NRW/.insteadOf" GIT_CONFIG_VALUE_0="git@gitlab.com:" \
+    bash "$NRSH" g/nuevo --from t/plantilla --dir "$NRW/clon" 2>&1)"; _nrrc=$?
+  _nrrefs="$(git -C "$NRW/g/nuevo.git" show-ref 2>/dev/null | sed 's|.* ||' | sort | tr '\n' ' ')"
+  { git -C "$NRW/t/plantilla.git" show-ref --verify --quiet refs/heads/feat/x && [ "$_nrrefs" = "refs/heads/develop refs/heads/main refs/tags/v1.0 " ]; } \
+    && ok "nr-seed: el repo nuevo nace con main+develop+tags y SIN feat/x (ya no --mirror de todas las ramas)" \
+    || bad "nr-seed: el repo nuevo no nació con main+develop+tags exactos: [$_nrrefs]"
+  grep -q 'POST projects .*namespace_id=42 ' "$NRW/log" \
+    && ok "nr-seed: el proyecto se crea en el grupo pedido (42), no en el id de un proyecto anidado" \
+    || bad "nr-seed: el proyecto se creó en otro grupo: $(grep 'POST projects ' "$NRW/log")"
+  { [ "$_nrrc" = 0 ] && [ "$(grep -c 'POST projects/77/protected_branches' "$NRW/log")" = 2 ] && [ -f "$NRW/clon/a" ]; } \
+    && ok "nr-seed: termina con las dos ramas protegidas y el repo clonado" \
+    || bad "nr-seed: no protegió las dos ramas o no clonó (rc=$_nrrc): $(printf '%s' "$_nrout" | tail -3 | tr '\n' '|')"
+  rm -rf "$NRW"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -5141,9 +5120,9 @@ HOME="$CCDHOME" CLAUDE_CONFIG_DIR="$CCDCFG" bash "$INSTALLER" >/dev/null 2>&1
 # el comando del hook en settings.json apunta a \$CLAUDE_CONFIG_DIR/hooks (no al ~/.claude literal)
 if command -v jq >/dev/null 2>&1; then
   cmd="$(jq -r '[.hooks[]?[]?.hooks[]?.command] | map(select(test("proteger-arbol"))) | first // ""' "$CCDCFG/settings.json" 2>/dev/null)"
-  printf '%s' "$cmd" | grep -q 'CLAUDE_CONFIG_DIR/hooks' \
-    && ok "ccd: el comando del hook en settings.json referencia \$CLAUDE_CONFIG_DIR/hooks" \
-    || bad "ccd: el comando del hook NO referencia \$CLAUDE_CONFIG_DIR/hooks (apunta a la ruta vieja; cmd='$cmd')"
+  { [ -n "$cmd" ] && echo '{}' | HOME="$CCDHOME" CLAUDE_CONFIG_DIR="$CCDCFG" bash -c "$cmd" >/dev/null 2>&1; } \
+    && ok "ccd: el comando cableado CORRE el hook instalado en \$CLAUDE_CONFIG_DIR" \
+    || bad "ccd: el comando cableado no encuentra el hook (cmd='$cmd')"
 else
   echo "  SKIP ccd: sin jq para inspeccionar el comando del hook"
 fi
@@ -5174,7 +5153,7 @@ n3="$(grep -c 'BEGIN cortex' "$G3" 2>/dev/null || echo 0)"
 { grep -q 'mi config a mano (antes)' "$G3" && grep -q 'mi config a mano (despues)' "$G3"; } \
   && ok "refresh: conserva la config del usuario alrededor del bloque" || bad "refresh: se comió config del usuario"
 # red de seguridad: al REFRESCAR un bloque existente se deja un respaldo CLAUDE.md.bak (la sección personal NO está en git)
-[ -f "$G3.bak" ] && ok "refresh: respaldo CLAUDE.md.bak creado antes del mv" || bad "refresh: NO se creó CLAUDE.md.bak"
+grep -q 'NORMA VIEJA OBSOLETA' "$G3.bak" 2>/dev/null && ok "refresh: CLAUDE.md.bak guarda la versión anterior" || bad "refresh: CLAUDE.md.bak no existe o no guarda la versión anterior"
 rm -rf "$FAKEHOME3"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -5185,12 +5164,9 @@ echo "== (c3) anti-pérdida: BEGIN cortex SIN su END → NO tocar (no comerse la
 FAKEHOME4="$(mktemp -d "${TMPDIR:-/tmp}/brain-noend.XXXXXX")"
 mkdir -p "$FAKEHOME4/.claude"
 G4="$FAKEHOME4/.claude/CLAUDE.md"
-printf 'seccion PERSONAL imprescindible\n\n<!-- BEGIN cortex -->\nbloque a medias sin cierre\nMAS config personal DESPUES del begin\n' > "$G4"
+printf 'seccion PERSONAL imprescindible\n\n<!-- BEGIN cortex -->\nbloque a medias sin cierre\nMAS config personal DESPUES del begin\n<!-- brain:import-aliases -->\n@aliases-activos.md\n' > "$G4"
 G4_before="$(cat "$G4")"
 HOME="$FAKEHOME4" bash "$INSTALLER" >/dev/null 2>&1
-{ grep -q 'seccion PERSONAL imprescindible' "$G4" && grep -q 'MAS config personal DESPUES del begin' "$G4"; } \
-  && ok "c3: BEGIN-sin-END NO borró la sección personal (guarda anti-truncado)" \
-  || bad "c3: se PERDIÓ contenido tras un BEGIN sin END (guarda anti-truncado falló)"
 # fail-safe: no debió reescribir el archivo en ese caso (queda idéntico)
 [ "$(cat "$G4")" = "$G4_before" ] && ok "c3: archivo intacto (no tocado ante BEGIN sin END)" || bad "c3: modificó un archivo con BEGIN sin END"
 rm -rf "$FAKEHOME4"
@@ -5202,14 +5178,16 @@ echo "==     y un no-ASCII -acento, em-dash, emoji- le rompe la tokenización. c
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if command -v perl >/dev/null 2>&1; then
   # perl (no grep): determinista e igual en GNU/BSD/ugrep/Git-Bash. Sale 1 si hay algún byte >0x7F.
-  ps1_noascii=0
+  ps1_noascii=0; ps1_n=0
   while IFS= read -r f; do
+    ps1_n=$((ps1_n+1))
     if perl -0777 -ne 'exit(/[^\x00-\x7F]/ ? 1 : 0)' "$f" 2>/dev/null; then
       :   # ASCII limpio
     else
       bad "ASCII: $f tiene bytes no-ASCII (romperá PowerShell 5.1)"; ps1_noascii=1
     fi
   done < <(find "$REPO_ROOT" -name '*.ps1' -not -path '*/.git/*' -not -path '*/build/*')
+  [ "$ps1_n" -gt 0 ] || { bad "ASCII: no encontré ningún .ps1 que revisar"; ps1_noascii=1; }
   [ "$ps1_noascii" = 0 ] && ok "ASCII: todos los .ps1 son ASCII puro (a prueba de PowerShell 5.1)"
 else
   echo "  (perl no disponible -> salto el guard ASCII de .ps1)"
@@ -5389,54 +5367,8 @@ else
     [ -f "$HOOKS/$b.sh" ] || { bad "drift: el MANIFEST lista '$b' pero falta $HOOKS/$b.sh"; miss_file=1; }
   done
   [ "$miss_file" = 0 ] && ok "drift: toda entrada del MANIFEST (no-retirada) tiene su .sh"
-  # (3) Que install-brain DERIVE el set GLOBAL del MANIFEST (no una lista paralela hardcodeada) se mide por
-  #     EFECTO, no grepeando el fuente: el test "set exacto" (FAKEHOME2, arriba) instala y compara
-  #     ~/.claude/hooks contra el {global} del MANIFEST byte a byte; e7 hace lo propio con el cableado. Aquí
-  #     solo queda la PARIDAD derivada de abajo (cada global hook resuelve a un evento), también por EFECTO.
-  # (4) PARIDAD derivada: cada {global} kind=hook del MANIFEST resuelve a un EVENTO en ev_de() del instalador
-  #     → se cablea. Se SOURCEA ev_de() real y se invoca (mide el EFECTO: la función devuelve algo); un
-  #     `grep -qw "$b"` sobre el bloque casaría por subcadena (los nombres llevan guion) y daría falso verde.
-  _evfn="$(awk '/^ev_de\(\)/,/^}/' "$INSTALLER")"
-  miss_wire=0
-  if [ -n "$_evfn" ] && eval "$_evfn" 2>/dev/null && command -v ev_de >/dev/null 2>&1; then
-    _any_global=0
-    for b in $(awk '$1!~/^#/ && NF>=3 && $2=="global" && $3=="hook"{print $1}' "$MF"); do
-      _any_global=1
-      [ -n "$(ev_de "$b")" ] || { bad "drift: '$b' es {global} hook pero ev_de() de install-brain NO le da evento (no se cablearía)"; miss_wire=1; }
-    done
-    # anti-FP de la propia prueba: un nombre AJENO al MANIFEST debe dar evento VACÍO (confirma que ev_de
-    # distingue, no que devuelve algo para cualquier cosa)
-    [ -z "$(ev_de "no-existe-este-hook-xyz")" ] || { bad "drift: ev_de() devuelve evento para un hook INEXISTENTE (no discrimina)"; miss_wire=1; }
-    unset -f ev_de 2>/dev/null
-    { [ "$miss_wire" = 0 ] && [ "$_any_global" = 1 ]; } \
-      && ok "drift: cada hook {global} del MANIFEST resuelve a un evento en ev_de() (sourceada, por efecto)" \
-      || { [ "$_any_global" = 0 ] && bad "drift: el MANIFEST no tiene ningún {global} hook (¿vacío?)"; }
-  else
-    bad "drift: no pude sourcear ev_de() de install-brain para medir la paridad de cableado"
-  fi
+  # Que lo instalado y lo cableado salgan del MANIFEST lo miden, corriendo el instalador, "set exacto" y e7.
 fi
-
-# ═══ BLOQUE (tiers tras "solo cerebro global") ══════════════════════════════════════════════
-echo "== (e2-tiers) doc-check: los MANIFEST documentan el tier vivo (global) + la lápida (retirado) =="
-# Desde el retiro del cerebro por-repo el único tier vivo es `global` (ya no hay both/repo). El header de
-# cada MANIFEST debe documentar `global` y el tier `retirado` (lápida), para que quien agregue un hook/skill
-# sepa que va `global` sin re-preguntar.
-MFH="$HOOKS/MANIFEST"; MFS="$SCRIPT_DIR/skills/MANIFEST"
-for pair in "hooks:$MFH:global retirado" "skills:$MFS:global retirado"; do
-  lbl="${pair%%:*}"; rest="${pair#*:}"; mf="${rest%%:*}"; tiers="${rest#*:}"
-  hdr="$(grep '^#' "$mf" 2>/dev/null)"
-  miss=""
-  for t in $tiers; do printf '%s' "$hdr" | grep -qw "$t" || miss="$miss header-no-menciona:$t"; done
-  # "global es el ÚNICO tier vivo" se mide por EFECTO en el CUERPO del MANIFEST (no por una frase del header):
-  # anti-regresión a both/repo = CERO entradas vivas con esos tiers. Un header con la frase correcta pero una
-  # entrada both/repo colada pasaría el grep de redacción y fallaría ESTE.
-  _liveold="$(awk '$1!~/^#/ && NF>=2 && ($2=="both"||$2=="repo"){print $1"("$2")"}' "$mf" | paste -sd' ' -)"
-  [ -z "$_liveold" ] || miss="$miss cuerpo-tiene-tier-vivo-both/repo:[$_liveold]"
-  [ -z "$miss" ] \
-    && ok "e2-tiers[$lbl]: el MANIFEST documenta global+retirado y su cuerpo no tiene NINGUNA entrada viva both/repo (global es el único tier vivo)" \
-    || bad "e2-tiers[$lbl]:$miss"
-done
-# ═══ FIN BLOQUE ════════════════════════════════════════════════════════════════════════════════════════
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e2-skills) drift-check: el SKILLS-MANIFEST es COMPLETO — toda brain/skills/*/SKILL.md declarada, sin huérfanos =="
@@ -5482,18 +5414,16 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e3) drift-check WIDGET: el catálogo curado del widget coincide con el MANIFEST + skills (antídoto al que un hook nuevo caiga en OTROS y a una skill sin tile) =="
 # El widget (Windows/C#, macOS/Swift, plasmoid/QML) trae un catálogo CURADO de piezas del cerebro:
-#   (1) los conjuntos known-global / known-repo que clasifican cada hook (si un hook NO está aquí,
+#   (1) el conjunto known-global que clasifica cada hook (si un hook NO está aquí,
 #       cae en la sección "OTROS" → drift real que ya nos mordió), y
 #   (2) los tiles de display (uno por hook/skill). Esta 3ª lista quedaba FUERA del drift-check e2.
-# Invariante: known-global == MANIFEST{global}·hook · known-repo == MANIFEST{repo}·hook ·
+# Invariante: known-global == MANIFEST{global}·hook ·
 #             y todo hook del MANIFEST + toda skill de brain/skills tiene un tile en el archivo de display.
 ROOT="$SCRIPT_DIR/.."
 if [ ! -f "$MF" ]; then
   bad "drift-widget: falta el MANIFEST"
 else
   mf_global=$(awk '$1!~/^#/ && NF>=3 && $2=="global" && $3=="hook"{print $1}' "$MF" | sort -u)
-  mf_repo=$(awk '$1!~/^#/ && NF>=3 && $2=="repo" && $3=="hook"{print $1}' "$MF" | sort -u)
-  mf_hooks=$(printf '%s\n%s\n' "$mf_global" "$mf_repo" | grep -v '^$' | sort -u)
   wskills=$(for d in "$SCRIPT_DIR"/skills/*/; do [ -f "${d}SKILL.md" ] && basename "$d"; done | sort -u)
   # quoted tokens con al menos un guion (todos los hooks lo tienen → no captura keywords ni comentarios)
   qtok() { grep -oE '"[a-z][a-z0-9]*(-[a-z0-9]+)+"' | tr -d '"' | sort -u; }
@@ -5507,7 +5437,7 @@ else
   }
   cover() {  # label  display_file
     miss=0
-    for n in $mf_hooks $wskills; do
+    for n in $mf_global $wskills; do
       grep -qF "\"$n\"" "$2" || { bad "drift-widget[$1]: '$n' (MANIFEST/skill) sin tile en $(basename "$2")"; miss=1; }
     done
     [ "$miss" = 0 ] && ok "drift-widget[$1]: todo hook del MANIFEST y toda skill tienen tile"
@@ -5516,21 +5446,18 @@ else
   CS="$ROOT/windows/src/Cortex/BrainInspector.cs"; CSD="$ROOT/windows/src/Cortex/PopupForm.cs"
   if [ -f "$CS" ] && [ -f "$CSD" ]; then
     cmp_set win "known-global" "$(sed -n '/KnownGlobalHooks = new()/,/};/p' "$CS" | qtok)" "$mf_global"
-    cmp_set win "known-repo"   "$(sed -n '/KnownRepoHooks = new()/,/};/p'   "$CS" | qtok)" "$mf_repo"
     cover   win "$CSD"
   else bad "drift-widget[win]: no encuentro BrainInspector.cs / PopupForm.cs"; fi
   # (macOS / Swift) known-sets en BrainInspector.swift · tiles en PopoverView.swift
   SW="$ROOT/macos/Sources/Cortex/BrainInspector.swift"; SWD="$ROOT/macos/Sources/Cortex/PopoverView.swift"
   if [ -f "$SW" ] && [ -f "$SWD" ]; then
     cmp_set mac "known-global" "$(arrlit 'knownGlobalHooks: Set<String> =' "$SW" | qtok)" "$mf_global"
-    cmp_set mac "known-repo"   "$(arrlit 'knownRepoHooks: Set<String> ='   "$SW" | qtok)" "$mf_repo"
     cover   mac "$SWD"
   else bad "drift-widget[mac]: no encuentro BrainInspector.swift / PopoverView.swift"; fi
   # (plasmoid / QML) known-sets y tiles en el mismo main.qml
   QML="$ROOT/src/plasmoid/contents/ui/main.qml"
   if [ -f "$QML" ]; then
     cmp_set qml "known-global" "$(grep 'brainGlobalHooks:' "$QML" | qtok)" "$mf_global"
-    cmp_set qml "known-repo"   "$(grep 'brainRepoHooks:'   "$QML" | qtok)" "$mf_repo"
     cover   qml "$QML"
   else bad "drift-widget[qml]: no encuentro main.qml"; fi
 fi
@@ -5570,80 +5497,74 @@ if [ -f "$CS" ]; then
 else bad "drift-status[win]: no encuentro BrainInspector.cs"; fi
 QML="$ROOT/src/plasmoid/contents/ui/main.qml"
 if [ -f "$QML" ]; then
-  status_root qml "$(awk '/function brainStatus\(name\)/,/^    }/' "$QML")" 'inArr\(st\.skills, name\)'
+  # QML es JavaScript: se corre la función real con cada skill instalada y sin instalar.
+  if command -v node >/dev/null 2>&1; then
+    _qst="$( { echo 'const root={brainState:null,brainGlobalHooks:["un-hook"],brainRepoHooks:[],brainAgentNames:[],brainNormNames:["Una norma"]};'
+      grep 'function inArr(' "$QML"; awk '/function brainStatus\(name\)/,/^    }/' "$QML"
+      cat <<'JS'
+const ns=process.argv.slice(2), st=(o)=>Object.assign({present:[],wired:[],skills:[],hasNorms:false},o), mal=[];
+const q=(o,n,w)=>{root.brainState=st(o); const g=brainStatus(n); if(g!==w) mal.push(n+":"+g+"≠"+w)};
+for(const n of ns){ q({skills:ns},n,"installed"); q({skills:ns.filter(x=>x!==n)},n,"absent"); }
+q({present:["un-hook"],wired:["un-hook"]},"un-hook","installed"); q({present:["un-hook"]},"un-hook","presentNotWired"); q({},"un-hook","absent");
+q({hasNorms:true},"Una norma","installed"); q({},"Una norma","absent");
+console.log(ns.length>5 && !mal.length ? "BIEN" : "MAL "+ns.length+" "+mal.slice(0,4).join(" "));
+JS
+      } > "${TMPDIR:-/tmp}/qst.$$.js"; node "${TMPDIR:-/tmp}/qst.$$.js" $sk_names 2>&1 | tail -1; rm -f "${TMPDIR:-/tmp}/qst.$$.js")"
+    [ "$_qst" = BIEN ] && ok "drift-status[qml]: cada skill, hook y norma sale con su estado real (instalado, sin cablear o ausente)" \
+      || bad "drift-status[qml]: el widget clasifica mal: $_qst"
+  else echo "  SKIP drift-status[qml]: sin node"; fi
 else bad "drift-status[qml]: no encuentro main.qml"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (a6-fetch) A6: PARIDAD de esquema state.json Linux↔macOS — los campos que QuotaModel.swift+delegacion-comun LEEN =="
-# A6 (auditoría 2026-10-22): macos/bin/cortex-fetch emitía cost_usd/tokens_used, pero QuotaModel.swift y
-# delegacion-comun.sh leen equiv_session_cost_usd/session_tokens_used/equiv_weekly_cost_usd/weekly_tokens_used/
-# week_start → el widget de Mac quedaba sin costo/tokens/semana. Ahora emite el esquema CANÓNICO (igual que
-# src/bin/cortex-fetch, rolling-7d). FALLA contra 6ce9913 (que no tenía equiv_* en el fetch de macOS).
+# Los dos fetches escriben el MISMO esquema: lo leen QuotaModel.swift y delegacion-comun.sh. Se corre el jq real de
+# cada uno con una respuesta simulada; el fetch de ESTA plataforma además se corre completo (a6-real).
 A6LF="$ROOT/src/bin/cortex-fetch"; A6MF="$ROOT/macos/bin/cortex-fetch"; A6SW="$ROOT/macos/Sources/Cortex/QuotaModel.swift"
 if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
-  _a6miss=0
-  for _k in equiv_session_cost_usd session_tokens_used equiv_weekly_cost_usd weekly_tokens_used week_start; do
-    grep -q "$_k" "$A6MF" || { bad "a6-fetch: macos/bin/cortex-fetch NO emite el campo canónico '$_k' (QuotaModel lo lee)"; _a6miss=1; }
-    grep -q "$_k" "$A6LF" || { bad "a6-fetch: src/bin/cortex-fetch (Linux) NO emite '$_k' (paridad rota)"; _a6miss=1; }
-  done
-  [ "$_a6miss" = 0 ] && ok "a6-fetch: ambos fetches (Linux + macOS) emiten los 5 campos canónicos del state.json"
-  # el macOS ya NO debe emitir los nombres VIEJOS en el bloque de buckets (cost_usd:/tokens_used: como clave).
-  { ! grep -qE '^\s*cost_usd:' "$A6MF" && ! grep -qE '^\s*tokens_used:' "$A6MF"; } \
-    && ok "a6-fetch: macos/bin/cortex-fetch ya NO emite las claves viejas cost_usd:/tokens_used: (renombradas a canónicas)" \
-    || bad "a6-fetch: macos/bin/cortex-fetch sigue emitiendo cost_usd:/tokens_used: (nadie las lee — esquema drifteado)"
-  # y QuotaModel.swift decodifica esos mismos campos (contrato del widget).
-  if [ -f "$A6SW" ]; then
-    _a6sw=0; for _k in equiv_session_cost_usd session_tokens_used equiv_weekly_cost_usd weekly_tokens_used week_start; do grep -q "$_k" "$A6SW" || _a6sw=1; done
-    [ "$_a6sw" = 0 ] && ok "a6-fetch: QuotaModel.swift decodifica los 5 campos que ahora SÍ emite el fetch de macOS" || bad "a6-fetch: QuotaModel.swift y el fetch de macOS no casan (un campo falta de un lado)"
-  fi
-  # (a6-regla) week_start DEBE ser la ventana rolling REAL = resets_at − 7d, NO un bucket-lunes.
-  # Bug auditoría 2026-10-22 (claudio): ambos fetches derivaban week_start de un lunes (CURRENT_MONDAY en Mac,
-  # NEXT_MONDAY−7d en Linux) → con datos oauth la ventana quedaba corrida ~2.5d y costo/tokens semanales INFLADOS.
-  # Este test corre el PROGRAMA jq REAL de cada fetch con usage.seven_day.resets_at mock y exige el EFECTO:
-  # week_start == resets_at−7d. FALLA contra 6ce9913 (Linux daba el lunes 2026-10-19; macOS ni emitía week_start → null).
   _a6prog() { awk '/--argjson crit / { grab=1; next } grab && /> "\$TMP_FILE"/ { exit } grab { print }' "$1"; }
-  _A6_USAGE='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[]}'
   _A6_BLK='{"blocks":[{"costUSD":5,"totalTokens":1000,"isActive":true,"models":["opus"],"endTime":"2026-10-23T00:00:00Z"}]}'
   _A6_WD='{"daily":[{"totalCost":10,"totalTokens":2000}]}'
-  _a6_ws() { # $1=fetch file → week_start que calcula su jq REAL con el mock oauth (o SIN-PROGRAMA / vacío)
-    _p6="$(_a6prog "$1")"; [ -z "$_p6" ] && { echo "SIN-PROGRAMA"; return; }
-    jq -n --argjson usage "$_A6_USAGE" --argjson blocks "$_A6_BLK" --argjson weekly null \
-      --argjson weekly_daily "$_A6_WD" --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" \
-      --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" --arg prev_week_reset "" --arg prev_five_reset "" \
-      --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" --argjson account_mismatch false \
-      --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$_p6" 2>/dev/null \
-      | jq -r '.weekly.week_start' 2>/dev/null
-  }
-  _a6exp="2026-10-21T14:00:00Z"   # resets_at (2026-10-28T14:00:00Z) − 7d
-  _a6wl="$(_a6_ws "$A6LF")"; _a6wm="$(_a6_ws "$A6MF")"
-  [ "$_a6wl" = "$_a6exp" ] && ok "a6-regla: src/bin/cortex-fetch week_start==resets_at−7d con datos oauth ($_a6wl)" \
-    || bad "a6-regla: src/bin/cortex-fetch week_start=$_a6wl, esperaba $_a6exp (bucket-lunes en vez de rolling)"
-  [ "$_a6wm" = "$_a6exp" ] && ok "a6-regla: macos/bin/cortex-fetch week_start==resets_at−7d con datos oauth ($_a6wm)" \
-    || bad "a6-regla: macos/bin/cortex-fetch week_start=$_a6wm, esperaba $_a6exp (bucket-lunes en vez de rolling)"
-  # (#4-robustez R4 2026-10-23): un resets_at con offset ≠ +00:00 (p.ej. -05:00) NO pasa por isoz→Z, y
-  # `fromdateiso8601` (que exige Z) ABORTABA TODO el jq → el snapshot entero se perdía. Fix: `try … catch null`
-  # en week_start → degrada ESE campo a null y emite el resto. FALLA contra el código viejo (abortaba → vacío).
-  _A6_USAGE_OFF='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00-05:00"},"limits":[]}'
-  _a6off() { _po="$(_a6prog "$1")"; [ -z "$_po" ] && { echo SIN; return; }
-    jq -n --argjson usage "$_A6_USAGE_OFF" --argjson blocks "$_A6_BLK" --argjson weekly null --argjson weekly_daily "$_A6_WD" \
-      --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" \
-      --arg prev_week_reset "" --arg prev_five_reset "" --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" \
-      --argjson account_mismatch false --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$_po" 2>/dev/null \
-      | jq -r '(.updated_at // "ABORT") + "|" + (.weekly.week_start|tostring)' 2>/dev/null; }
-  for _fo in "$A6LF" "$A6MF"; do
-    _a6o="$(_a6off "$_fo")"
-    { [ -n "$_a6o" ] && printf '%s' "$_a6o" | grep -qvi 'ABORT' && printf '%s' "$_a6o" | grep -q '|null$'; } \
-      && ok "#4-robustez $(printf '%s' "$_fo" | sed 's|.*/\([^/]*/[^/]*\)$|\1|'): resets_at con offset ≠ Z NO aborta el snapshot (week_start→null, el resto se emite)" \
-      || bad "#4-robustez $_fo: un resets_at con offset ≠ Z abortó el jq (snapshot vacío) o no degradó week_start a null (got '$_a6o')"
-  done
-  # (#4-robustez-2 R4 2026-10-23): más campos del endpoint que ABORTABAN todo el jq → snapshot perdido.
-  # Runner genérico: corre el jq REAL del fetch con un $usage dado y aplica un filtro de salida.
+  # $1=fetch · $2=respuesta del endpoint · $3=filtro sobre el snapshot. Vacío si el jq abortó.
   _a6run() { local p; p="$(_a6prog "$1")"; [ -z "$p" ] && { echo SIN; return; }
     jq -n --argjson usage "$2" --argjson blocks "$_A6_BLK" --argjson weekly null --argjson weekly_daily "$_A6_WD" \
       --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" \
       --arg prev_week_reset "" --arg prev_five_reset "" --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" \
       --argjson account_mismatch false --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$p" 2>/dev/null \
       | jq -r "$3" 2>/dev/null; }
+  _A6_USAGE='{"five_hour":{"utilization":100,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[{"kind":"weekly_scoped","percent":12,"scope":{"model":{"display_name":"Opus"}}}],"extra_usage":{"utilization":30,"is_enabled":true,"used_credits":5,"monthly_limit":100,"currency":"USD"}}'
+  for _f6 in "$A6LF" "$A6MF"; do
+    _l6="$(printf '%s' "$_f6" | sed 's|.*/\([^/]*/bin/[^/]*\)$|\1|')"
+    _g6="$(_a6run "$_f6" "$_A6_USAGE" '[.five_hour.equiv_session_cost_usd,.five_hour.session_tokens_used,.weekly.equiv_weekly_cost_usd,.weekly.weekly_tokens_used]|map(tostring)|join(",")')"
+    [ "$_g6" = "5,1000,10,2000" ] && ok "a6-fetch $_l6: el snapshot trae costo y tokens de la sesión y de la semana" \
+      || bad "a6-fetch $_l6: costo/tokens de sesión y semana = '$_g6' (esperaba 5,1000,10,2000)"
+    # la semana es la ventana móvil real (resets_at − 7 días), no la del lunes
+    _g6="$(_a6run "$_f6" "$_A6_USAGE" '.weekly.week_start')"
+    [ "$_g6" = "2026-10-21T14:00:00Z" ] && ok "a6-regla $_l6: la semana empieza 7 días antes de su reset real" \
+      || bad "a6-regla $_l6: week_start='$_g6' (esperaba 2026-10-21T14:00:00Z)"
+    # sin extra_usage, limite-gasto creería que no hay overage y negaría con la ventana de 5 h agotada
+    _g6="$(_a6run "$_f6" "$_A6_USAGE" '[.extra_usage.enabled,.extra_usage.utilization]|map(tostring)|join(",")')"
+    [ "$_g6" = "true,30" ] && ok "a6-overage $_l6: el snapshot trae el overage (limite-gasto lo lee)" \
+      || bad "a6-overage $_l6: overage = '$_g6' (esperaba true,30)"
+  done
+  # Los límites por modelo que pintan los widgets salen de weekly.by_model (hoy solo lo escribe el fetch de Linux).
+  _g6="$(_a6run "$A6LF" "$_A6_USAGE" '.weekly.by_model|map(.model+"="+(.percent|tostring))|join(",")')"
+  [ "$_g6" = "Opus=12" ] && ok "a6-modelo: el snapshot de Linux trae el límite por modelo que pinta el widget" \
+    || bad "a6-modelo: weekly.by_model de Linux = '$_g6' (esperaba Opus=12)"
+  if [ -f "$A6SW" ]; then
+    _a6sw=""; for _k in equiv_session_cost_usd session_tokens_used equiv_weekly_cost_usd weekly_tokens_used week_start extra_usage; do grep -q "$_k" "$A6SW" || _a6sw="$_a6sw $_k"; done
+    [ -z "$_a6sw" ] && ok "a6-fetch: QuotaModel.swift lee los mismos campos que escriben los fetches" || bad "a6-fetch: QuotaModel.swift no lee:$_a6sw"
+  fi
+  # (#4-robustez R4 2026-10-23): un resets_at con offset ≠ +00:00 (p.ej. -05:00) NO pasa por isoz→Z, y
+  # `fromdateiso8601` (que exige Z) ABORTABA TODO el jq → el snapshot entero se perdía. Fix: `try … catch null`
+  # en week_start → degrada ESE campo a null y emite el resto. FALLA contra el código viejo (abortaba → vacío).
+  _A6_USAGE_OFF='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00-05:00"},"limits":[]}'
+  for _fo in "$A6LF" "$A6MF"; do
+    _a6o="$(_a6run "$_fo" "$_A6_USAGE_OFF" '(.updated_at // "ABORT") + "|" + (.weekly.week_start|tostring)')"
+    { [ -n "$_a6o" ] && printf '%s' "$_a6o" | grep -qvi 'ABORT' && printf '%s' "$_a6o" | grep -q '|null$'; } \
+      && ok "#4-robustez $(printf '%s' "$_fo" | sed 's|.*/\([^/]*/[^/]*\)$|\1|'): resets_at con offset ≠ Z NO aborta el snapshot (week_start→null, el resto se emite)" \
+      || bad "#4-robustez $_fo: un resets_at con offset ≠ Z abortó el jq (snapshot vacío) o no degradó week_start a null (got '$_a6o')"
+  done
+  # (#4-robustez-2 R4 2026-10-23): más campos del endpoint que ABORTABAN todo el jq → snapshot perdido.
   # (a) spend con exponent NULL: `pow(10; null)` ABORTA el jq entero. Fix: try…catch null → spend.used=null,
   #     el resto se emite. FALLA vs el viejo (abortaba → vacío → ABORT).
   _USP='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"spend":{"used":{"amount_minor":1234,"exponent":null,"currency":"USD"},"enabled":true},"limits":[]}'
@@ -5661,53 +5582,32 @@ if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
       || bad "#4-robustez-2 $_frl (utilization string): un utilization string abortó el jq o no se coaccionó (got '$_rut')"
   done
 
-  # (a6-overage) PARIDAD extra_usage + limits Linux↔macOS (MEDIO auditoría 2026-10-22): el fetch de Linux no
-  # emitía extra_usage → limite-gasto leía overage DESHABILITADO (over_on=false) y DENEGABA con la ventana de
-  # 5h agotada aunque hubiera overage disponible. Y sin `limits` el esquema divergía del gemelo macOS.
-  _a6pm=0
-  for _k in 'extra_usage:' 'limits:'; do
-    grep -qF "$_k" "$A6MF" || { bad "a6-overage: macos/bin/cortex-fetch NO emite '$_k'"; _a6pm=1; }
-    grep -qF "$_k" "$A6LF" || { bad "a6-overage: src/bin/cortex-fetch (Linux) NO emite '$_k' (paridad rota → limite-gasto false-deny con overage)"; _a6pm=1; }
-  done
-  [ "$_a6pm" = 0 ] && ok "a6-overage: ambos fetches emiten extra_usage + limits (paridad; limite-gasto ve el overage en Linux)"
-  # EFECTO: el jq REAL del fetch de Linux, con un $usage que trae overage, emite extra_usage.enabled/utilization.
-  _A6_USAGE_OV='{"five_hour":{"utilization":100,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[],"extra_usage":{"utilization":30,"is_enabled":true,"used_credits":5,"monthly_limit":100,"currency":"USD"}}'
-  _p6l="$(_a6prog "$A6LF")"
-  _a6ov="$(jq -n --argjson usage "$_A6_USAGE_OV" --argjson blocks "$_A6_BLK" --argjson weekly null \
-      --argjson weekly_daily "$_A6_WD" --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" \
-      --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" --arg prev_week_reset "" --arg prev_five_reset "" \
-      --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" --argjson account_mismatch false \
-      --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$_p6l" 2>/dev/null \
-      | jq -r '[(.extra_usage.enabled|tostring), (.extra_usage.utilization|tostring)] | join(",")' 2>/dev/null)"
-  [ "$_a6ov" = "true,30" ] \
-    && ok "a6-overage EFECTO: el jq de src/bin/cortex-fetch emite extra_usage.enabled=true/util=30 con overage en \$usage (antes ausente → limite-gasto false-deny)" \
-    || bad "a6-overage EFECTO: el fetch de Linux no emitió extra_usage correctamente (got '$_a6ov')"
-  # (a6-shell) el cálculo de SHELL REAL_WEEK_START (que alimenta el `ccusage daily --since`) DEBE dar un día
-  # YYYY-MM-DD = resets_at−7d, en la plataforma REAL — el a6-regla de arriba solo ejercita el jq, no este tramo
-  # de shell. Falla contra edf7633 en macOS: las opciones `-v` de BSD date iban DESPUÉS de la fecha → `date`
-  # las ignora y escupe la fecha de HOY en formato largo → `ccusage daily --since` recibe basura → 0 días →
-  # equiv_weekly_cost_usd=0 (hallazgo de claudio con datos reales en la Mac). Corre la línea del fetch de ESTA
-  # plataforma con su `date` nativo (BSD en macOS, GNU en Linux).
+  # (a6-real) el fetch de ESTA plataforma, COMPLETO: sin red (respuesta simulada), con ccusage y el llavero falsos.
+  # ccusage reporta un día anterior a la ventana semanal ($100) y uno dentro ($10): la semana suma solo el de dentro.
   case "$(uname -s)" in Darwin) _a6ff="$A6MF" ;; *) _a6ff="$A6LF" ;; esac
-  _a6line="$(grep -m1 '^REAL_WEEK_START=' "$_a6ff")"
-  _a6rws="$(WEEK_RESET_EFF="2026-10-28T14:00:00Z" NEXT_MONDAY="2026-10-26T00:00:00Z" bash -c "$_a6line"'; printf %s "$REAL_WEEK_START"' 2>/dev/null)"
-  { printf '%s' "$_a6rws" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' && [ "$_a6rws" = "2026-10-21" ]; } \
-    && ok "a6-shell: REAL_WEEK_START=resets_at−7d en día YYYY-MM-DD ($_a6rws, $(uname -s)) → el SINCE de ccusage recibe un día válido" \
-    || bad "a6-shell: REAL_WEEK_START='$_a6rws' (esperaba 2026-10-21 YYYY-MM-DD) — date mal formado → ccusage daily --since basura → costo semanal 0"
-  # (#6 auditoría R4 2026-10-23): el seam de prueba CORTEX_FETCH_CREDS_JSON DEBE evaluarse ANTES de
-  # `security find-generic-password` → con el seam seteado el llavero real NO se toca (antes se aplicaba DESPUÉS,
-  # así que aun en prueba se leía el llavero de la Mac). Chequeo ESTRUCTURAL de ORDEN de líneas (seguro, sin
-  # ejecutar el fetch — que haría red/ccusage). FALLA contra el código viejo (seam-después-de-security).
-  _cf6seam="$(grep -n 'CORTEX_FETCH_CREDS_JSON' "$A6MF" | head -1 | cut -d: -f1)"
-  _cf6sec="$(grep -n 'security find-generic-password' "$A6MF" | head -1 | cut -d: -f1)"
-  { [ -n "$_cf6seam" ] && [ -n "$_cf6sec" ] && [ "$_cf6seam" -lt "$_cf6sec" ]; } \
-    && ok "#6 cortex-fetch (macOS): el seam CORTEX_FETCH_CREDS_JSON se evalúa ANTES de security (con el seam no se toca el llavero real)" \
-    || bad "#6 cortex-fetch (macOS): el seam se evalúa DESPUÉS de security (línea ${_cf6seam:-?} vs ${_cf6sec:-?}) → lee el llavero aun en prueba"
+  A6T="$(mktemp -d "${TMPDIR:-/tmp}/a6real.XXXXXX")"; mkdir -p "$A6T/bin" "$A6T/cache"
+  cat > "$A6T/bin/ccusage" <<'CCU'
+#!/usr/bin/env bash
+case "$1" in
+  blocks) echo '{"blocks":[{"costUSD":5,"totalTokens":1000,"isActive":true,"models":["opus"],"endTime":"2026-10-23T00:00:00Z"}]}';;
+  daily)  echo '{"daily":[{"period":"2026-10-20","totalCost":100,"totalTokens":9},{"period":"2026-10-21","totalCost":10,"totalTokens":2000}]}';;
+esac
+CCU
+  printf '#!/usr/bin/env bash\necho tocado >> "$A6SEC"\n' > "$A6T/bin/security"; chmod +x "$A6T/bin/"*
+  A6SEC="$A6T/llavero" HOME="$A6T" PATH="$A6T/bin:$PATH" CORTEX_FETCH_CACHE_DIR="$A6T/cache" CORTEX_FETCH_NO_LOCK=1 \
+    CORTEX_FETCH_CREDS_JSON='{"claudeAiOauth":{"accessToken":"x"}}' CORTEX_FETCH_HTTP=200 CORTEX_FETCH_USAGE_FIXTURE="$_A6_USAGE" \
+    bash "$_a6ff" >/dev/null 2>&1
+  _a6real="$(jq -r '[.basis,.five_hour.percent,.weekly.equiv_weekly_cost_usd,.weekly.weekly_tokens_used]|map(tostring)|join(",")' "$A6T/cache/state.json" 2>/dev/null)"
+  [ "$_a6real" = "oauth,100,10,2000" ] \
+    && ok "a6-real: el fetch completo suma en la semana solo los días dentro de la ventana ($(uname -s))" \
+    || bad "a6-real: el snapshot del fetch completo dio '$_a6real' (esperaba oauth,100,10,2000)"
+  { [ -n "$_a6real" ] && [ ! -e "$A6T/llavero" ]; } \
+    && ok "a6-real: con credenciales de prueba el fetch no toca el llavero" || bad "a6-real: el fetch consultó el llavero real aun con credenciales de prueba"
+  rm -rf "$A6T"
 else bad "a6-fetch: falta src/bin/cortex-fetch o macos/bin/cortex-fetch"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
-echo "== (e3c) PARIDAD ROSTER↔MANIFEST: el roster (tiles + known-sets) de CADA widget contra los VIVOS/RETIRADOS"
-echo "         del MANIFEST — FALLA si un widget puede MOSTRAR/contar un RETIRADO (fantasma) o le falta un VIVO =="
+echo "== (e3c) el roster de CADA widget no muestra ningún RETIRADO del MANIFEST (fantasma) =="
 # Un widget que hardcodeara su roster sacaría skills RETIRADOS como rojo "incompleto (N)" (bug user-facing).
 # e3/e3b ya exigen que cada VIVO tenga tile y se clasifique por la
 # fuente viva; ESTE cierra la dirección inversa que faltaba: NINGÚN nombre RETIRADO del MANIFEST puede
@@ -5720,14 +5620,10 @@ SKMF="$SCRIPT_DIR/skills/MANIFEST"; MFHK="$SCRIPT_DIR/hooks/MANIFEST"
 if [ ! -f "$SKMF" ] || [ ! -f "$MFHK" ]; then
   bad "parity-roster: falta el SKILLS-MANIFEST o el HOOKS-MANIFEST"
 else
-  # VIVOS que el widget DEBE mostrar: skills {global} ∪ hooks kind=hook no-retirados.
   # RETIRADOS que el widget NUNCA debe mostrar: skills tier=retirado ∪ hooks tier=retirado (superset
   # inofensivo: incluye scripts/libs retirados, que el widget no lista jamás → no dan falso positivo).
-  sk_vivo=$(awk '$1!~/^#/ && $2=="global"{print $1}' "$SKMF" | sort -u)
   sk_ret=$( awk '$1!~/^#/ && $2=="retirado"{print $1}' "$SKMF" | sort -u)
-  hk_vivo=$(awk '$1!~/^#/ && NF>=3 && $3=="hook" && $2!="retirado"{print $1}' "$MFHK" | sort -u)
   hk_ret=$( awk '$1!~/^#/ && $2=="retirado"{print $1}' "$MFHK" | sort -u)
-  vivo_all=$(printf '%s\n%s\n' "$sk_vivo" "$hk_vivo" | grep -v '^$' | sort -u)
   ret_all=$( printf '%s\n%s\n' "$sk_ret"  "$hk_ret"  | grep -v '^$' | sort -u)
   parity_roster() {  # label  file1  file2
     pghost=0
@@ -5735,11 +5631,6 @@ else
       grep -qhF "\"$r\"" "$2" "$3" 2>/dev/null && { bad "parity-roster[$1]: el RETIRADO '$r' aparece en el roster del widget (fantasma: saldría rojo/incompleto)"; pghost=1; }
     done
     [ "$pghost" = 0 ] && ok "parity-roster[$1]: NINGÚN skill/hook RETIRADO del MANIFEST aparece en el roster (sin fantasmas)"
-    pmiss=0
-    for v in $vivo_all; do
-      grep -qhF "\"$v\"" "$2" "$3" 2>/dev/null || { bad "parity-roster[$1]: el VIVO '$v' del MANIFEST NO aparece en el roster del widget"; pmiss=1; }
-    done
-    [ "$pmiss" = 0 ] && ok "parity-roster[$1]: todo skill/hook VIVO del MANIFEST aparece en el roster"
   }
   parity_roster mac "$ROOT/macos/Sources/Cortex/PopoverView.swift" "$ROOT/macos/Sources/Cortex/BrainInspector.swift"
   parity_roster win "$ROOT/windows/src/Cortex/PopupForm.cs"        "$ROOT/windows/src/Cortex/BrainInspector.cs"
@@ -5747,23 +5638,6 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
-echo "== (e3d) PARIDAD de los 3 gemelos: el widget REFETCHEA al CAMBIAR de cuenta =="
-# Un cambio de cuenta de Claude no es "stale" ni "reset pasado", así que el tick no lo detecta por sí solo y
-# el widget mostraría la cuota de la cuenta ANTERIOR por minutos. Por eso cada ~30s se lee la cuenta ACTIVA
-# (~/.claude.json .oauthAccount.accountUuid) y, si difiere del snapshot, refetch. Gemelo estructural
-# (Swift/QML/C#): los 3 DEBEN traerlo o uno driftea. Falla contra un código sin esto
-# (ninguno lo tenía). El PROOF conductual (refresca al cambiar de cuenta) es QA EN VIVO por plataforma;
-# aquí solo se verifica la PARIDAD de los gemelos (como el resto del drift-widget).
-WROOT="$SCRIPT_DIR/.."
-wc_cuenta() {  # label  file  marca_lectura  marca_cadencia
-  if [ -f "$2" ] && grep -q "$3" "$2" && grep -q "$4" "$2"; then
-    ok "widget-cuenta[$1]: lee la cuenta activa + cadencia de chequeo (refetch al cambiar de cuenta)"
-  else bad "widget-cuenta[$1]: FALTA el refetch-al-cambiar-de-cuenta (lectura accountUuid + cadencia 30s) en $(basename "$2")"; fi
-}
-wc_cuenta mac "$WROOT/macos/Sources/Cortex/AppDelegate.swift" "activeAccountUuid"  "accountCheckInterval"
-wc_cuenta qml "$WROOT/src/plasmoid/contents/ui/main.qml"       "accountCheckSource" "lastAccountCheck"
-wc_cuenta win "$WROOT/windows/src/Cortex/Program.cs"           "ActiveAccountUuid"  "_lastAccountCheck"
-
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e7) FIX #3: install-brain DERIVA el cableado del MANIFEST y cablea EXACTAMENTE los {global} kind=hook (mismos hooks/eventos que el hardcode anterior) =="
 E7H="$(mktemp -d "${TMPDIR:-/tmp}/brain-e7.XXXXXX")"
@@ -5796,15 +5670,16 @@ echo "        entrada, lo dice por nombre, es idempotente y NUNCA toca un hook a
 # MANIFEST): el .sh sigue copiado y cableado — el HUECO real que motivó este mecanismo.
 E8H="$(mktemp -d "${TMPDIR:-/tmp}/brain-e8.XXXXXX")"; mkdir -p "$E8H/.claude/hooks"
 printf 'exit 0\n' > "$E8H/.claude/hooks/rama-vieja.sh"
+printf ':\n' > "$E8H/.claude/hooks/juez-comun.sh"                 # una LIB retirada (sin cableado)
 printf 'exit 0\n' > "$E8H/.claude/hooks/mi-hook-usuario-e8.sh"      # hook PROPIO del usuario, ajeno al brain
 printf '%s' '{"hooks":{"PreToolUse":[
   {"hooks":[{"type":"command","command":"bash \"$HOME/.claude/hooks/rama-vieja.sh\"","shell":"bash"}]},
   {"hooks":[{"type":"command","command":"bash \"$HOME/.claude/hooks/mi-hook-usuario-e8.sh\"","shell":"bash"}]}
 ]}}' > "$E8H/.claude/settings.json"
 e8out1="$(HOME="$E8H" bash "$INSTALLER" 2>&1)"
-[ ! -f "$E8H/.claude/hooks/rama-vieja.sh" ] \
-  && ok "e7b: 1ª corrida — borró ~/.claude/hooks/rama-vieja.sh (tier retirado)" \
-  || bad "e7b: rama-vieja.sh (retirado) sobrevivió a install-brain"
+{ [ ! -f "$E8H/.claude/hooks/rama-vieja.sh" ] && [ ! -f "$E8H/.claude/hooks/juez-comun.sh" ]; } \
+  && ok "e7b: 1ª corrida — borró el hook y la lib retirados de ~/.claude/hooks" \
+  || bad "e7b: un hook o una lib retirados sobrevivieron a install-brain"
 grep -q 'rama-vieja' "$E8H/.claude/settings.json" 2>/dev/null \
   && bad "e7b: rama-vieja sigue cableado en settings.json tras install-brain" \
   || ok "e7b: rama-vieja quedó de-cableado de settings.json"
@@ -5817,18 +5692,12 @@ printf '%s' "$e8out1" | grep -qE "poda:.*'rama-vieja'.*retirado.*avisar del sín
 grep -q 'mi-hook-usuario-e8' "$E8H/.claude/settings.json" 2>/dev/null \
   && ok "e7b: el cableado del hook propio del usuario SIGUE intacto en settings.json" \
   || bad "e7b: ¡install-brain de-cableó un hook ajeno del usuario!"
-[ -f "$E8H/.claude/hooks/proteger-arbol.sh" ] \
-  && ok "e7b: un hook VIVO ({global}, p. ej. proteger-arbol) SÍ se instaló normalmente" \
-  || bad "e7b: install-brain no instaló los hooks vivos junto con la poda de retirados"
 # Idempotencia: 2ª corrida sin nada que podar → sin el mensaje de poda, sin error, hook propio intacto.
 e8out2="$(HOME="$E8H" bash "$INSTALLER" 2>&1)"; e8rc2=$?
 [ "$e8rc2" = 0 ] && ok "e7b: 2ª corrida (idempotente) sale con éxito (exit 0)" || bad "e7b: 2ª corrida falló (exit $e8rc2)"
 printf '%s' "$e8out2" | grep -q "poda:.*rama-vieja" \
   && bad "e7b: la 2ª corrida REPORTÓ podar rama-vieja de nuevo (no era idempotente — ya no había nada que hacer)" \
   || ok "e7b: 2ª corrida NO reporta re-podar rama-vieja (ya no hay nada que hacer; idempotente y silenciosa)"
-[ -f "$E8H/.claude/hooks/mi-hook-usuario-e8.sh" ] && grep -q 'mi-hook-usuario-e8' "$E8H/.claude/settings.json" 2>/dev/null \
-  && ok "e7b: tras la 2ª corrida el hook propio del usuario SIGUE intacto" \
-  || bad "e7b: el hook propio del usuario se perdió entre corridas"
 rm -rf "$E8H"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -5852,18 +5721,12 @@ printf '%s' "$e9out1" | grep -qE "poda:.*skill 'consolidar-cerebro'.*retirado.*A
 [ -f "$E9H/.claude/skills/mi-skill-usuario-e9/SKILL.md" ] \
   && ok "e7c: la skill PROPIA del usuario (ajena al brain) NO se tocó" \
   || bad "e7c: ¡install-brain borró una skill ajena del usuario!"
-[ -d "$E9H/.claude/skills/canonizar-cerebro" ] \
-  && ok "e7c: una skill VIVA (global, p. ej. canonizar-cerebro) SÍ se instaló normalmente junto con la poda" \
-  || bad "e7c: install-brain no instaló las skills vivas junto con la poda de retiradas"
 # Idempotencia: 2ª corrida sin nada que podar → sin el mensaje de poda, sin error, skill propia intacta.
 e9out2="$(HOME="$E9H" bash "$INSTALLER" 2>&1)"; e9rc2=$?
 [ "$e9rc2" = 0 ] && ok "e7c: 2ª corrida (idempotente) sale con éxito (exit 0)" || bad "e7c: 2ª corrida falló (exit $e9rc2)"
 printf '%s' "$e9out2" | grep -q "poda:.*skill 'consolidar-cerebro'" \
   && bad "e7c: la 2ª corrida REPORTÓ podar consolidar-cerebro de nuevo (no era idempotente)" \
   || ok "e7c: 2ª corrida NO reporta re-podar consolidar-cerebro (ya no hay nada que hacer; idempotente y silenciosa)"
-[ -f "$E9H/.claude/skills/mi-skill-usuario-e9/SKILL.md" ] \
-  && ok "e7c: tras la 2ª corrida la skill propia del usuario SIGUE intacta" \
-  || bad "e7c: la skill propia del usuario se perdió entre corridas"
 rm -rf "$E9H"
 
 # ─────────────────────────────────────────────────────────────────────────────

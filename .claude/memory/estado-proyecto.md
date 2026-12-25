@@ -366,7 +366,12 @@ metadata:
 
 ### 🧭 PLAN VIGENTE de cortex-master (2026-12-24)
 1. ✅ **Barrido que borraba worktrees en uso** (notas 2026-11-14 y 2026-11-15) y **`cerrar-slice.sh` consulta el CI siempre**, con pruebas de los dos. [user 2026-12-24: "aplica el parche de cerrar-slice y las pruebas del barrido"] PR #540, `5fcc21da`. Probado en macOS y en Debian.
-2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro`: 622 de 1102 auditadas (2026-12-24). ✅ Lotes 1 a 7. Sigue el lote 8 = instalador (idempotencia, `CLAUDE_CONFIG_DIR`, refresco de normas) y drift-checks (c a e7c); al final, los recorridos sin prueba.
+2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro`: 722 de 1072 auditadas (2026-12-24). ✅ Lotes 1 a 8. Sigue el lote 9 = rutas entre sistemas, árbol del README y espejo de catálogos (e6.3 a e8); al final, los recorridos sin prueba.
+   - ❓ Fallas de producción que destapó el lote 8 (2026-12-24), medidas y sin arreglar porque el encargo es de pruebas. Recomiendo un PR aparte para las tres:
+     - **[media] El widget de la Mac nunca muestra los límites por modelo.** Lee `weekly.by_model` y `macos/bin/cortex-fetch` no lo escribe (el de Linux sí). Hoy el snapshot vivo trae Fable en 49 % dentro de `limits`, que ningún widget lee.
+     - **[media] Un hook propio cuyo nombre termina igual que uno del cerebro deja a ese sin cablear, sin aviso** (`mi-proteger-arbol.sh` → `proteger-arbol` no se cablea): `register_hook` de `install-brain.sh` busca por subcadena, no por nombre exacto.
+     - **[baja] El desinstalador borra cableado ajeno:** el de un hook propio de nombre parecido y el de otro que comparta entrada con uno del cerebro. `install-brain.sh` ya lo hace bien con `_dewire_from_settings`.
+   - ⬜ Recorrido sin prueba: el widget refresca al cambiar de cuenta (las 3 pruebas que había solo buscaban nombres de variables en el código y se retiraron).
 3. ✅ Poda de `analizar-comando-git.sh` (2026-12-24): quedan las 16 funciones con uso real (1203 → 364 líneas) y salen los bancos del corpus de `dod-verificar` y `git-branch-guard`.
    - ❓ Pregunta para unjordi: `proteger-fuente-cerebro.sh` todavía vigila variables del juez retirado (`CLAUDE_*JUEZ*`, `AXON_OLLAMA_URL`, `CLAUDE_GIT_GUARD_*`). Quitarlas cambia un control de supervisión: solo con su OK expreso.
    - ❓ `corpus-fp/correr-misc.sh` marca 2 controles sin efecto (`aviso-drift` y los hooks tier both): prueban un comportamiento retirado con el cerebro por-repo. Falta quitarlos.

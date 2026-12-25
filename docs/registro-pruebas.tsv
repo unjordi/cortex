@@ -628,3 +628,103 @@ a5a5bfc7903da7211366f725011223cefa60d2531806ddb4f57b96dfce8dbc8b	ds: artefacto c
 9a762022d0637f76ace70702e62db715f175c011661043640a2dc98a0e751f27	ds: el re-upsert no reemplazó el bloque posix	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 33ba9700c6a55159cf6f4375c0d1ecb10d6d1939d23b4d52d81f9041e490f967	ds: el bloque powershell se perdió al re-escribir posix	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 0f8ccb347e6273c1982e69a5451dd4c673ac1453037a2b08b754a5e6fb316082	ds: no encuentro la lib $DSLIB	Q1-Q5,R1-R11,E1-E12	CONSERVAR	leido	2026-12-24
+b73c47d6dc7c9d746694d7a68fad9f3d7690b6fd17fb015ebdbe4d13f94b847a	settings.json: $pat aparece ${n:-?}× (esperaba 1)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bc9fc9b993ddeacdab707d9a36d29eed368696e01aabd14d7048bd23f3d4b1a7	CLAUDE.md: BEGIN=$b END=$e (esperaba 1/1)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+45f67357dca49ea96906c8b25c8a45c60e967a4f865e7a6a4dbaa0c15d369a5d	fila9 RETIRO: no retiró el artefacto/@import o tocó el resto; got: $(grep -nE 'aliases|mi linea' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+07ab29125bb313d455555fa470b185017a1e0442bfeafdd2c63281a67f6e8904	entorno-maquina.md ausente o sin el sistema detectado	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4ef32cee667479755ace468d1198d00c35447c83b1f2c5f9ee4fbe70750d0f2e	CLAUDE.md: @entorno-maquina.md aparece ${nent}× (esperaba 1)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1e641a5517f79682bee82f9c358851f8c92ef26e1f5f41c930db81c16edd0852	@entorno-maquina.md duplicado sobre uno cableado a mano	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d99215b54c834045bb9cc0d0583497d8e2b4057054273734830c2db0b966d79b	install-brain tocó un entorno-maquina.md curado a mano	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+aebd70afac0efbee8994fbabeb9e0e69e819bd04c7497028d535b3f6981d9b6d	falta como-trabajar-con-<usuario>.md sembrado (o sin encabezado esperado)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+623a07c78ae5fedbe5133d455cbe3ea351fe53675d1a76312eb53d9a9754f2dd	skills: el set instalado no casa el SKILLS-MANIFEST ($(comm -3 <(printf '%s\n' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8cdb8198da4a483f38932303c1a6263d2bfbe23f9efd006fd8739ca87daac868	sello .brain-version equivocado (quedó '$_stamp', esperaba '$_stampw')	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+3adef08ef52b73161257a7c65944ca79e9d8537750578f015a4334f42b7f8930	reinstalar pisó el dashboard o el manual de trato del usuario	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+484ba19315002751e81d50c3aaaca25ab318018cd0bc28f2865a9e39d17ae83b	reinstalar no refrescó el bloque detectado o perdió lo escrito fuera de él	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+153664a114ef0315872ed574faa2138c0a543d5a6b4b08519e7485767eb5555a	autocompact: nueva=$_pct0 (esperaba 70), tras reinstalar sobre 95=$_pct1	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4427d0211d53be4ef7f6ad4eda49ade08bab0d358f13e3dcf93ca38d6acf41db	C2: no persistió el valor activo de CLAUDE_SESSIONS_DRIVE	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fdac76e3118653c5826277c0a5eda2ee9b56fa710062760c0d47313a69aae9ff	C2: inventó CLAUDE_SESSIONS_DRIVE sin estar activa	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ee1c460ad8d4a6cd1548f4a61cfb9b89dbfdaf3f82fd4a9eb3adb4d48bba64e3	A2: uninstall-brain --help desinstaló o falló (rc=$_u_help_rc)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1e267ae8f7a394cb216b32ab582df18068c44e0027ae187d219941add2130b5b	A2: opción desconocida no dio rc=2 o mutó (rc=$_u_bad_rc)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+eaa6381a635ea5968819157866af2e39c92babf90e3313d08cc8264372dd2645	A2: --dry-run modificó la instalación: $(diff <(printf '%s\n' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+72237ce6682a1524371bf24c6caa25030df733d819e4623330b5369ff3cf46a1	uninstall: quedan ${left:-?} cableados ZOMBIE (BRAIN_PAT no cubre todo el set del MANIFEST)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fdb05e6c4d517be6e0e470f495cb005caeaa859826b2fa08fc8dfd044b5cb8d9	uninstall: quedó el bloque de normas	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9a6b2cbd753718b5afe3f94a1fb56d0b618da34afdffe2c3359503c250b4cd96	uninstall: en hooks/ quedó [$(ls 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+86fbb42e1b37c4632e104ad447462ee60bf8b3555161adb9440b3599c69ca5b4	uninstall: se llevó algo del usuario (cableado, skill propia, texto del CLAUDE.md o dashboard)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+d77e1580237a9870a04e1599e1cbbdbd7efbe259d00c931891f89cc7d2ed4a43	uninstall: quedó el artefacto aliases-activos.md	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+110dbed09287fe5a2b2dd75d7dda0a5d8ba9d4f598a49a8790a6cd3b1ee9c5fc	uninstall: quedó el @import de aliases en CLAUDE.md	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+c736eb0f954f1fc232da123b37a36e6c2bfda7feedb71b50341a261d4994323c	uninstall: quedó el @import del entorno en CLAUDE.md	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8a0e9682c732723190b05e1c6857cc78f9cdb179a2fa278508a3541414545e85	uninstall: borró entorno-maquina.md	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b50470beaece6036e8e42356df44fff9f6d1256322000ae043bbdb02f6ca0e0e	A2: quedaron $_sk_left skills del brain tras el uninstall (lista hardcodeada drifteada)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+eee6f7e78b12d63db7243f5354db59d544629dbb747b95224ce9bcf7be395667	a3-pr: un POST fallido salió rc=$a3rc o afirmó 'aplicada' (A3 roto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+963ac5f603d6f8515e7fbb39ccca20c9340231f3297bb444f5e7de53927bd0d2	a3-pr control: no pidió la protección correcta de main y develop (rc=$a3rc2; pidió: $(tr '\n' ' ' < 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+d7833f84a9ee54e56d8cb746e3e4684bf0083fc296a2de76c4d5c2ae74b6a843	a3-pr: dejó floja una rama ya protegida con push abierto (pidió: $(tr '\n' ' ' < 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1455dde0421814eb185258e85150db054752904328a43d8271b472be0a562a7d	a3-pr: una rama ya correcta re-aplicó (DELETE/POST se llamaron); rc=$a3rc3 out=$(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+b4ff3d366bfa1c5f4e6f9a8d7d30d9a0f7eeac3a9429117ba3a822e211896203	nr-seed: el repo nuevo no nació con main+develop+tags exactos: [$_nrrefs]	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+b7dac6cd96e8eb70cee83e4b9cb55f6210d720e2f9e8cdef2f435d900211832f	nr-seed: el proyecto se creó en otro grupo: $(grep 'POST projects ' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+0a6b5f2616294fd65ef94f16fa905d46634c6b248bb99586a88bce47c30e7b75	nr-seed: no protegió las dos ramas o no clonó (rc=$_nrrc): $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+582b26b140be0250de0856d292a7f99db32737408cffb6e77e014dbc3b6d4c08	ccd: los hooks NO llegaron a \$CLAUDE_CONFIG_DIR/hooks (install-brain ignoró el override)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2e6c509ace4a2bb39fb48d43d269e454ae30216f522a5587f009a7c3ed1a9985	ccd: no hay settings.json en \$CLAUDE_CONFIG_DIR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f11fe2d180fc01280421d3416b33f1633b9f68bc4543a18407c7bb353f8a2712	ccd: las skills NO llegaron a \$CLAUDE_CONFIG_DIR/skills	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7d7cb508f4fad86740a1dbdfd8955a8a1141996d683e3603b010edeb4adff6f2	ccd: install-brain TODAVÍA tocó ~/.claude pese al override	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2f131ae7a362deab65733bbb327614f5fc08f93a7d99259838cb81e3806c78c9	ccd: el comando cableado no encuentra el hook (cmd='$cmd')	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f08390db90acbbd38724d74f960bea8ff7979f10352ef43af07e17b405661d65	ccd: agentes-costo.json NO quedó en \$CLAUDE_CONFIG_DIR	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4d82585e1ca3b2ed88aba6ee5fe7c10708617492f4adea479366d7f5df8a205d	ccd: delegacion-comun resuelve REG_FILE a la ruta vieja (got '$ccd_regf', esperado '\$CCDCFG/agentes-costo.json')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bbbcf09d5c1b1b6b2f62962f0f750b61739cb6e0601a6015255fb5b3b9bbff8c	refresh: quedó la norma vieja (no reemplazó)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+679e57afa8088cb3caf1151dcf1caf41ff7af8edffefa8e70011ce21ca045a72	refresh: falta el bloque nuevo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1858e19e07d9458590c83b4bc470b8a37c8ad376f176092bcf145c70b0797117	refresh: $n3 bloques (esperaba 1)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+38c5327ff4dcc7ff0e43f60493c0d1ba2a87e5fcb916d63138e6799188d0b9ba	refresh: se comió config del usuario	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9b9d21b7bd8d88024c20483b7a5956e4a4715018d800bbce676381093f905e0b	refresh: CLAUDE.md.bak no existe o no guarda la versión anterior	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2c2b2fdc7f4e5ad5c410c95bee6dbe5ddee5f34e28494bd18a1ad0e75830ad0f	c3: modificó un archivo con BEGIN sin END	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+7ad73fc902b027446cefa1820c4e446d7d3068aa9af0114a46c61f79fa55e488	ASCII: $f tiene bytes no-ASCII (romperá PowerShell 5.1)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+684466b55a9709b682fadc37f5de95921b2b19abc775ed54ecb3aa7d6aebe0e8	ASCII: no encontré ningún .ps1 que revisar	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+259af5808a716e63840c10f3a04962e0b7666a14ec2ac20cb55d206d874f81cb	ref bidireccional NUEVA (¿circular?): $x <-> $y — revísala (o agrégala al allowlist si es benigna)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7c3d09a6c7155d8cd27fe34a4cbabb78184f502f56fdefdeda0583e6ba786aff	drift: falta el MANIFEST ($MF)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5024544494c12a8775d9761a007761f2784c121f0f09dbd5a0c799de30aa6555	drift: $b.sh NO está en el MANIFEST (hook sin tier declarado)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+82a9f0806d8619e5b81d58505081dfaf87bec38e81367944cba15cf2fcf06eb5	drift: el MANIFEST lista '$b' pero falta $HOOKS/$b.sh	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d2d761c69c6089c1fb3301953eef21dd9ff4def29570f58cd46b8443040583b6	drift-skills: falta el SKILLS-MANIFEST ($MFS)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c36e570ff86ab21a9e8ed4c5fa6d7898b6d25ab728b16d9cc60f6e926f37d8e4	drift-skills: la skill '$b' (brain/skills/$b/SKILL.md) NO está en el SKILLS-MANIFEST → el sync/install la OMITE en silencio	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3fb0d0c34e31e76d67be16d231f9aadfdd595a96d67331384caed479f3a4a9c1	drift-skills: el SKILLS-MANIFEST lista '$b' pero falta brain/skills/$b/SKILL.md (entrada huérfana)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+38dd42132046de8943913434714702e9de787b4e8d4e74a4bc49b98d9d72e82d	drift-skills: '$b' es tier retirado (lápida) pero brain/skills/$b/ TODAVÍA existe — bórrala o quita la lápida	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fb6cc53316c6d3fe37e5e71f49724d99d2b510abc474f2bf947af1b0e26e3e8d	drift-widget: falta el MANIFEST	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3c0809d71bed3d86f7823ae0230e732bb41989a91246593bb06b7fcab512fe95	drift-widget[$1]: $2 DIFIERE de MANIFEST · sobran/faltan: $(comm -3 <(printf '%s\n' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a361702a891bdd8e3958a61c5953f6000849674517e29968974367b7d4cb54da	drift-widget[$1]: '$n' (MANIFEST/skill) sin tile en $(basename 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fb2087a1dfdfb9914863ca1960b85dba804a1635110574636a4cc00fbcddbc30	drift-widget[win]: no encuentro BrainInspector.cs / PopupForm.cs	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7eebdeb17c1fd2aef2a2fffa32da22f58dc0c2aa5718e33231d3874f8eaf8b2c	drift-widget[mac]: no encuentro BrainInspector.swift / PopoverView.swift	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+61a2cd98946b8ef9eafff01e90de8d0781a2e533d372425da01fb700d179119b	drift-widget[qml]: no encuentro main.qml	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+14a37a060c87411d2ffad01039f0f18e2a5faece4e85ad3e37fd5f53a8324b4e	drift-status[$1]: NO encuentro el fallthrough a la fuente viva (¿se rompió la derivación de skills?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+de3736ad79ea91eb28e3b645e9ce3e790b8afa9eafce4739e4fc094738e8c9b5	drift-status[$1]: la skill '$n' está ENUMERADA en el clasificador (re-nace la lista drift-prone que el fix eliminó)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+008a5f06523cec8301bae1607ccce6dcdf847dc886393029d529bf838f03d1b4	drift-status[mac]: no encuentro PopoverView.swift	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f6f44a25d0801bc8b43257627921b44723c63f6fd546de80f8bd9789d12bf37f	drift-status[win]: no encuentro BrainInspector.cs	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ca6ba7614ca4406dcac85d9fceb6a5a9c3dc71b954789e7f55cb234db5aefcd4	drift-status[qml]: el widget clasifica mal: $_qst	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+5b658736de4cf08767f2bd7e4e9589f609dc7076561aa67de479837777158856	drift-status[qml]: no encuentro main.qml	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+23a8ded8380aec4f24074c224f6a0f9e4fd7d0898bbb6dd8870ebef3fbf9f5ce	a6-fetch $_l6: costo/tokens de sesión y semana = '$_g6' (esperaba 5,1000,10,2000)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2e9a16b67d9eebdf70af378f80536e77cf57e04089f77d1746efcae2f1707d6a	a6-regla $_l6: week_start='$_g6' (esperaba 2026-10-21T14:00:00Z)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+959163e348b4dfdfd5f2f34afe747c6c9a2f10df3672cfb062b8b62a39a02756	a6-overage $_l6: overage = '$_g6' (esperaba true,30)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9fe1cfd614e85919f27202b61199104a7451b3d6bca313eff245bf80d3b0e7ec	a6-modelo: weekly.by_model de Linux = '$_g6' (esperaba Opus=12)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4c784ec3c526a9a8e66af7cca155e1c80396daae70b186dd91fd8eddec947f51	a6-fetch: QuotaModel.swift no lee:$_a6sw	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+754c6c392f5174c3ce84685bd5b1455cd552774580704aa049fdb04dc2f8d82b	#4-robustez $_fo: un resets_at con offset ≠ Z abortó el jq (snapshot vacío) o no degradó week_start a null (got '$_a6o')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+45785b0423d2f9cd519e4f9aaa59e60519e83b3a274a2080f81888916282c01f	#4-robustez-2 $_frl (spend): pow(10;null) abortó el jq o no degradó spend.used a null (got '$_rsp')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0343fae79a6f1b69b157c20dd32de7c72504d2d8a19c7ecf13f2562cd42d9b97	#4-robustez-2 $_frl (utilization string): un utilization string abortó el jq o no se coaccionó (got '$_rut')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ec3c1e0627a265a947f1a35271765fb1d5eddd88a3ebf3f3ab6db22802d98dfb	a6-real: el snapshot del fetch completo dio '$_a6real' (esperaba oauth,100,10,2000)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+b0503594645cd28f0623e702d7f2e2dacdcc35f42d7ad819b1b4f29e4a44d782	a6-real: el fetch consultó el llavero real aun con credenciales de prueba	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+e0e91d2477e6849ac326557b41782898ed050a62911d061d26b6dc2745e5cc56	a6-fetch: falta src/bin/cortex-fetch o macos/bin/cortex-fetch	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5de2b440563c068b30b59f841f89548d4d50954f1aee8161f7ff12d8637318d2	parity-roster: falta el SKILLS-MANIFEST o el HOOKS-MANIFEST	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+393a41c3d0cf1de3a0fccce45c5dbb55104310d7877bfd050c70fbf6b651185b	parity-roster[$1]: el RETIRADO '$r' aparece en el roster del widget (fantasma: saldría rojo/incompleto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+21fef78976e237a433be8a8b6b13666108857c5c2c0e2083a7c023746e7a1f57	e7: el set cableado DIFIERE del MANIFEST · sobran/faltan: $(comm -3 <(printf '%s\n' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5902a657945c3857834b493b0106c8709bd9c8eed6378db447c8b075b683612c	e7: proteger-arbol evento incorrecto: $(ev_of proteger-arbol)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f5bb9d2118512eb5af516a90b83d689f130495a851c1476a114d53ac07d8e4f1	e7: delegacion-registrar evento incorrecto: $(ev_of delegacion-registrar)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f7def3d7a8228146c86cec2e95ca0056d070864c51f9e84a824b42d45c005ed4	e7: barrer-ramas eventos incorrectos: $ev_br	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2e424888b690713b041f45ea8d757789c435280dfa84593d4f1a8f1e582b981a	e7: aviso-contexto evento incorrecto: $(ev_of aviso-contexto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+54fb40b149af717ebb3202307236267d6118cf013fb99a2aa3c4ae7377f494a8	e7: install-brain no generó settings.json	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+17ab04c604264c02ace51759b8d24e14c45eeb8e5be49e713c529e27133f00f2	e7b: un hook o una lib retirados sobrevivieron a install-brain	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+5a766bec44d014ca87f6d534f1758512421a17079881377dea36a170ae4f8314	e7b: rama-vieja sigue cableado en settings.json tras install-brain	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+412af9c0bc89f10c7458641795f855a5fc1218361389ddc07c974c42e66bd332	e7b: install-brain no reportó la poda de rama-vieja con nombre+motivo; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f7582967879609d3c6dcb84b130b8da817a372438a4e8ab1c2bad9b5c0886808	e7b: ¡install-brain borró un hook ajeno del usuario!	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7094471063d6e66058f8d32e3ea7e304fa15e4d10c09922521b4bb7d6abcba19	e7b: ¡install-brain de-cableó un hook ajeno del usuario!	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7e1b148c257edabe0d8d7d1793c46b86bac73adfc83cde693995b37836def559	e7b: 2ª corrida falló (exit $e8rc2)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+858019cf81ddfcc9ccfb4c361332499bbeb218ffbfafb5975a9cc9a18c96d787	e7b: la 2ª corrida REPORTÓ podar rama-vieja de nuevo (no era idempotente — ya no había nada que hacer)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a89e5f76255d4fd6dccae702fa73c57cb6da0fdc0865e3527f2d6d5bb8efffb3	e7c: consolidar-cerebro (retirado) sobrevivió a install-brain	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2fefc60c5086e2dd291c620adbb9dacd50abd533dceb9aeb9241da4056a8c4c4	e7c: install-brain no reportó la poda de consolidar-cerebro con nombre+motivo; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3a527eca9afe6875a70c720a7801385bccf0df71fb70bdc97154496cca34117b	e7c: ¡install-brain borró una skill ajena del usuario!	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+26264996ae980434045871b7a52f0f413c1c393075204fe31624ad468bf12533	e7c: 2ª corrida falló (exit $e9rc2)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f2d5d659d51dbeea2fd4af2fec748b12557696c1c5d9987f0d1710123e0f2aa6	e7c: la 2ª corrida REPORTÓ podar consolidar-cerebro de nuevo (no era idempotente)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
