@@ -37,7 +37,9 @@ public sealed class QuotaService
 
     private static string Home =>
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    // CORTEX_CACHE_DIR lo separa del caché real (p. ej. para revisar el popup con --shot sin tocar el del widget).
     private static string CacheDir =>
+        Environment.GetEnvironmentVariable("CORTEX_CACHE_DIR") is { Length: > 0 } d ? d :
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                      "cortex");
     public static string StateFile => Path.Combine(CacheDir, "state.json");
@@ -202,12 +204,7 @@ public sealed class QuotaService
             if (Snapshot.SinDato) return $"error: {Snapshot.Error}";
             string account = Snapshot.AccountEmail
                 ?? (Snapshot.Basis == "oauth" ? "datos reales" : Snapshot.Basis == "cost" ? "estimado local" : "sin dato");
-            // Marca de "lectura preservada" (el fetch no pudo refrescar): distingue un dato reciente de
-            // uno viejo que la edad sola no separa. Espeja staleMark de QuotaModel.swift.
-            string staleMark = IsSnapshotStale ? " · ⏳ sin refrescar" : "";
-            if (Snapshot.AccountMismatch)
-                return $"⚠ {account} no es la cuenta fijada · ⟳ 5 min + al reset 5h · act. hace: {Rel.CompactReset(Snapshot.UpdatedAt)}{staleMark}";
-            return $"{account} · ⟳ 5 min + al reset 5h · últ. act. hace: {Rel.CompactReset(Snapshot.UpdatedAt)}{staleMark}";
+            return Pie.De(account, Snapshot.AccountMismatch, IsSnapshotStale, Rel.CompactReset(Snapshot.UpdatedAt));
         }
     }
 
@@ -313,7 +310,9 @@ public sealed class QuotaService
             AccountEmail = email,
         };
         bool mismatch = ComputeMismatch(uuid, email);
-        Stats stats = BuildLocalStats();      // transcripts → tokens/models/projects
+        Stats stats;                          // transcripts → tokens/models/projects
+        try { stats = BuildLocalStats(); }    // si falla, los LÍMITES se leen y se escriben igual
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { stats = Stats ?? new Stats(); }
         await EnrichCostAsync(stats);         // ccusage (best-effort) → $
 
         var now = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
@@ -569,8 +568,7 @@ public sealed class QuotaService
                 string slug = Path.GetFileName(projDir);
                 string projName = nameMap.TryGetValue(slug, out var nm) ? nm : PrettySlug(slug);
 
-                foreach (var file in Directory.EnumerateFiles(projDir, "*.jsonl",
-                             SearchOption.AllDirectories))
+                foreach (var file in Transcripts.De(projDir))
                 {
                     sessions++;
                     foreach (var line in ReadLinesSafe(file))

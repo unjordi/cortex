@@ -41,5 +41,25 @@ bool SinDato(string j) => JsonSerializer.Deserialize<Snapshot>(j)!.SinDato;
 Es("lectura preservada", SinDato("{\"error\":\"red\",\"stale\":true,\"five_hour\":{\"percent\":55}}").ToString(), "False");
 Es("sin lectura", SinDato("{\"error\":\"red\",\"stale\":true,\"five_hour\":null,\"weekly\":null}").ToString(), "True");
 
+// El pie se corta por la derecha: lo primero que diga una lectura vieja es que lo es
+Es("pie de una lectura vieja", Pie.De("a@b.c", false, true, "3h"), "⏳ sin refrescar · últ. act. hace: 3h · a@b.c");
+Es("pie de una lectura fresca", Pie.De("a@b.c", false, false, "2m"), "a@b.c · ⟳ 5 min + al reset 5h · últ. act. hace: 2m");
+Es("pie con otra cuenta", Pie.De("a@b.c", true, false, "2m"), "⚠ a@b.c no es la cuenta fijada · ⟳ 5 min + al reset 5h · últ. act. hace: 2m");
+
+// Transcripts: con una carpeta enlazada y una negada adentro, lista los propios y no se cae
+var raiz = Directory.CreateTempSubdirectory("cortex-logica").FullName;
+string P(params string[] x) => Path.Combine([raiz, .. x]);
+foreach (var d in new[] { P("proy", "sub"), P("proy", "negada"), P("ajena") }) Directory.CreateDirectory(d);
+foreach (var f in new[] { P("proy", "a.jsonl"), P("proy", "sub", "b.jsonl"), P("proy", "nota.md"), P("proy", "negada", "n.jsonl"), P("ajena", "c.jsonl") }) File.WriteAllText(f, "{}");
+Directory.CreateSymbolicLink(P("proy", "memory"), P("ajena"));
+Directory.CreateSymbolicLink(P("proy", "rota"), P("no-existe"));
+if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(P("proy", "negada"), UnixFileMode.None);
+string lista;
+try { lista = string.Join(",", Transcripts.De(P("proy")).Select(f => Path.GetFileName(f)!).Where(n => n != "n.jsonl").Order()); }
+catch (Exception e) { lista = e.GetType().Name; }
+Es("transcripts con carpetas enlazadas y negadas", lista, "a.jsonl,b.jsonl");
+if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(P("proy", "negada"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+Directory.Delete(raiz, true);
+
 Console.WriteLine($"PASS={pass} FAIL={fail}");
 return fail == 0 ? 0 : 1;

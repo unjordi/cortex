@@ -188,3 +188,15 @@ public static class Rel
         return ((int)Math.Round(a / 86400.0), "d");
     }
 }
+
+/// <summary>Pie de la pestaña Límites. Espeja footerText de QuotaModel.swift.</summary>
+internal static class Pie
+{
+    /// Una lectura vieja lo dice PRIMERO: el pie se corta por la derecha, y al final el aviso no se veía.
+    public static string De(string cuenta, bool ajena, bool vieja, string hace)
+    {
+        string quien = ajena ? $"⚠ {cuenta} no es la cuenta fijada" : cuenta;
+        return vieja ? $"⏳ sin refrescar · últ. act. hace: {hace} · {quien}"
+                     : $"{quien} · ⟳ 5 min + al reset 5h · últ. act. hace: {hace}";
+    }
+}
