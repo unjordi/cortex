@@ -106,7 +106,8 @@ async function main() {
       // Ambos lados se miden del ARCHIVO en streaming: el local nunca se lee completo a un string.
       if (destExists && !forceStale) {
         const local = lib.scanTranscriptFile(destFile);
-        const localFresher = (local.ts !== null && incoming.ts !== null)
+        // Con el mismo `timestamp` decide el nº de renglones: un rename o un cierre se escriben sin timestamp.
+        const localFresher = (local.ts !== null && incoming.ts !== null && local.ts !== incoming.ts)
           ? (local.ts > incoming.ts)
           : (local.lines > incoming.lines);
         if (localFresher) {
