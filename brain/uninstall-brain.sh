@@ -77,7 +77,10 @@ else
   GLOBAL_HOOKS="git-branch-guard.sh merge-develop-guard.sh merge-squash-guard.sh confirmar-merge-develop.sh recordar-dashboard.sh \
                 secret-scan.sh rama-vieja.sh proteger-arbol.sh limite-gasto.sh rehidratar-hilo.sh aviso-contexto.sh \
                 delegacion-gate.sh delegacion-registrar.sh delegacion-reporte.sh delegacion-comun.sh \
-                analizar-comando-git.sh juez-comun.sh detectar-secretos.sh limpiar-worktrees.sh"
+                analizar-comando-git.sh juez-comun.sh detectar-secretos.sh limpiar-worktrees.sh \
+                entorno-maquina-guard.sh no-bypass-deploy.sh hud-stale.sh proteger-fuente-cerebro.sh \
+                aviso-drift-cerebro.sh exportar-sesion-master.sh barrer-ramas.sh recordar-orquestar.sh \
+                forzar-checkpoint.sh fondo-por-tiempo.sh checkpoint-mecanico.sh sesion-inicio.sh recordar-cosechar.sh"
 fi
 for h in $GLOBAL_HOOKS; do
   [ -e "$HOOKS_DIR/$h" ] && _run rm -f "$HOOKS_DIR/$h"
@@ -86,30 +89,24 @@ done
 echo "ok: hooks globales + lib + config de costo ${_dmark}eliminados de $HOOKS_DIR"
 
 # ── (b) Des-cablear del settings.json SOLO las entradas de esos hooks (idempotente, jq) ──
-# BRAIN_PAT = regex de basenames a des-cablear, DERIVADO del MANIFEST ({global,both} kind=hook = EXACTAMENTE
-# el set que install-brain cablea vía ev_de) → NO es una 3ª lista hardcodeada que driftee. ANTES sí lo era
-# y HABÍA drifteado: omitía entorno-maquina-guard, exportar-sesion-master, no-bypass-deploy,
-# proteger-fuente-cerebro y recordar-orquestar → tras un uninstall quedaban 5 cableados ZOMBIE en
-# settings.json apuntando a hooks ya borrados del disco (Claude Code invocaría hooks inexistentes).
-if [ -f "$MANIFEST" ]; then
-  BRAIN_PAT="$(awk '$1!~/^#/ && NF>=3 && ($2=="global"||$2=="both"||$2=="retirado") && $3=="hook"{print $1}' "$MANIFEST" | sed 's/$/\\.sh/' | paste -sd'|' -)"
-fi
-# Fallback COMPLETO si falta el MANIFEST (los 21 {global,both} kind=hook actuales — sin omisiones):
-[ -n "${BRAIN_PAT:-}" ] || BRAIN_PAT='git-branch-guard\.sh|merge-develop-guard\.sh|merge-squash-guard\.sh|confirmar-merge-develop\.sh|recordar-dashboard\.sh|secret-scan\.sh|entorno-maquina-guard\.sh|no-bypass-deploy\.sh|hud-stale\.sh|rama-vieja\.sh|proteger-arbol\.sh|proteger-fuente-cerebro\.sh|limite-gasto\.sh|rehidratar-hilo\.sh|aviso-contexto\.sh|aviso-drift-cerebro\.sh|exportar-sesion-master\.sh|barrer-ramas\.sh|delegacion-gate\.sh|delegacion-registrar\.sh|delegacion-reporte\.sh|recordar-orquestar\.sh'
-if command -v jq >/dev/null 2>&1; then
+# Mismo criterio que _dewire_from_settings de install-brain: por basename EXACTO y POR COMANDO. Un hook del
+# usuario de nombre parecido (mi-<nombre>.sh) o que comparta entrada con uno del cerebro se conserva.
+if printf '{}' | jq empty >/dev/null 2>&1; then
   if [ -f "$GSET" ]; then
     tmp="$(mktemp)" || tmp=""
-    if [ -n "$tmp" ] && jq --arg pat "$BRAIN_PAT" '
+    if [ -n "$tmp" ] && jq '
+        def brain($c): [($c // "") | scan("[^/\"\\s]+\\.sh")] | any(. as $n | $ARGS.positional | index($n));
         if (.hooks | type) == "object" then
           .hooks |= (
             to_entries
-            | map(.value |= [ .[] | select((([.hooks[]?.command] | join(" ")) | test($pat)) | not) ])
+            | map(.value |= ( map(.hooks |= map(select(brain(.command)|not)))
+                              | map(select((.hooks|type)=="array" and (.hooks|length)>0)) ))
             | map(select((.value | type) == "array" and (.value | length) > 0))
             | from_entries
           )
           | (if (.hooks | length) == 0 then del(.hooks) else . end)
         else . end
-      ' "$GSET" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+      ' "$GSET" --args $GLOBAL_HOOKS > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
       if [ "$DRY" = 1 ]; then rm -f "$tmp"; echo "  (plan) des-cablearía las entradas de los hooks del cerebro de $GSET"; else
         mv "$tmp" "$GSET"
         echo "ok: entradas de los hooks del cerebro removidas de $GSET (las demás quedan intactas)"; fi
@@ -121,9 +118,9 @@ if command -v jq >/dev/null 2>&1; then
     echo "ok: no hay $GSET que des-cablear"
   fi
 else
-  echo "ADVERTENCIA: 'jq' no está en el PATH: NO des-cablé $GSET (editarlo a mano es riesgoso)."
+  echo "ADVERTENCIA: no hay un 'jq' que se pueda ejecutar: NO des-cablé $GSET (editarlo a mano es riesgoso)."
   echo "  Los hooks ya no existen en disco, así que fallan abierto (no bloquean). Para limpiar el"
-  echo "  cableado, instala jq y re-corre, o quita a mano las entradas que citen: $BRAIN_PAT"
+  echo "  cableado, instala jq y re-corre, o quita a mano las entradas que citen: $(echo $GLOBAL_HOOKS)"
 fi
 
 # ── (c) Quitar las skills del cerebro — DERIVADAS de brain/skills/* (el MISMO set que install-brain instala),
