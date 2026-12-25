@@ -7565,39 +7565,6 @@ done <<< "$R2MARC"
   && ok "r2-3 paridad handoff: los $r2mn marcadores del candado están en líneas ejecutables del generador" \
   || bad "r2-3 paridad handoff: $r2mf de $r2mn marcadores faltan (o no se pudo leer la lista del candado)"
 
-# ── r2-preflight (MEDIO auditoría 2026-10-22): el conflicto T2 que ABORTA se detectaba SOLO en S5, DESPUÉS
-#    del PUNTO DE NO RETORNO de S4 → la mudanza quedaba A MEDIAS. Se adelantó un preflight READ-ONLY.
-# (a) ORDEN: el chequeo de conflicto T2 aparece ANTES del punto de no retorno en el propio código.
-r2pf=$(grep -n 'PREFLIGHT-T2-BLOCK (extra' "$R2SH" | head -1 | cut -d: -f1)
-r2pnr=$(grep -n 'PUNTO DE NO RETORNO: session-move' "$R2SH" | head -1 | cut -d: -f1)
-{ [ -n "$r2pf" ] && [ -n "$r2pnr" ] && [ "$r2pf" -lt "$r2pnr" ] 2>/dev/null; } \
-  && ok "r2-preflight ORDEN: el conflicto T2 se chequea ANTES del PUNTO DE NO RETORNO de S4" \
-  || bad "r2-preflight ORDEN: el conflicto T2 no precede al punto de no retorno (preflight=$r2pf · pnr=$r2pnr)"
-# (b) EFECTO: se EXTRAE el bloque y se EJECUTA sobre fixtures. Un T2 NO-hilo distinto en el destino →
-#     ABORTA; un hilo distinto, un T2 idéntico o un T2 ausente → NO aborta. Falla vs el viejo (no hay bloque).
-R2PFBLK="$(sed -n '/>>> PREFLIGHT-T2-BLOCK/,/<<< PREFLIGHT-T2-BLOCK/p' "$R2SH")"
-_r2pf_run() {  # $1=bundle-file $2=bundle-content $3=dest-content("" = no crear) → ABORT|NO-ABORT
-  local F; F="$(mktemp -d)"; local DRV="$F/drive" DS="$F/dst" _id="s1" _tr="CLAUDE.local.md" STG="$F/stg"
-  mkdir -p "$DRV" "$DS/memory" "$STG"
-  printf '%s' "$2" > "$STG/$1"; tar -C "$STG" -czf "$DRV/$_id.brain-local.tgz" "$1" 2>/dev/null
-  if [ -n "$3" ]; then if [ "$1" = "$_tr" ]; then printf '%s' "$3" > "$DS/$1"; else printf '%s' "$3" > "$DS/memory/$1"; fi; fi
-  ( _abort(){ exit 42; }; YA_MOVIDO=0; DRIVE="$DRV"; ID="$_id"; T2_ROOT="$_tr"; DST_POSIX="$DS"; DST="$DS"; eval "$R2PFBLK"; echo NO-ABORT ) >/dev/null 2>&1
-  local rc=$?; rm -rf "$F"; [ "$rc" = 42 ] && echo ABORT || echo NO-ABORT
-}
-if [ -n "$R2PFBLK" ]; then
-  [ "$(_r2pf_run 'conocimiento-propio.local.md' A B)" = ABORT ] \
-    && ok "r2-preflight EFECTO: un T2 NO-hilo distinto en el destino → ABORTA (antes de cruzar S4)" \
-    || bad "r2-preflight EFECTO: no abortó ante un conflicto T2 no-hilo"
-  [ "$(_r2pf_run 'conocimiento-propio.local.md' A A)" = NO-ABORT ] \
-    && ok "r2-preflight EFECTO: T2 idéntico → NO aborta" || bad "r2-preflight EFECTO: abortó con T2 idéntico (FP)"
-  [ "$(_r2pf_run 'conocimiento-propio.local.md' A '')" = NO-ABORT ] \
-    && ok "r2-preflight EFECTO: T2 ausente en el destino → NO aborta (se deposita fresco en S5)" || bad "r2-preflight EFECTO: abortó con T2 ausente (FP)"
-  [ "$(_r2pf_run 'hilo-mental-actual.md' A B)" = NO-ABORT ] \
-    && ok "r2-preflight EFECTO: un HILO distinto NO es conflicto (se co-ubica en S5)" || bad "r2-preflight EFECTO: trató el hilo como conflicto"
-else
-  bad "r2-preflight EFECTO: no se extrajo el bloque PREFLIGHT-T2-BLOCK (¿marcadores borrados?)"
-fi
-
 # (r2-4 ANCLA skill↔bin se retiró: comparaba la PROSA del SKILL.md contra palabras HARDCODEADAS en el test
 #  —writeFileSync/umask/512MiB/--git-branch/readFileSync/fail-open— no DERIVADAS del código, así que
 #  reescribir la prosa con otras palabras lo rompía sin que nada estuviera mal. Clase g4/m1. Ruling de
@@ -7960,10 +7927,21 @@ else
     && ok "(e2e) paridad: un T1 ausente del destino sí es FALTA (sin bundle que lo excuse)" \
     || bad "(e2e) paridad: no reportó el T1 ausente"
 fi
+# (4) --t2-local SUMA: agregar un archivo no deja de medir la identidad; --t2-local-solo sí acota la lista
+echo id > "$E2ESRC/.claude/memory/conocimiento-propio.local.md"; r=""
+e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" --t2-local secreta.local.md > "$E2EFIX/p4.log" 2>&1 && r="$r [verde sin la identidad]"
+grep -q 'FALTA conocimiento-propio.local.md' "$E2EFIX/p4.log" || r="$r [no la reportó]"
+e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" --t2-local-solo secreta.local.md >/dev/null 2>&1 || r="$r [--t2-local-solo no acotó]"
+[ -z "$r" ] && ok "(e2e) paridad: agregar un archivo con --t2-local no deja de medir la identidad" || bad "(e2e) paridad: --t2-local dejó de medir la identidad:$r"
 grep -q 'rama:' "$E2EPAR" \
   && ok "(e2e) paridad: declara la RAMA del destino (un FALTA puede ser el working tree rotando)" \
   || bad "(e2e) paridad: no declara la rama del destino"
 command rm -f "$E2ESRC/.claude/memory"/*.md "$E2EDST/.claude/memory/t1-migrada.md"
+
+# el nombre final sigue el patrón del exportador: '<x>-master' o '<x>-master-<alfanumérico>'
+r=""; for _n in otro-master claudio-master-3000; do e2e bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --nombre-nuevo "$_n" --src-repo "$E2ESRC" --drive "$E2EDRIVE" --salida "$E2EFIX/nombre.sh" >/dev/null 2>&1 || r="$r [rechazó $_n]"; done
+for _n in otro mi-master-plan.md; do e2e bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --nombre-nuevo "$_n" --src-repo "$E2ESRC" --drive "$E2EDRIVE" --salida "$E2EFIX/nombre.sh" >/dev/null 2>&1 && r="$r [aceptó $_n]"; done
+[ -z "$r" ] && ok "(e2e) acepta los nombres que el exportador reconoce como master, y solo esos" || bad "(e2e) el nombre final no sigue el patrón del exportador:$r"
 
 # el ID se interpola en rutas ⇒ se valida su forma, y los obligatorios no tienen default
 e2e bash "$E2ESH" --dst-repo "$E2EDST" --master-name x >/dev/null 2>&1 \
@@ -8013,10 +7991,36 @@ if [ -f "$E2EH" ]; then
   E2ET2D="$E2EFIX/t2src"; mkdir -p "$E2ET2D"
   printf '%s\n' 'HILO-DEL-MASTER-QUE-VIAJA' '> Última actualización: 2026-09-11 · rama vieja · nivel COMPLETO.' > "$E2ET2D/hilo-mental-actual.md"
   printf '%s\n' 'identidad-del-master' > "$E2ET2D/conocimiento-propio.local.md"
+  echo x > "$E2ET2D/autorizaciones-vigentes.local.md"   # la MISMA que ya tendrá el destino: idéntica no es conflicto
   tar -C "$E2ET2D" -czf "$E2EDRIVE/$E2EID.brain-local.tgz" .
   printf '%s\n' 'HILO-PROPIO-DEL-DESTINO' '> Última actualización: 2026-09-11 · rama destino · nivel ligero.' > "$E2EDST/.claude/memory/hilo-mental-actual.md"
-  # G-GITIGNORE: lo sensible y el hilo DEBEN estar ignorados en el destino antes de depositar nada.
-  printf '%s\n' '.claude/memory/*.local.md' '.claude/memory/hilo-mental-*' >> "$E2EDST/.gitignore"
+  # ── lo que el DESTINO rechazaría aborta ANTES de mover, en dry y en full, con todo como estaba ──
+  e2e_frena() {  # <nombre> <texto que debe decir> : corre dry y full; ambos deben abortar sin mutar nada
+    local _m _antes; _antes="$(cat "$E2EJSONL" "$E2EHOME/.claude/masters.json")"
+    for _m in dry full; do
+      e2e env REUBICAR_MODO=$_m REUBICAR_LIVENESS_OK=1 REUBICAR_QUIESCE_OK=1 bash "$E2EH" > "$E2EFIX/frena.log" 2>&1 && r="$r [$1: $_m no abortó]"
+      grep -q "$2" "$E2EFIX/frena.log" || r="$r [$1: $_m no dijo la causa]"
+    done
+    { [ "$(cat "$E2EJSONL" "$E2EHOME/.claude/masters.json" 2>/dev/null)" = "$_antes" ] && [ ! -e "$E2EHOME/.claude/projects/$E2ENSLUG/$E2EID.jsonl" ] \
+        && [ -f "$E2EDRIVE/$E2EID.brain-local.tgz" ]; } || r="$r [$1: dejó la mudanza a medias]"; }
+  E2EM="$E2EDST/.claude/memory"; r=""
+  e2e_frena 'sin .gitignore' "FUGA: '.claude/memory/conocimiento-propio.local.md' quedaría SIN ignorar"
+  printf '%s\n' '.claude/memory/*.local.md' '.claude/memory/hilo-mental-actual.md' >> "$E2EDST/.gitignore"
+  e2e_frena 'hilo co-ubicado sin ignorar' "FUGA: '.claude/memory/hilo-mental-actual.nuevo-master.md' quedaría SIN ignorar"
+  printf '%s\n' '.claude/memory/hilo-mental-*' >> "$E2EDST/.gitignore"
+  [ ! -e "$E2EM/conocimiento-propio.local.md" ] || r="$r [depositó lo sensible]"
+  [ -z "$r" ] && ok "(e2e) si lo sensible quedaría sin ignorar en el destino, aborta antes de mover y no deposita nada" || bad "(e2e) la fuga no se detectó a tiempo:$r"
+  r=""; echo x > "$E2EM/autorizaciones-vigentes.local.md"; git -C "$E2EDST" add -f .claude/memory/autorizaciones-vigentes.local.md
+  e2e_frena 'trackeado' "FUGA: '.claude/memory/autorizaciones-vigentes.local.md' está trackeado"
+  git -C "$E2EDST" rm -q --cached .claude/memory/autorizaciones-vigentes.local.md
+  [ -z "$r" ] && ok "(e2e) si el destino ya trackea un archivo sensible, aborta antes de mover" || bad "(e2e) no frenó por un archivo sensible trackeado:$r"
+  r=""; echo 'identidad-DISTINTA' > "$E2EM/conocimiento-propio.local.md"
+  e2e_frena 'identidad distinta' "CONFLICTO T2: 'conocimiento-propio.local.md'"
+  [ "$(cat "$E2EM/conocimiento-propio.local.md")" = 'identidad-DISTINTA' ] || r="$r [pisó la identidad del destino]"
+  rm -f "$E2EM/conocimiento-propio.local.md"
+  [ -z "$r" ] && ok "(e2e) si la identidad del destino es distinta, aborta antes de mover y no la pisa" || bad "(e2e) el conflicto de identidad no frenó a tiempo:$r"
+  r=""; ln -s /tmp "$E2EDST/.claude/enlace"; e2e_frena 'symlink' 'SYMLINKS en el .claude del destino'; rm "$E2EDST/.claude/enlace"
+  [ -z "$r" ] && ok "(e2e) un symlink en el .claude del destino frena antes de mover" || bad "(e2e) el symlink del destino no frenó a tiempo:$r"
 
   # ── full: los pasos DESTRUCTIVOS, con sus dos citas humanas ──
   E2EFULL="$E2EFIX/full.log"
