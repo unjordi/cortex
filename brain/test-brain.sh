@@ -4070,6 +4070,86 @@ P1="$(f2cap)"; P2="$(f2cap)"; P3="$(f2cap)"
   || bad "fck2 (7): el tope del trigger 2 no funcionó; got: $P1 | $P2 | $P3"
 rm -rf "$FCKH"
 
+# ── (fck3) quien lleva una sesión larga termina cada turno sin que el hook lea la sesión entera ──
+# El registro empieza con una línea marcada. Los programas que usa el hook van envueltos: guardan lo que reciben (por entrada o
+# como archivo; tail no, porque lo que importa es lo que entrega). f3leyo = cuántas veces llegó el principio a alguno.
+mkdir -p "$FCKCFG" "$FCKREPO/.claude/memory"; printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
+F3="$FCKREPO/tx3.jsonl"; F3BIN="$FCKH/bin3"; F3LOG="$FCKH/leido"; mkdir -p "$F3BIN" "$F3LOG"
+for _x in jq grep awk sed cat wc head; do
+  _r="$(PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" command -v "$_x")"
+  cat > "$F3BIN/$_x" <<EOF
+#!/bin/bash
+for a in "\$@"; do [ "\$a" = "$F3" ] && /usr/bin/head -c 200 "\$a" > "$F3LOG/\$\$.arg"; done
+if [ -p /dev/stdin ] || [ -f /dev/stdin ]; then /usr/bin/tee "$F3LOG/\$\$.ent" | "$_r" "\$@"; else exec "$_r" "\$@"; fi
+EOF
+  chmod +x "$F3BIN/$_x"
+done
+f3run() { rm -f "$F3LOG"/*; printf '{"transcript_path":"%s","session_id":"%s"}' "$F3" "$1" \
+  | PATH="$F3BIN:$PATH" HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
+f3leyo() { grep -l 'PRINCIPIO-DEL-REGISTRO' "$F3LOG"/* 2>/dev/null | wc -l | tr -d ' '; }
+f3vieja() { f2u "PRINCIPIO-DEL-REGISTRO" $((FNOW-90000)); f2ck $((FNOW-80000))   # un día de trabajo: 8 turnos y 12 000 resultados
+  for _i in 1 2 3 4 5 6 7 8; do f2u "turno $_i" $((FNOW-70000+_i*1000)); f2tr $((FNOW-70000+_i*1000)) | awk '{for(i=0;i<1500;i++) print}'; done; }
+f3uso() { printf '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":%s},"content":[%s]}}\n' "$1" "$2"; }
+f3vieja > "$FCKH/vieja"
+: > "$F2HILO"
+{ cat "$FCKH/vieja"; f2a "ya quedó" $((FNOW-10)); f3uso 500 '{"type":"text","text":"ya quedó"}'; } > "$F3"; o1="$(f3run f3a)"; n1="$(f3leyo)"; t1="$(ls "$F3LOG" | wc -l | tr -d ' ')"
+{ [ "$(wc -l < "$F3")" -gt 12000 ] && [ "$t1" -gt 0 ] && [ -z "$o1" ] && [ "$n1" = 0 ]; } \
+  && ok "fck3: terminar un turno normal en una sesión larga → calla y solo lee el final" \
+  || bad "fck3: en un turno normal leyó la sesión desde el principio, o frenó; programas que lo recibieron: $n1; got: $o1"
+# sin checkpoint reciente, y con un renglón cortado, como lo deja un cierre a media escritura
+{ cat "$FCKH/vieja"; printf '{"type":"user","mess\n'; f2a "$F2CMP" $((FNOW-10)); } > "$F3"; o1="$(f3run f3b)"; n1="$(f3leyo)"
+{ [ "$(fck_dec "$o1")" = block ] && [ "$n1" = 0 ]; } \
+  && ok "fck3: /compact sin checkpoint en los últimos 5 turnos de una sesión larga → frena sin leer el principio" \
+  || bad "fck3: /compact en una sesión larga: no frenó, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+# el checkpoint quedó a 2 turnos, pero 3 000 resultados atrás: hay que retroceder hasta él, y no más
+{ cat "$FCKH/vieja"; f2u "haz checkpoint" $((FNOW-2000)); f2ck $((FNOW-1900)); f2tr $((FNOW-1800)) | awk '{for(i=0;i<3000;i++) print}'; f2u "y el compact" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$F3"
+o1="$(f3run f3c)"; n1="$(f3leyo)"
+{ [ "$(fck_dec "$o1")" = none ] && [ "$n1" = 0 ]; } \
+  && ok "fck3: el checkpoint de hace 2 turnos vale aunque haya miles de resultados en medio, sin leer el principio" \
+  || bad "fck3: no encontró el checkpoint de hace 2 turnos, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+# varios mensajes seguidos en menos de 5 minutos: manda la hora, aunque ya sean más de 5 turnos
+{ cat "$FCKH/vieja"; f2ck $((FNOW-200)); f2tr $((FNOW-195)) | awk '{for(i=0;i<600;i++) print}'; for i in 1 2 3 4 5 6; do f2u "otro $i" $((FNOW-190+i*20)); done; f2a "$F2CMP" $((FNOW-5)); } > "$F3"
+f2hilo $((FNOW-150)); o1="$(f3run f3g)"; n1="$(f3leyo)"; : > "$F2HILO"
+{ [ "$(fck_dec "$o1")" = none ] && [ "$n1" = 0 ]; } \
+  && ok "fck3: el checkpoint de hace 3 minutos vale aunque ya haya 6 mensajes y muchos resultados después" \
+  || bad "fck3: no encontró el checkpoint de hace 3 minutos, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+# un Claude que trabaja solo casi no tiene turnos: su checkpoint de antes de compactar no cubre lo hecho después
+{ cat "$FCKH/vieja"; f2u "sigue solo" $((FNOW-9000)); f2ck $((FNOW-8000)); jq -cn --arg ts "$(f2iso $((FNOW-7900)))" '{type:"user",isCompactSummary:true,message:{content:"resumen"},timestamp:$ts}'
+  f2tr $((FNOW-5000)) | awk '{for(i=0;i<900;i++) print}'; f2a "$F2CMP" $((FNOW-10)); } > "$F3"
+o1="$(f3run f3d)"; n1="$(f3leyo)"
+{ [ "$(fck_dec "$o1")" = block ] && [ "$n1" = 0 ]; } \
+  && ok "fck3: el checkpoint de antes de la última compactación no cubre un /compact nuevo → frena" \
+  || bad "fck3: dio por bueno un checkpoint anterior a la última compactación, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+# al 93 %: frena, sigue frenando y suelta con la skill, siempre desde el final
+{ cat "$FCKH/vieja"; f3uso 930 '{"type":"text","text":"sigo"}'; } > "$F3"; o1="$(f3run f3e)"; n1="$(f3leyo)"; o2="$(f3run f3e)"; n1=$((n1+$(f3leyo)))
+{ printf '{"type":"user","mess\n'; f3uso 931 '{"type":"tool_use","name":"Skill","input":{"skill":"checkpoint"}}'; } >> "$F3"; O3="$(f3run f3e)"; n1=$((n1+$(f3leyo)))
+O3="$O3$(f3run f3e)"; n1=$((n1+$(f3leyo)))   # y el turno siguiente, ya con el checkpoint hecho
+{ [ "$(fck_dec "$o1")" = block ] && [ "$(fck_dec "$o2")" = block ] && [ -z "$O3" ] && [ "$n1" = 0 ]; } \
+  && ok "fck3: al 93 % de una sesión larga frena, insiste y suelta con el checkpoint, sin leer el principio" \
+  || bad "fck3: al 93 % de una sesión larga no frenó, no soltó o leyó desde el principio; programas que lo recibieron: $n1; got: $o1 / $o2 / $O3"
+# el aviso de contexto compara con la última compactación automática: la busca desde el final. Los números son de 950K con override 95
+{ cat "$FCKH/vieja"; for i in 1 2 3; do tail -n +2 "$FCKH/vieja"; done; printf '%s\n' '{"type":"system","compactMetadata":{"trigger":"auto","preTokens":700000}}'; f2tr $((FNOW-900)) | awk '{for(i=0;i<9000;i++) print}'; f3uso 815000 '{"type":"text","text":"sigo"}'; } > "$F3"
+printf '{"autoCompactWindow":950000,"model":"claude-opus-4-8","env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"95"}}\n' > "$FCKCFG/settings.json"
+rm -f "$F3LOG"/*; o1="$(printf '{"transcript_path":"%s","session_id":"f3f"}' "$F3" | PATH="$F3BIN:$PATH" HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/aviso-contexto.sh")"; n1="$(f3leyo)"
+{ printf '%s' "$o1" | grep -q 'cortó en 700K' && [ "$n1" = 0 ]; } \
+  && ok "fck3: el aviso de contexto dice dónde cortó la última vez sin leer la sesión desde el principio" \
+  || bad "fck3: el aviso de contexto no dijo dónde cortó la última vez, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+# la última fue manual: el corte automático de antes habla de otra configuración y no se cita
+{ printf '%s\n' '{"type":"system","compactMetadata":{"trigger":"auto","preTokens":700000}}' '{"type":"system","compactMetadata":{"trigger":"manual","preTokens":500000}}'; f3uso 815000 '{"type":"text","text":"sigo"}'; } > "$F3"
+o1="$(printf '{"transcript_path":"%s","session_id":"f3h"}' "$F3" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/aviso-contexto.sh")"
+{ printf '%s' "$o1" | grep -q '883K' && ! printf '%s' "$o1" | grep -q 'cortó en'; } \
+  && ok "fck3: tras un /compact manual el aviso ya no cita el corte automático de antes" \
+  || bad "fck3: el aviso citó un corte automático anterior al último /compact, o no salió; got: $o1"
+# una sesión que se actualiza a medio freno: su estado viejo contaba renglones; el freno empieza de nuevo y no da por hecho un checkpoint viejo
+printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
+{ cat "$FCKH/vieja"; f2ck $((FNOW-70000)); f3uso 930 '{"type":"text","text":"sigo"}'; } > "$F3"
+F3EST="$(CLAUDE_CONFIG_DIR="$FCKCFG"; . "$HOOKS/estado-cerebro-comun.sh"; cortex_state_dir "$FCKREPO")/.forzar-checkpoint.d"; mkdir -p "$F3EST"; printf '2 1 5000\n' > "$F3EST/f3i_"   # el hook cambia por _ lo que no sea letra o número, también el salto final
+o1="$(f3run f3i)"
+{ [ "$(fck_dec "$o1")" = block ] && printf '%s' "$o1" | jq -r .reason | grep -q 'freno 1 de 3'; } \
+  && ok "fck3: con el estado de la versión anterior a medias, frena desde el principio" \
+  || bad "fck3: con el estado de la versión anterior dio el freno por atendido; got: $o1"
+rm -rf "$FCKH"
+
 echo ""
 echo "== (aw) auto-wake post-compact: el esperador despierta la sesión tras un /compact (por session_id) =="
 # El esperador (skills/checkpoint/esperar-recompactacion.sh) vigila el marcador $STATE/.wake-postcompact/<sid>
