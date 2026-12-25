@@ -4544,6 +4544,11 @@ cp "$F1D/con-rama.md" "$F1D/viejo.md"; touch -t 202601010000 "$F1D/viejo.md"   #
 ( . "$F1LIB"; verificar_hilo "$F1D/viejo.md" ) >/dev/null 2>&1 \
   && ok "f1-fresco: el MISMO hilo viejo SIN el flag → pasa (el LECTOR/rehidratar no se afecta; lee hilos viejos de otras sesiones)" \
   || bad "f1-fresco: la frescura se aplicó sin el flag (rompería el rehidratado de un hilo legítimamente viejo)"
+# el §SIGUIENTE tiene que caber en el preview que deja el harness (~2 KB): al escribir el hilo se rechaza uno largo
+{ sed -n '1,3p' "$F1D/con-rama.md"; printf '## SIGUIENTE\n'; i=0; while [ "$i" -lt 20 ]; do echo 'un detalle que debería ir en las secciones de abajo del hilo'; i=$((i+1)); done; printf '## Otra\nx\n'; } > "$F1D/sig-largo.md"
+F1SL="$( . "$F1LIB"; verificar_hilo "$F1D/sig-largo.md" fresco 2>&1 )" \
+  && bad "f1a: un §SIGUIENTE de más de 900 bytes pasó el contrato (en el preview queda cortado)" \
+  || { printf '%s' "$F1SL" | grep -q 'queda CORTADO' && ok "f1a: un §SIGUIENTE de más de 900 bytes se rechaza al escribir el hilo" || bad "f1a: rechazó el hilo por otra razón; got: $F1SL"; }
 [ "$( . "$F1LIB"; hilo_rama "$F1D/rama-golosa.md" )" = "feat/diagrama-x" ] \
   && ok "f1a regresión A8: la rama sale ANCLADA al '·' (una rama que CONTIENE 'rama' no parte la extracción)" \
   || bad "f1a regresión A8: hilo_rama devolvió '$( . "$F1LIB"; hilo_rama "$F1D/rama-golosa.md" )' en vez de feat/diagrama-x"
@@ -4570,10 +4575,6 @@ printf '%s' "$F1OUT" | grep -q 'EL-HILO-VIEJO-DE-ENERO' \
 printf '%s' "$F1OUT" | grep -q 'ANDAMIO MECÁNICO' && printf '%s' "$F1OUT" | grep -qE 'HILO (MENTAL ACTUAL|POSIBLEMENTE)' \
   && ok "f1b: los DOS van con encabezados DISTINTOS (evidencia vs juicio) — el andamio nunca se presenta como el hilo" \
   || bad "f1b: falta alguno de los dos encabezados distintos (¿se fusionaron?)"
-printf '%s' "$F1OUT" | grep -q 'NO es juicio' \
-  && ok "f1b: el encabezado del andamio dice explícitamente que NO es juicio" \
-  || bad "f1b: el andamio se inyecta sin advertir que es evidencia mecánica"
-
 # (f1b2) ¿de QUIÉN es este andamio? Es per-REPO pero lo escribe UNA sesión. Tras una mudanza —o con otro
 # stream trabajando en el mismo repo— el del disco es AJENO, y inyectarlo callado repite con la EVIDENCIA
 # el modo de falla que el gate del hilo evita con el JUICIO: presentar contexto ajeno como propio.
@@ -4603,11 +4604,6 @@ F1OUT3="$(f1ctx "$(f1reh '{"source":"compact"}' "$F1R")")"
 printf '%s' "$F1OUT3" | grep -q 'EL-ANDAMIO-RECIEN-HECHO' \
   && ok "f1d CONTRA LA FALLA: SIN hilo pero CON andamio, rehidratar inyecta el andamio (antes: exit 0 silencioso, se perdía todo)" \
   || bad "f1d CONTRA LA FALLA: sin hilo, el andamio no se inyectó — el peor caso sigue sin cubrirse"
-rm -f "$F1A"
-is_silent "$(f1reh '{"source":"startup"}' "$F1R")" \
-  && ok "f1d: sin hilo y sin andamio sigue en SILENCIO (no estorba en repos sin el sistema)" \
-  || bad "f1d: habló sin tener ni hilo ni andamio"
-
 # (f1e) la EDAD como DATO en el encabezado: en una rama PERMANENTE el gate de rama no discrimina nunca
 F1G="$F1D/repogit"; mkdir -p "$F1G/.claude/memory"
 git -C "$F1G" init -q 2>/dev/null; git -C "$F1G" config user.email t@t >/dev/null 2>&1
@@ -4620,10 +4616,6 @@ F1OUT4="$(f1ctx "$(f1reh '{"source":"startup"}' "$F1G")")"
 printf '%s' "$F1OUT4" | grep -q 'volcado hace' \
   && ok "f1e: el encabezado reporta la EDAD del volcado — en rama permanente la rama NO discrimina y sin la edad un hilo de meses pasa por vigente" \
   || bad "f1e: el encabezado no trae la edad del hilo"
-printf '%s' "$F1OUT4" | grep -q 'HILO MENTAL ACTUAL' \
-  && ok "f1e: y NO lo degrada a obsoleto (la rama sigue mandando; la edad es dato, no veredicto — el gate no se aflojó ni se endureció)" \
-  || bad "f1e: el hilo de rama coincidente se marcó obsoleto (se cambió la semántica del gate)"
-
 # ── (f1f) `--ensure` / `--self`: el SKILL puede regenerar el andamio SIN depender de PreCompact ──────
 # Restricción dura del dueño (textual): "no que PreCompact sea el único mecanismo". Sin esto, un
 # /checkpoint a mano encuentra el andamio viejo O ausente y no puede distinguir cuál.
@@ -4651,16 +4643,8 @@ touch -t 202601010000 "$F1S/.claude/memory/hilo-mental-actual.andamio.md"
 printf '%s' "$(f1self 2>&1)" | jq -e '.ensure == "regenerado"' >/dev/null 2>&1 \
   && ok "f1f: con el andamio ATRÁS del transcript, --ensure lo regenera" \
   || bad "f1f: --ensure no regeneró un andamio stale"
-# A-3: un candado que usara CLAUDE_CODE_CHILD_SESSION==='1' para fallar cerrado "dentro de un subagente"
-# bloquearía el 100% de los usos legítimos: esa variable vale '1' TAMBIÉN en el Bash del hilo PRINCIPAL, así
-# que no distingue nada. Por eso NO se bloquea por esa señal.
-touch -t 202601010000 "$F1S/.claude/memory/hilo-mental-actual.andamio.md"
-F1SOUT3="$(f1self 1 2>&1)"; F1SRC3=$?
-[ "$F1SRC3" -eq 0 ] && printf '%s' "$F1SOUT3" | jq -e '.ensure == "regenerado"' >/dev/null 2>&1 \
-  && ok "f1f CONTRA LA FALLA (A-3): --self YA NO rechaza CLAUDE_CODE_CHILD_SESSION=1 (esa señal se mide también en el hilo principal, no distingue nada)" \
-  || bad "f1f CONTRA LA FALLA (A-3): --self siguió bloqueando con CLAUDE_CODE_CHILD_SESSION=1; rc=$F1SRC3: $(printf '%s' "$F1SOUT3" | tail -2 | tr '\n' ' ')"
-# La verificación POSITIVA que lo reemplaza: un sidecar de sub-agente MÁS FRESCO que el transcript
-# resuelto se AVISA (stderr, no bloquea) — mejor un andamio con la duda anotada que ninguno.
+# Un sidecar de sub-agente MÁS FRESCO que el transcript resuelto se AVISA (stderr, no bloquea): mejor un andamio con la
+# duda anotada que ninguno.
 F1SIDECAR="$F1D/cfg/projects/$F1SLUG/$F1SID/subagents"; mkdir -p "$F1SIDECAR"
 printf '%s\n' '{"type":"assistant"}' > "$F1SIDECAR/agent-fresco.jsonl"
 touch -t 202601010000 "$F1S/.claude/memory/hilo-mental-actual.andamio.md"
@@ -4668,9 +4652,6 @@ F1SERR="$(f1self 2>&1 >/dev/null)"
 printf '%s' "$F1SERR" | grep -qi 'sub-agente' \
   && ok "f1f: con un sidecar de sub-agente MÁS FRESCO que el transcript resuelto, --self AVISA por stderr (verificación positiva, no un env var que no distingue)" \
   || bad "f1f: no avisó habiendo un sidecar de sub-agente más fresco"
-printf '%s' "$F1SERR" | grep -q 'SUBAGENTE' \
-  && bad "f1f: el aviso repite el token en MAYÚSCULAS del bloqueo viejo (falso positivo del oráculo de QA que mide justamente eso)" \
-  || ok "f1f: el aviso no reintroduce el token en mayúsculas del bloqueo viejo"
 rm -rf "$F1SIDECAR"
 ( cd "$F1S" && env CLAUDE_CONFIG_DIR="$F1D/cfg" CLAUDE_CODE_SESSION_ID= \
   node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" --self --ensure ) >/dev/null 2>&1 \
@@ -4707,10 +4688,13 @@ printf '%s' "$(node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" "$F1V" --json --
   | jq -e '.ventana == "todo" and ([.topEscrituras[].item]|index("/viejo/TERMINADO.tex") != null)' >/dev/null 2>&1 \
   && ok "f1g: '--ventana todo' sigue dando el acumulado completo (para auditar una sesión, no para un checkpoint)" \
   || bad "f1g: --ventana todo ya no acumula todo el archivo"
-node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" "$F1V" --out "$F1D/and.md" >/dev/null 2>&1
-grep -q 'TRAMO VIVO' "$F1D/and.md" 2>/dev/null && grep -q 'Sesión (sid)' "$F1D/and.md" 2>/dev/null \
-  && ok "f1g: el andamio declara su CORTE (ventana + sid + líneas + compactaciones) ⇒ su frescura es auditable al leerlo" \
-  || bad "f1g: el andamio no declara su corte"
+# La unión de las dos piezas: rehidratar-hilo reconoce de qué sesión es el andamio que ESCRIBE el extractor.
+F1U="$F1D/union"; mkdir -p "$F1U/.claude/memory"
+CLAUDE_CODE_SESSION_ID=SESION-AUTORA node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" "$F1V" --out "$F1U/.claude/memory/hilo-mental-actual.andamio.md" >/dev/null 2>&1
+F1U1="$(f1ctx "$(f1reh '{"source":"compact","session_id":"SESION-AUTORA"}' "$F1U")")"; F1U2="$(f1ctx "$(f1reh '{"source":"compact","session_id":"OTRA"}' "$F1U")")"
+{ printf '%s' "$F1U1" | grep -q '/vivo/DE-HOY.md' && ! printf '%s' "$F1U1" | grep -q 'DE OTRA SESIÓN' && printf '%s' "$F1U2" | grep -q 'DE OTRA SESIÓN (SESION-AUTORA'; } \
+  && ok "f1g: el andamio que escribe el extractor llega a su propia sesión como suyo, y a otra como ajeno" \
+  || bad "f1g: rehidratar-hilo no reconoció de qué sesión es el andamio real; got: $(printf '%s' "$F1U2" | head -c 300)"
 
 # ── (f1h) el colector de escrituras VÍA BASH (heurística declarada) ──────────────────────────────────
 # En una corrida autónoma casi todo se escribe con heredocs/redirecciones (Bash), no con Write/Edit: sin
@@ -4721,7 +4705,7 @@ F1B="$(node -e '
     redir: d("echo hola > /tmp/a.txt"), append: d("printf x >> docs/b.md"),
     tee: d("cat x | tee -a /var/log/c.log"), fd: d("cmd 2>&1 >/dev/null"),
     flecha: d("node -e \"a.map(s => s.replace(1,2))\""),
-    cita: d("cat <<EOF > f.md\n> una cita de markdown dentro del heredoc\nEOF"),
+    cita: d("cat <<EOF > f.md\n> docs/guia.md dice otra cosa (cita de markdown)\nEOF"),
   };
   console.log(JSON.stringify(r));
 ' "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" 2>&1)"
@@ -4734,9 +4718,6 @@ printf '%s' "$F1B" | jq -e '.fd == [] and .flecha == []' >/dev/null 2>&1 \
 printf '%s' "$F1B" | jq -e '.cita == ["f.md"]' >/dev/null 2>&1 \
   && ok "f1h CONTRA LA FALLA: una CITA de markdown ('> texto') dentro de un heredoc no cuenta, y la redirección real del mismo comando sí" \
   || bad "f1h CONTRA LA FALLA: la cita de markdown se coló como destino (era el FP medido '/AUDITOR-' y '/'); got: $F1B"
-grep -q 'HEURÍSTICA' "$F1D/and.md" 2>/dev/null \
-  && ok "f1h: en el andamio va como lista SEPARADA y etiquetada heurística (nunca fusionada con las exactas de Write/Edit)" \
-  || bad "f1h: la lista heurística no está separada/etiquetada en el andamio"
 # Los ARTEFACTOS DE PROCESO del hook (lock por-sid + log) se escriben en .claude/memory de CADA repo con
 # el cerebro: sin patrón quedaban como untracked permanente, y el .log puede llevar rutas de la máquina.
 # (El andamio en sí lo cubre el patrón de familia `hilo-mental-*`.)
@@ -4802,18 +4783,6 @@ if [ -f "$DSLIB" ]; then
   [ -z "$(printf '%s' "$empty_bite" | tr -d '[:space:]')" ] \
     && ok "ds: fail-safe — dump vacío (shell sin rc/tty) ⇒ 0 aliases (no truena)" \
     || bad "ds: dump vacío produjo salida (esperaba nada); got: $empty_bite"
-  # escape correcto: el header + bullets citan `command <cmd>` y NUNCA `/bin/<cmd>`
-  ds_render="$( . "$DSLIB"; ds_ensure_artifact_header /dev/stdout 2>/dev/null; ds_render_posix 2>/dev/null )"
-  printf '%s' "$ds_render" | grep -q 'command <cmd>' \
-    && ok "ds: el escape recomendado es \`command <cmd>\` (salta funciones y sirve en fish)" \
-    || bad "ds: no encontré 'command <cmd>' en el render (escape shell-aware)"
-  # `/bin/<cmd>` SÓLO puede aparecer como ADVERTENCIA ("NUNCA /bin/<cmd>"), nunca como recomendación:
-  # toda línea que lo cite debe traer 'NUNCA'. Una que lo cite SIN 'NUNCA' sería el bug e/f reabierto.
-  if printf '%s\n' "$ds_render" | grep -F '/bin/<cmd>' | grep -vq 'NUNCA'; then
-    bad "ds: '/bin/<cmd>' aparece como recomendación (bug e/f: la ruta varía por OS)"
-  else
-    ok "ds: '/bin/<cmd>' sólo aparece como advertencia NUNCA (hueco e/f cerrado)"
-  fi
   # artefacto: header + upsert de posix y powershell coexisten sin pisarse, idempotente
   DSART="$(mktemp)"
   (

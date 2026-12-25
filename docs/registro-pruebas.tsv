@@ -585,3 +585,46 @@ c45e3327d64a106b837e12ec2150f5e7d88ad252b461956c6be0f24a6b3ada14	m2f CONTRA LA F
 71ac6db29dbff80907834ebe22a5d0b38fa36a2f22613ba8b96104b9410c77cc	m2b-log: no quedó rastro de 'lanzado' en el log; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 2098e06a1b7205fcb7e7492f24eb3f4a968ffb35028f234b5558dd43ef252c33	m2b-log: node no registró su exit/andamio; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 ad91d2d532d4162a86692fdce73e9bea00540f520d4948b08d55ed2c2793478a	m2b-lock: el lock vivo no dejó 'omitido: lock' en el log; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ffb2c15721a363d1a8874dcf763707166e0806937c588032e8635ba1348504f6	f1a CONTRA LA FALLA: un hilo SIN '· rama <x>' PASÓ el contrato (rehidratar lo enterraría como obsoleto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+45c14ca51a9e927cab149340f5912f51cccf12b4336372931a94036582e41a61	f1a: un hilo bien formado NO pasó el contrato (falso positivo del verificador)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d14867dedff4e94adedfb1a95a69109d5c212a384fe5a680d5d87f7d95afce30	f1a: un hilo con fecha RELATIVA ('hoy') pasó el contrato	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+870a756f50d78a9259cf9d970e6fa69d289f566bda501928382a2b0595a575a2	f1-fresco: un hilo recién escrito falló la frescura (falso positivo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+aa7ef0ea3329ee30d9737db966145e465bbb363dba50d27559f50936f431d0ca	f1-fresco CONTRA LA FALLA: un hilo VIEJO (Write falló, mtime stale) PASÓ con 'fresco' (anotaría un checkpoint que no existió)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2304be074862e42ee3c463d6206c87cc7f9f7b4d5d69914e53c988904f0b1d2f	f1-fresco: la frescura se aplicó sin el flag (rompería el rehidratado de un hilo legítimamente viejo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4a84119995730324289529470e6b5b7ac92f712a6e979d6afc2226006eddfdb2	f1a: un §SIGUIENTE de más de 900 bytes pasó el contrato (en el preview queda cortado)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+52ba8dd2131240b841f0e2e7888095572bdf460165e626854b400f04f74347a9	f1a: rechazó el hilo por otra razón; got: $F1SL	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+d0a7d3c3dbc018b944b3d9e0caaf7433e687c24e2aba210eedb466919330c43f	f1a regresión A8: hilo_rama devolvió '$( . 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+abf3f57c2b41ca62de0af396db040a7b693bf986cf2f9ca5f7948015c6b09650	f1a: hilo_edad_legible dio '$( . 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c45a03bd7d7d8138b04398eb06abe6039f0a0831c2e5131836701def93f6daad	f1b CONTRA LA FALLA: el andamio fresco NO llegó al additionalContext — el lazo sigue abierto	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+250ad5c5bef3eba911ddaf8431339c7803d55338129944ff9577fa408c3ed7b9	f1b: al añadir el andamio se perdió el hilo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1826a6cc41232da14d62d9e26fb05b0f706abb00b4a95e367d160961c1721858	f1b: falta alguno de los dos encabezados distintos (¿se fusionaron?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+587667939599d9b8e0373fa60670715b98669f691cbfa16df430d7b5c4b45053	f1b2 CONTRA LA FALLA: el andamio ajeno se presentó como propio	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0d325010f3ac114cb77d9601b86c094e08057b84471f4fe889e3b6dc4eeaab80	f1b2: marcó como ajeno un andamio de la PROPIA sesión (falso positivo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1fb2dc991c46eb971add31674e69798bd89be224a6aa51aa32d9f7125ea3b3ef	f1c: se re-inyectó un andamio MÁS VIEJO que el hilo (gasta ventana dos veces)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5add2ddc00046ca28eadbfb3478e08efc14c37db7a15e778f52a8eedc92460d6	f1c: no se menciona el andamio existente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b143979e03fd98604074b49f0acebcab55b5c0ef18d0dbd864919c44cfaeb4ad	f1d CONTRA LA FALLA: sin hilo, el andamio no se inyectó — el peor caso sigue sin cubrirse	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8df3aea958f63f6f4933bbe5a85481df90788cdee6b4fcf3487e821e1f5c1a92	f1e: el encabezado no trae la edad del hilo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d78fd3e1aca69957062b2aa621476b504158499b7fa81d03ac902c5d0b48cd74	f1f CONTRA LA FALLA: --self --ensure no produjo el andamio (rc=$F1SRC): $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a4170520b6e81b17058efa370f9588dd1164b7dea51853ff379614550cf726ff	f1f: el andamio regenerado no trae el contenido esperado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+48d9f8bd0752c0cb60c5c61f3633da9325c5d54eb5802453e3e9afc60cd25315	f1f: --ensure regeneró de nuevo un andamio ya fresco (o no reportó el no-op); got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1b7184791200996fbbd79afaa9105a6b50f8822cb50835fd99a63a23311953ac	f1f: --ensure no regeneró un andamio stale	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ec71487cb63250f52ffeb4fb59db78138e9ad19e68d8325812e557540cb732c8	f1f: no avisó habiendo un sidecar de sub-agente más fresco	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+061cd0725efef45bd8a8fbd8299d3b08ad03476af6e22ab04bd8c09ec205a8cc	f1f: --self corrió sin CLAUDE_CODE_SESSION_ID (¿contra qué transcript?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2e0c02792b5c96454597faabd033ac86c4b9a81197dc1b69ff52a2b4167c9bc3	f1g CONTRA LA FALLA: el andamio sigue listando el trabajo de tramos ya compactados; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+97266dced8a603dfe28f2045a072dd9fcd8fb157cce5d393239ec50178c8637a	f1g: algún colector sigue acumulando desde antes del boundary; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+02697104c37fc752ce892793bb0077b8590f5a0e06aae207b3f58431a542c1fe	f1g: se perdió la contabilidad de los tramos previos; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f6227a1639d542ba35cd2fc5439262f971f72d1a3edaa2b7554649a2c870ce4d	f1g: --ventana todo ya no acumula todo el archivo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+82f0582bc726a6a187cdfa2c353fa4667aa06cd253dace2aae7779ac98275f18	f1g: rehidratar-hilo no reconoció de qué sesión es el andamio real; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+82885c939655503b8b643b3bbb6ee19ec65573ba7125edbef61039ac5baa5093	f1h: la heurística no cazó una redirección básica; got: $F1B	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+498cb6b9a30947862334a05d13f73f4d325c6b505fcbf308336d6ca35c0a4ea9	f1h CONTRA LA FALLA: falsos positivos de fd/flecha; got: $F1B	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d33d55cc956c3d55b4a854e2a9744acd22c9dd9d0f38aa5ccce886e7473cd05e	f1h CONTRA LA FALLA: la cita de markdown se coló como destino (era el FP medido '/AUDITOR-' y '/'); got: $F1B	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2df4d48dfc7ceba1bb52c496be458e7a363802725d030e1cc3fcdd9e4dd66324	f1i: .checkpoint-mecanico-<sid>.lock / .log NO están ignorados (untracked permanente en cada repo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+73b6bf0b6a2f37a57f8cd1884a785e3afc530a672d01cf79bc2f4abc485c871f	ds: no detectó el alias que sombrea un binario (ls/grep)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6f931391aaecac588fb53e4a81931161b085afd4a783791d1efdb33af891251c	ds: alias que NO sombrea (gs) se coló (hueco 'lista fija' reabierto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3be8098ecebc385a5734f29e73c1fe720a44fa9fd8e149cf0edb22c4eb79900c	ds: no parseó/filtró el formato fish (esperaba cat→bat)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dac75af84c993dbd7d3e2632c70ef056beedf8da90146e05525d7550d1c389ad	ds: fish alias que no sombrea (gs) se coló	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+58aa5aac85d17f8af543dfa4263ff51c8594bb5c8a85cbbc0f73ad9ca8f2371c	ds: dump vacío produjo salida (esperaba nada); got: $empty_bite	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a5a5bfc7903da7211366f725011223cefa60d2531806ddb4f57b96dfce8dbc8b	ds: artefacto con conteos inesperados (header=$nhdr posix=$npos ps=$nps; esperaba 1/1/1)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9a762022d0637f76ace70702e62db715f175c011661043640a2dc98a0e751f27	ds: el re-upsert no reemplazó el bloque posix	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+33ba9700c6a55159cf6f4375c0d1ecb10d6d1939d23b4d52d81f9041e490f967	ds: el bloque powershell se perdió al re-escribir posix	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0f8ccb347e6273c1982e69a5451dd4c673ac1453037a2b08b754a5e6fb316082	ds: no encuentro la lib $DSLIB	Q1-Q5,R1-R11,E1-E12	CONSERVAR	leido	2026-12-24
