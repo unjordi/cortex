@@ -810,3 +810,66 @@ dcd66e12e130c91541fbcaa692c04e5538fc2d7eec97277c14e9bb4e1f8aacbe	jq-roto: salió
 5568409d2e93d989a3809de6e8a576f4bdc11217ae41c6996557038b92b2d949	jq-roto: verificar-cerebro da por bueno un jq que no corre	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 d0cb1301fcf1c2a2daee38f2181f14f8d4e396ae99e9702d13f7e6c8d19a89b1	jq-roto: tras arreglar jq, reinstalar no cableó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 7487cc18905064b3295681bb8d89a2463f0b15df37aba28348b7e5d8f3f50928	widget macOS FALLÓ ante una lectura vieja: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+47145761e7f17db9e0b89c856794738642c6054d9a447d31de19850c72d48b57	g1: el instalador del cerebro a mano no mandó al widget:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4cc0dd16bacdada064e6ddeee4d177607067e45293f732f7c71d1bcd3a9df178	g1: calló (o mandó al widget) ante un deploy ajeno:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+67ed1d7895d403bd8eb80c29358bb257510ba2343079cd3f702c142cdca7eeaa	g1: el aviso bloqueó o no salió por additionalContext (rc=$rc)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+25f7ee177bfb816c2b9d3b5e92580bee74c34436c977f19f72ac0bc0c9fad0de	g1: avisó dentro de CI:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8fdf402ecaa7f319928491ecc398167721cfb69a5a9084eb1a8f5b819f14eb03	g1: calló por la bandera de otro subcomando:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+caf32afd242cb34ada68dcb52c1f4e584a1c219722de4a9e3d347d9c6beb4be7	g1: calló ante helm/kubectl con namespace o banderas:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+c56d48174ddf3bdf6b97cee9c06c518fbfbb9018e21c2f0aef8a1c8a5bc16dc0	g1: calló ante una ejecución envuelta:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+82dcf12816f2ee72dfde184329d8c6f44db2e76300d0cce460554c83d0ec3aff	g1: disparó sin que nada se instalara:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+ad0fa6cb0801cef269f5c4638d27e8f5ebfe9cd9a881f1569f54d108f8539dcd	g3: no persistió CLAUDE_SESSIONS_DRIVE activa	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f3dd356ae6579cd547ca9728c0be05ee1c70163959ce7a430ef6670a558132d7	g3: no persistió CLAUDE_SESSIONS_DEBOUNCE_MIN activa	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+02e574b0eb2532ddde68108994a433fb4373c1d5e16b21308e33ee90f52f6ebd	g3: sin la var activa perdió la guardada o inventó una	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+e8c49ebbfa00b08de3eb5de7444e79691c149135acdfba96f25f1dbcb6183c66	g5: núcleo generado marcado como sin prefijo (rc=$RC): $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+82475c807831b31cd5442e9154e6c2bfafd1ae2688ea9e97e03dc43b6375c6dd	g5: no señaló lo que falta en CLAUDE.md:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+c321368ae4883505a6ff19a41ff740953269bc81ca88439b26d45509141e2064	g5: no señaló una desviación de MEMORY.md:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+30eb79a24c98233bf85227d39f5bbdacf4798c72d58a16494b857687d535b749	g5: no señaló un hook retirado en la prosa:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f731c019dfb74064c782f44a6e6a4a05dc25609e5ef6b60d467de2162fcbc23a	g5: no cazó la memoria huérfana no-indexada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+02b4ec6133f01d856d455bff6d3b56ad526a9ee51b62bd99e05a2fe25a10a3ca	g5: flaggeó un *.local.md (no debería)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+822b7466b1cf7f70a85b98cf1026d3b770adbab1741d5f4781b87b14d4eb9607	g5: un WARN sin --strict no debía fallar (rc=$RC)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+a7cfddcb1ea346b4c9e6f585ae3b0e43167c7b5b2ef6d58b4b0590637ee87a0d	g5: --strict no falló con WARN (rc=$RC)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+72ec56fe7ff39cc45af3124386a66d10a3a97218bdac006286914d960119fc14	g5: no detectó el meta-repo (rc=$RC)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ca0e11ecd04750595b17dfe23743415f0ac006eb33dea3ea3f768e09de326104	g5: falso positivo en un cerebro sano (rc=$RC): $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+793ee4e1aac8307cc79e701a3a0f1780be14006d0bc9f2429432f4da9f4e71aa	g5: dio por indexada una memoria por el nombre de otra: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0dfdeafc3dddece333e34b1db9a2416ffbfe42d3747a595b828cef793e3b69ca	g2 re-anclaje: no se creó el jsonl nuevo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a8a14b3256dd16f9cd352cf21042b1468aa03d9c393492787e7149a71b1736a1	g2 re-anclaje: cwd no uniforme/incorrecto: $uniqcwd	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4261dd401eee83ba3ba30c31bb5179a57e9752f6dec48f0faf088effb2b062ec	g3 no-tail: quedó residuo en el slug viejo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fefeefbe5bcd9c3ebc4c8b11d7e20045f39ba53f699e9e4b2257519105d923f7	g3 no-tail: el move se llevó algo ajeno del slug compartido	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+67c8bfa6ead0e3e0f29a4b5ca2c58a73e2c867f0f49de79601f459ed410f2476	g9 colisión: movió o pisó una copia (rc=$rc)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8122b09cca7148fe569efff46d3066f5987de3b67802b5f218bf34f5d2069daa	g13 sidecar: el sidecar quedó huérfano en el slug viejo, o no llegó completo al nuevo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8537cdc63b958c3546b6d9bc38bc5dcfda35eb35b5da84f41c2a1abd077c8183	g13 sidecar: no reportó el no-op del sidecar: $out13	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bb86070d50e8d6febb63a6ac5f58e0f031a1110d57d0e9db33bc18d8baa6a2ba	g13 sidecar: el choque de sidecar dejó la mudanza a medias (rc=$rc)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+cd4ac100c57ce22c457682f89c15740453e637e9404ba0afa2f09fef149a78c7	s1 tie-break: no determinista o sin colisión (r1=$r1 r2=$r2)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+6b636b1dc68407ba675e7465052336890f1408b370d88b90edde230b22c8f686	s1b tie-break: ganó la copia MUERTA por mtime más fresco (r1b=$r1b, esperado -slug-viva)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+809e05ede81b617ce8a222e92337700c5ac61f46d159810c843b6b3d023448b3	s1c tie-break: ganó la copia CHICA por mtime más fresco (r1c=$r1c, esperado -slug-grande)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6fbcbbc6806fa070b698ff345494b5f6fbeb5a5a49e9df578649cb461d2c90ef	s2 freshness: --force pisó o no reportó (lc=$lc)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f4305fb905997d85f8652937c366c5b2b375e36e305b4d2abfe6aca533ce07e7	s2 freshness: --force-stale no pisó (lc2=$lc2)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d1fa146dfe7b86d83823f0bc3076da6dede4048e721f17bac410354e3b6802f4	s2 freshness: --force borró el rename local con el timestamp empatado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bfbc132b05eed4687361a37d6236d93a58c28a2e82401e6f59e761b7748a586d	s4 prune: no quedaron los 5 respaldos más recientes (quedaron $cnt: $(ls 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+771b256bfe43bfb6f8f599516c078d03575712de8b3aaddb01be1e4412bacf43	s6 cwdLines: r.cwdLines=$r_cwdlines, esperaba 2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a299986794c15aecf2283be1007de4619f299eceb9f08f491d1f77866fafda6e	s6 cwdLines: no se reprodujo el escenario (lines=$check_lines cwdLines=$check_cwdlines)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+702c9d15716a265ebff37dda72ccd68890ca42bb132236abe08c1a6a8aacbc1b	s6 cwdLines GUARD: NO abortó ante la corrupción de contenido (rc=$s6rc · out=${s6out:0:80})	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+51b022b185031e99ed426a40d9fadc94c22e1e80731ad133e87fb5bad526cfef	s6 cwdLines GUARD: el origen cambió tras el abort (PÉRDIDA DE DATOS)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2f293d11e90429a944227b18837c201a93af7c58225c48dbfca462a6569ae55e	s6 cwdLines GUARD: quedó residuo .part o un destino publicado tras el abort	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b1d7874ceb27a05c988cb156feb9232a348db924e8ca0ce6f5b4cc927db17ca8	s6 GUARD: publicó (o dejó a medias) una copia a la que le falta un renglón (rc=$s6rc)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+db0166fb1106aa92e6376487cc8bdc63bcc63ab3e6c77cba5c62eaf0c699d62d	s6 cwdLines CONTROL: la lib sana no completó el move	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+21ad50a6bf44f90a587f3a6e95c226f086fc932e991ee4138098a2ef0ea04f3f	sm1 slug: divergen (sin barra=$sm_a conBarra=$sm_b relativa=$sm_c harness=$sm_h)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7317ec7c95305cfe8aca23042e89233114fe1366478b0f59816865ba531f8bf0	sm1 slug: aceptó una ruta irresoluble y fabricó un slug	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+cb7cc1203ffae27cdaa6e7b6046ef5b9aa2a284d57d2103847024d4c517ce997	sm2 modo: quedó en $smmode (el resto del slug está en 600)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2bbfc2dccb3bbabc52f1b4c17a7a5208f2234b98335e5cf2d0d339eb1ea6adb8	sm2 tolerancia: se perdió/alteró la última línea truncada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7b3ba8b4c9f4f05ca48a2783d61f3ed1c93428c4eaa27f18b21ab58e2a5b1b6c	sm2 atomicidad: el destino no quedó solo con el transcript: $(ls 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+ab761d3b36caab84d07aa9730cf0328c4a51f76381cf0be2b2e55983a68c7a92	sm3 slug fantasma: no abortó ante un destino inexistente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a71d37f50b4b2e1c60c92ed02b1ea3e776e5f0a254e5c0ad34a3bd48677218fa	sm3 slug fantasma: --allow-missing-cwd no movió la sesión	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+dc8bc7f1e7d89213c64ea477aefa6254b6203fc22b66dfea617b2792688d5486	sm4 techo: un transcript sobre el techo no produce un mensaje explicativo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c76de30b2d58f04c43608d8f256f4d2b2fc4941947029f5612be8ef85c4ae8ab	sm4 techo: el barrido en streaming también topa con el techo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+31bf92c4db37693096481c7cdc44a097d9bf69a395af3ca69afe29a124f3b253	sm5 alias: el merge perdió alias	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6b0e5b60102901bff341fed50fc5cf97bd9f36fe7baac9d428d37f4cbd037036	sm5 alias: un JSON ilegible se pisó sin respaldo	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2f5a92fd939f9670304f384e0e04d73c064e0229be461de756268b4a2a2ededd	sm6 alias-lock: escrituras simultáneas perdieron claves (quedaron $n de 48)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f5ab8fabce611fbc58b835db1fbb2db612c5c4edb0f61783726c6985011ff5ea	sm6 alias-lock: con el lock ajeno tomado escribió o se lo robó (devolvió '$r')	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+a13b453c0edfeb4a023c05d63c5e1c3cfcf0f3c8d429480605ec3991b154aa60	sm6 alias-lock: un lock huérfano bloquea el mapa para siempre	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+HUECO	10	El aviso de instalar a mano callaba con la ruta entre comillas, con -n de otro subcomando, con helm/kubectl y namespace, y con envoltorios con banderas	arreglado	g1: calló por la bandera de otro subcomando	2026-12-24
+HUECO	10	verificar-firma-canonica exigía indexar y prefijar archivos que el repo ignora y los derivados del hilo	arreglado	g5: falso positivo en un cerebro sano	2026-12-24
+HUECO	10	verificar-firma-canonica daba por indexada una memoria porque otra empezaba con su nombre	arreglado	g5: dio por indexada una memoria	2026-12-24
+HUECO	10	session-move movía el transcript y abortaba después si el destino ya tenía sidecar	arreglado	g13 sidecar: el choque de sidecar	2026-12-24
+HUECO	10	session-import --force borraba renglones que solo tenía la copia local, con el timestamp empatado	arreglado	s2 freshness: --force borró el rename local	2026-12-24
