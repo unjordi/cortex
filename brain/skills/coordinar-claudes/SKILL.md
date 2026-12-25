@@ -28,7 +28,7 @@ $S/despertar-master.sh --cerrar <nombre>              # cierra su proceso claude
 ```
 - **Resuelve desde el transcript** `~/.claude/projects/<slug>/<id>.jsonl`, no desde `masters.json`.
   - **Nombre:** el último `customTitle`, sin el sufijo ` (N)`.
-  - **cwd:** el último `cwd`. Si es un worktree enlazado, usa el toplevel del principal.
+  - **cwd = su CASA:** el repo donde vive su transcript (el slug); si no se puede resolver, la del roster local. El último `cwd` registrado no decide: puede ser un worktree o una carpeta ya borrada. De un worktree enlazado sube al toplevel del principal.
   - **Vida:** mtime menor a `DESPERTAR_VIVA_MIN` (15 min por default), un `screen` con su nombre, o un proceso `claude` retomado por su id o por su título (`--resume <id>`, `--resume=<id>`, `--resume [--flags] <título>`). Con cualquiera de las señales, no se relanza. Con `--mensaje` no cuenta la edad del transcript: solo proceso o screen.
   - **Procesos:** solo cuenta un proceso cuyo ejecutable (argv[0]) es `claude`, leído con `ps`. Así nunca se cuenta a sí mismo ni a un bash/grep que lleve el patrón en su línea de comando. Nada de `pgrep -f`/`pkill -f` para esto: se matchean solos, y en macOS `pgrep -f` no ve los argumentos de algunos procesos.
   - **Gana el transcript más reciente** cuando hay varios con el mismo nombre.

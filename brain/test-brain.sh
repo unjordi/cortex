@@ -8481,6 +8481,26 @@ SH
     ok "despertar-master: (worktree-resolve) git worktree no disponible en el entorno de test — se omite"
   fi
 
+  # CASA: se retoma en el repo donde vive el transcript, no en el último cwd que quedó registrado
+  DMP="$(cd "$DMROOT" && pwd -P)"; r=""
+  casa_caso() {  # <nombre> <carpeta del slug> <cwd registrados, en orden> → la casa que resuelve
+    local _d="$PROJ/$(printf '%s' "$2" | sed 's/[^a-zA-Z0-9]/-/g')" _c; mkdir -p "$_d"; : > "$_d/$1.jsonl"
+    printf '{"customTitle":"%s-master"}\n' "$1" >> "$_d/$1.jsonl"; shift 2
+    for _c in "$@"; do printf '{"cwd":"%s"}\n' "$_c" >> "$_d/$_n.jsonl"; done
+    _dm --lista | sed -n "s/^$_n-master  *[^ ]*  *[^ ]*  *//p"; }
+  mkdir -p "$DMP/casa uno/.x" "$DMP/otra"; git -C "$DMP/casa uno" init -q
+  _n=c1; [ "$(casa_caso c1 "$DMP/casa uno" "$DMP/casa uno" "$DMP/otra")" = "$DMP/casa uno" ] || r="$r [último cwd en otra tarea]"
+  _n=c2; [ "$(casa_caso c2 "$DMP/casa uno" "$DMP/casa uno" "$DMP/casa uno/.x/borrado")" = "$DMP/casa uno" ] || r="$r [último cwd borrado]"
+  _n=c3; [ "$(casa_caso c3 "$DMP/no-registrada" "$DMP/casa uno/.x/borrado/a")" = "$DMP/casa uno" ] || r="$r [solo un worktree borrado]"
+  printf '{"masters":[{"id":"c4","name":"c4-master","target":"%s"}]}\n' "$DMP/casa uno" > "$DMROOT/masters.json"
+  _n=c4; [ "$(CLAUDE_CONFIG_DIR="$DMROOT" casa_caso c4 "$DMP/no-registrada" "$DMP/otra")" = "$DMP/casa uno" ] || r="$r [la del roster]"
+  _n=c6; [ "$(casa_caso c6 "$DMP/casa uno")" = "$DMP/casa uno" ] || r="$r [sin cwd: el de otra sesión del mismo repo]"
+  _n=c7; [ "$(casa_caso c7 "$DMP/vacia")" = '(sin cwd)' ] || r="$r [sin cwd ni hermanas: tomó otra cosa por carpeta]"
+  [ -z "$r" ] && ok "despertar-master: retoma a cada master en su casa, no en el último cwd" || bad "despertar-master: no lo retoma en su casa:$r"
+  git -C "$DMP/casa uno" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i; git -C "$DMP/casa uno" worktree add -q "$DMP/wt esp" -b wte 2>/dev/null
+  _n=c5; [ "$(casa_caso c5 "$DMP/wt esp" "$DMP/wt esp")" = "$DMP/casa uno" ] \
+    && ok "despertar-master: de un worktree sube al repo principal aunque la ruta lleve espacios" || bad "despertar-master: no subió del worktree a un repo con espacios en la ruta"
+
   # doble lanzamiento: un master IDLE por mtime pero YA corriendo en screen NO se relanza (evita un 2º
   # escritor sobre su transcript). Antes el mtime era la ÚNICA señal → relanzaba sobre el mismo id.
   : > "$SESSF"; : > "$SCREENLOG"
@@ -9050,6 +9070,9 @@ o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'bash test-suma.sh | tail -n
 o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'true' -- no-existe.sh 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ok "contraprueba: un archivo de prueba inexistente es error de uso (sale 2)" \
   || bad "contraprueba: archivo inexistente rc=$rc (esperaba 2): $o"
+r=""; for c in 'no-existe-este-comando' 'bash no-existe.sh | tail -n 5'; do bash "$CPB_SH" --repo "$CPB" --base base --cmd "$c" -- test-suma.sh >/dev/null 2>&1; rc=$?; [ "$rc" = 2 ] || r="$r [$c: rc=$rc]"; done
+[ -z "$r" ] && ok "contraprueba: un comando que no se pudo ejecutar no cuenta como rojo (sale 2)" \
+  || bad "contraprueba: dio por contraprueba un comando que nunca corrió:$r"
 [ "$(git -C "$CPB" worktree list | wc -l | tr -d ' ')" = 1 ] \
   && ok "contraprueba: no deja worktrees montados" \
   || bad "contraprueba: dejó worktrees: $(git -C "$CPB" worktree list)"
