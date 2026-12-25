@@ -69,7 +69,7 @@ if [ -f "$MANIFEST" ]; then
     total=$((total+1))
     [ -f "$HOOKS_DIR/$name.sh" ] || { badln "hook sin instalar: $name.sh (falta en $HOOKS_DIR)"; faltan_sh=$((faltan_sh+1)); }
     if [ -f "$GSET" ] && command -v jq >/dev/null 2>&1; then
-      grep -qF "$name.sh" "$GSET" 2>/dev/null || { badln "hook NO cableado en settings.json: $name"; faltan_wire=$((faltan_wire+1)); }
+      grep -qE "(^|[^A-Za-z0-9._-])$name\.sh" "$GSET" 2>/dev/null || { badln "hook NO cableado en settings.json: $name"; faltan_wire=$((faltan_wire+1)); }
     fi
   done < "$MANIFEST"
   [ "$faltan_sh" = 0 ]   && okln "los $total hooks {global,both} del MANIFEST están instalados en $HOOKS_DIR"

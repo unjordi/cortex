@@ -5206,6 +5206,31 @@ rm -rf "$FAKEHOME2"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
+echo "== (hook-propio) un hook del usuario con nombre parecido, o en la misma entrada, no se confunde con uno del cerebro =="
+HPH="$(mktemp -d "${TMPDIR:-/tmp}/brain-hp.XXXXXX")"; mkdir -p "$HPH/.claude/hooks"; HPS="$HPH/.claude/settings.json"
+HPMIO='bash "$HOME/.claude/hooks/mi-proteger-arbol.sh"'; HPHER='bash /x/hermano-propio.sh'
+jq -n --arg c "$HPMIO" '{hooks:{PreToolUse:[{matcher:"Write",hooks:[{type:"command",command:$c}]}]}}' > "$HPS"
+hp_n() { jq -r --arg c "$1" '[.hooks[]?[]?.hooks[]?|select(.command==$c)]|length' "$HPS" 2>/dev/null; }
+HOME="$HPH" bash "$INSTALLER" >/dev/null 2>&1
+[ "$(hp_n 'bash "$HOME/.claude/hooks/proteger-arbol.sh"')" = 1 ] \
+  && ok "hook-propio: con un mi-proteger-arbol.sh del usuario, el proteger-arbol del cerebro SÍ se cablea" \
+  || bad "hook-propio: el proteger-arbol del cerebro quedó sin cablear por un hook ajeno de nombre parecido"
+[ "$(jq -r --arg c "$HPMIO" '.hooks.PreToolUse[]|select(any(.hooks[];.command==$c))|.matcher' "$HPS")" = Write ] \
+  && ok "hook-propio: instalar no le cambia el matcher al hook del usuario" || bad "hook-propio: instalar alteró el matcher del hook del usuario"
+# verificar-cerebro: quitar el cableado del cerebro deja solo el parecido → debe reportar que falta
+jq --arg c 'bash "$HOME/.claude/hooks/proteger-arbol.sh"' '.hooks.PreToolUse |= map(select(all(.hooks[];.command!=$c)))' "$HPS" > "$HPS.t" && mv "$HPS.t" "$HPS"
+HOME="$HPH" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." bash "$HPH/.claude/hooks/verificar-cerebro.sh" 2>&1 | grep -q 'NO cableado.*proteger-arbol' \
+  && ok "hook-propio: verificar-cerebro reporta que falta proteger-arbol aunque haya uno parecido" || bad "hook-propio: verificar-cerebro da por cableado a proteger-arbol por uno parecido"
+HOME="$HPH" bash "$INSTALLER" >/dev/null 2>&1
+jq --arg c "$HPHER" '(.hooks.PreToolUse[]|select(any(.hooks[];.command|test("fondo-por-tiempo")))|.hooks) += [{type:"command",command:$c}]' "$HPS" > "$HPS.t" && mv "$HPS.t" "$HPS"
+HOME="$HPH" bash "$SCRIPT_DIR/uninstall-brain.sh" >/dev/null 2>&1
+[ "$(jq -c '[.hooks[]?[]?.hooks[]?.command]|sort' "$HPS")" = "$(jq -nc --arg a "$HPMIO" --arg b "$HPHER" '[$a,$b]|sort')" ] \
+  && ok "hook-propio: desinstalar quita los del cerebro y deja los dos del usuario" \
+  || bad "hook-propio: desinstalar no dejó exactamente los hooks del usuario: $(jq -c '[.hooks[]?[]?.hooks[]?.command]' "$HPS")"
+rm -rf "$HPH"
+
+# ─────────────────────────────────────────────────────────────────────────────
+echo ""
 echo "== (a3-pr) proteger-ramas: A3 — un POST de protección fallido → rc≠0 y NO miente 'aplicada' =="
 # ANTES (set +e) el script hacía DELETE+POST a ciegas; si el POST fallaba, la rama quedaba DESPROTEGIDA y el
 # script igual decía "norma de ramas aplicada" + exit 0. Fix A3: verifica el POST, exit≠0 y mensaje honesto.
@@ -5887,6 +5912,14 @@ if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
   [ "$_a6ov" = "true,30" ] \
     && ok "a6-overage EFECTO: el jq de src/bin/cortex-fetch emite extra_usage.enabled=true/util=30 con overage en \$usage (antes ausente → limite-gasto false-deny)" \
     || bad "a6-overage EFECTO: el fetch de Linux no emitió extra_usage correctamente (got '$_a6ov')"
+  # Los límites por modelo que pintan los widgets de Mac y KDE salen de weekly.by_model: los DOS fetches lo escriben.
+  _A6_USAGE_MOD='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[{"kind":"weekly_all","percent":40,"severity":"normal"},{"kind":"weekly_scoped","percent":49,"severity":"warning","resets_at":"2026-10-28T14:00:00.123+00:00","scope":{"model":{"display_name":"Fable"}}}]}'
+  for _fm in "$A6LF" "$A6MF"; do
+    _g6="$(_a6run "$_fm" "$_A6_USAGE_MOD" '[.weekly.severity]+(.weekly.by_model|map(.model,.percent,.resets_at,.severity))|map(tostring)|join(",")')"
+    [ "$_g6" = "normal,Fable,49,2026-10-28T14:00:00Z,warning" ] \
+      && ok "a6-modelo $(printf '%s' "$_fm" | sed 's|.*/\([^/]*/bin/[^/]*\)$|\1|'): el snapshot trae el límite de cada modelo para el widget" \
+      || bad "a6-modelo $_fm: weekly.by_model = '$_g6' (esperaba normal,Fable,49,2026-10-28T14:00:00Z,warning)"
+  done
   # (a6-shell) el cálculo de SHELL REAL_WEEK_START (que alimenta el `ccusage daily --since`) DEBE dar un día
   # YYYY-MM-DD = resets_at−7d, en la plataforma REAL — el a6-regla de arriba solo ejercita el jq, no este tramo
   # de shell. Falla contra edf7633 en macOS: las opciones `-v` de BSD date iban DESPUÉS de la fecha → `date`
