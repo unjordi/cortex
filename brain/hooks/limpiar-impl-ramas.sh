@@ -107,10 +107,15 @@ _join() { [ -z "$2" ] && printf '%s' "$3" || printf '%s%s%s' "$2" "$1" "$3"; }
 # trabajo. Ahora se exige CONTAINMENT: el SHA remoto debe ser ANCESTRO del tip LOCAL (capturado ANTES del
 # `branch -D`, cuando la rama local todavía resuelve). Si no se puede confirmar (objeto ausente, sin red,
 # remota adelantada) → NO se borra, y se dice por qué.
+#
+# El servidor se consulta por el nombre COMPLETO (refs/heads/<rama>): `ls-remote --heads <remoto> feat/x` contesta también
+# otro/feat/x. Y se borra solo si la rama sigue en el commit que se evaluó (--force-with-lease): lo que alguien suba entre
+# la consulta y el borrado no se pierde.
+_borrar_remota() { git -C "$ROOT" push --force-with-lease="refs/heads/$2:$3" "$1" ":refs/heads/$2" >/dev/null 2>&1; }  # remoto · rama · sha evaluado
 barrer_remota() {  # $1 = rama zombie   $2 = nombre del remoto   $3 = SHA del tip LOCAL (antes de -D)
   local br="$1" remoto="$2" local_sha="$3" rout rc rsha
   [ -n "$remoto" ] || return 0
-  rout="$(_git_acotado "$LS_REMOTE_TIMEOUT" ls-remote --heads "$remoto" "$br" 2>/dev/null)"; rc=$?
+  rout="$(_git_acotado "$LS_REMOTE_TIMEOUT" ls-remote --heads "$remoto" "refs/heads/$br" 2>/dev/null)"; rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "  (remota $remoto/$br: no se pudo consultar — ¿sin red/permiso? NO se borra)"
     return 0
@@ -124,10 +129,10 @@ barrer_remota() {  # $1 = rama zombie   $2 = nombre del remoto   $3 = SHA del ti
     return 0
   fi
   if [ "$DRY" = 1 ]; then echo "  [dry] remota contenida en el tip local → borraría: $remoto/$br"; return 0; fi
-  if git -C "$ROOT" push "$remoto" --delete "$br" >/dev/null 2>&1; then
+  if _borrar_remota "$remoto" "$br" "$rsha"; then
     echo "  remota borrada: $remoto/$br"
   else
-    echo "  (remota $remoto/$br cuelga pero no se pudo borrar — ¿sin red/permiso? se omite)"
+    echo "  (remota $remoto/$br cuelga pero no se pudo borrar — ¿sin red/permiso, o alguien acaba de subirle algo? se omite)"
   fi
 }
 
@@ -248,7 +253,7 @@ if [ "${LIMPIAR_RAMAS_SIN_REMOTAS:-0}" != 1 ]; then
           echo "  [dry] remota sin local, integrada (señal $BZ_RRAZON) → borraría: $rref"; rem_borradas=$((rem_borradas+1))
         else
           eval_sha="$(git -C "$ROOT" rev-parse "$rref" 2>/dev/null || true)"
-          live_out="$(_git_acotado "$LS_REMOTE_TIMEOUT" ls-remote --heads "$remoto" "$br" 2>/dev/null)"; live_rc=$?
+          live_out="$(_git_acotado "$LS_REMOTE_TIMEOUT" ls-remote --heads "$remoto" "refs/heads/$br" 2>/dev/null)"; live_rc=$?
           live_sha="$(printf '%s' "$live_out" | awk '{print $1; exit}')"
           if [ "$live_rc" -ne 0 ]; then
             echo "  (remota $rref: no se pudo consultar — ¿sin red/permiso? NO se borra)"
@@ -256,10 +261,10 @@ if [ "${LIMPIAR_RAMAS_SIN_REMOTAS:-0}" != 1 ]; then
             echo "  (remota $rref ya no existe en el servidor — nada que borrar)"
           elif [ -z "$eval_sha" ] || [ "$live_sha" != "$eval_sha" ]; then
             echo "  (remota $rref AVANZÓ desde el último fetch → NO se borra: solo se borra la punta evaluada)"
-          elif git -C "$ROOT" push "$remoto" --delete "$br" >/dev/null 2>&1; then
+          elif _borrar_remota "$remoto" "$br" "$live_sha"; then
             rem_borradas=$((rem_borradas+1)); echo "  remota sin local borrada (señal $BZ_RRAZON): $rref"
           else
-            echo "  (remota $rref cuelga pero no se pudo borrar — ¿sin red/permiso? se omite)"
+            echo "  (remota $rref cuelga pero no se pudo borrar — ¿sin red/permiso, o alguien acaba de subirle algo? se omite)"
           fi
         fi
       else
