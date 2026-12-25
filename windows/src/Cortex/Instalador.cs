@@ -115,7 +115,8 @@ internal static class Instalador
     {
         try
         {
-            string inicio = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            // Create: sin él, una carpeta que aún no existe sale "" y el acceso directo cae en el directorio actual.
+            string inicio = Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.Create);
             foreach (string v in new[] { "Claude Quota.lnk", "Claude Brain.lnk" }) File.Delete(Path.Combine(inicio, v));
             dynamic ws = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
             dynamic l = ws.CreateShortcut(Path.Combine(inicio, "Cortex.lnk"));
