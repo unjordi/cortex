@@ -6,6 +6,9 @@ entrada de aquí en vez de escribirla a mano.
 - **`pre-tool-use.json` y `post-tool-use.json`:** `claude --settings <temporal>` con un hook que guarda su stdin (`cat > archivo`),
   en una carpeta sin `.claude/` ni git, solo con la herramienta Bash y sin MCP, modelo Haiku; un turno que corre `true`. Son del
   mismo uso de la herramienta y traen el mismo `tool_use_id`.
+- **`stop.json`, `stop-loop.json`, `stop-loop-intervalo.json` y `stop-recordatorio.json`:** el fin de un turno sin nada programado,
+  con un `ScheduleWakeup` pendiente (`loop: true`), con un `/loop 30m` (`recurring: true`) y con un `CronCreate` de una sola vez
+  (ninguno de los dos). Lo capturado en cada caso es `session_crons`; el resto del evento es el de `stop.json`, que trae los mismos campos.
 - **Sustituido** (el repo es público): `session_id`, `prompt_id` y `tool_use_id` por identificadores de relleno (el
   `tool_use_id`, por el mismo en los dos), y las rutas del home y de la carpeta por `/Users/ana` y `/Users/ana/repo`. Lo demás
   está tal cual, con sus campos y su orden.

@@ -56,6 +56,7 @@ if [ -n "$sid" ] && mkdir -p "$AVISO_D" 2>/dev/null; then
   find "$AVISO_D" -type f -mtime +14 -delete 2>/dev/null || true
   AVISO_F="$AVISO_D/$sid"
 fi
+command -v cortex_loop_anota >/dev/null 2>&1 && cortex_loop_anota "$input" "$STATE" "$sid"
 
 # MEDICIÓN de ctx + GOV: en la lib COMPARTIDA medir-contexto.sh (fuente ÚNICA, la misma que usa el Stop hook
 # forzar-checkpoint → no pueden divergir). Setea mc_ctx/mc_window/mc_acw/mc_ac_enabled/mc_gov/mc_govsrc; return
@@ -70,9 +71,9 @@ ctx="$mc_ctx"; WINDOW="$mc_window"; ACW="$mc_acw"; ac_enabled="$mc_ac_enabled"; 
 # NO se gotea por-5%: silencio bajo ALTO; UN disparo al cruzar ALTO; UNA escalada al cruzar CRÍTICO. Los
 # umbrales se expresan como % de GOV (el punto real), no del 1M pelón, y son ajustables por env para tests.
 HIGH_PCT="${AVISO_CONTEXTO_HIGH_PCT:-80}"
-CRIT_PCT="${AVISO_CONTEXTO_CRIT_PCT:-92}"
+CRIT_PCT="${AVISO_CONTEXTO_CRIT_PCT:-90}"
 case "$HIGH_PCT" in ''|*[!0-9]*) HIGH_PCT=80 ;; esac
-case "$CRIT_PCT" in ''|*[!0-9]*) CRIT_PCT=92 ;; esac
+case "$CRIT_PCT" in ''|*[!0-9]*) CRIT_PCT=90 ;; esac
 
 pctw=$(( ctx * 100 / GOV ))
 band=0
@@ -248,6 +249,10 @@ if [ "$fire_ctx" -eq 1 ]; then
   else
     head="📊 Contexto ~${pctw}% de ${den} (${ctxk}K) — cerca del compact."
     order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). Haz /checkpoint (el hilo en prosa NECESITA modelo) y considera /compact: ${corte}. Deja el \`/compact <instrucciones>\` en el texto de tu respuesta, en un bloque de código (dentro de una pregunta no se puede copiar); luego pregúntale con AskUserQuestion si compacta ya y detente."
+  fi
+  # Con un loop activo compactar es cosa del loop: checkpoint y seguir. Con el auto-compact apagado nadie compactaría: aviso normal.
+  if [ "$ac_enabled" = "true" ] && command -v cortex_loop_activo >/dev/null 2>&1 && cortex_loop_activo "$STATE" "$sid"; then
+    order="🔁 Hay un loop activo. Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md. Invoca la skill checkpoint (COMPLETO) y SIGUE con el loop: el auto-compact entra solo y el loop retoma. No entregues /compact, no le preguntes al usuario si compacta y no te detengas por esto."
   fi
   # Dato extra sin mentir: cuando GOV = autoCompactWindow, la ventana del modelo va como referencia; cuando
   # GOV = la del modelo pero hay un ACW seteado con el auto-compact APAGADO, se aclara por qué ACW no gobierna.
