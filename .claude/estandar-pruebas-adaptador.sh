@@ -7,10 +7,12 @@ _TB="brain/test-brain.sh"
 
 adaptador_sdk() { bash --version 2>/dev/null | head -1; }
 
-# UN solo proyecto de pruebas: toda la batería. Entradas de huella = la suite + lo que de verdad prueba
-# (los hooks y las libs/skills .sh). test-brain aísla lo suyo (FAKEHOME/sandbox) → no toca el entorno (0).
+# UN solo proyecto de pruebas: toda la batería. Entradas de huella = todos los archivos del repo, también los que aún no
+# están en git: la suite prueba hooks, skills, instaladores, widgets, documentación y fixtures, y una lista a mano deja fuera
+# alguno. test-brain aísla lo suyo (FAKEHOME/sandbox) → no toca el entorno (0).
 adaptador_listar_proyectos() {
-  printf 'test-brain\tbash %s\t%s\t0\n' "$_TB" 'brain/test-brain.sh brain/hooks/*.sh brain/skills/*/*.sh'
+  printf 'test-brain\tbash %s\t%s\t0\n' "$_TB" \
+    "$(git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && printf '%s ' "$f"; done)"
 }
 
 # Una prueba = un `bad "<desc>"` (cada aserto tiene exactamente uno; su `ok` puede ir en otro renglón).

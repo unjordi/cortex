@@ -258,53 +258,52 @@ printf 'adaptador_listar_pruebas() { :; }\n' > "$RPDIR/vacio.sh"
 bash "$SONDA" --frenar --adaptador "$RPDIR/vacio.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
   && bad "registro: adaptador vacío dio verde (0 pruebas debía ser error)" || ok "registro · adaptador que lista NADA → error, no verde"
 
-# correr-pruebas · caché por proyecto
-RRC="$RPDIR/cache"; RSRC="$RPDIR/src"; mkdir -p "$RSRC"
-printf 'linea-a\nlinea-b\n' > "$RSRC/f1.txt"; printf 'linea-c\n' > "$RSRC/f2.txt"
-cat > "$RPDIR/radap.sh" <<RA
-adaptador_sdk() { echo "toy 1.0"; }
-adaptador_listar_proyectos() { printf 'P\ttrue\t$RSRC/f1.txt $RSRC/f2.txt\t0\n'; }
-RA
-_rprun() { bash "$RUNNER" --adaptador "$RPDIR/radap.sh" --cache-dir "$RRC" 2>&1; }
-_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · 1ª corrida → corre" || bad "correr-pruebas: 1ª no corrió"
-_rprun | grep -q '0 corridos · 1 omitidos' && ok "correr-pruebas · 2ª sin cambios → omite (verde)" || bad "correr-pruebas: 2ª no omitió"
-printf 'linea-a\nlinea-B-cambiada\n' > "$RSRC/f1.txt"
-_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · cambia un archivo → vuelve a correr" || bad "correr-pruebas: cambio no re-corrió"
-# antes de un release se corre TODO, aunque ya haya pasado
-bash "$RUNNER" --completa --adaptador "$RPDIR/radap.sh" --cache-dir "$RRC" 2>&1 | grep -q '1 corridos · 0 omitidos' \
-  && ok "correr-pruebas · --completa → corre lo que ya estaba en verde" || bad "correr-pruebas: --completa omitió algo"
-# un proyecto que FALLA: sale en rojo, y sigue en rojo la segunda vez (no quedó guardado como verde)
-printf "adaptador_sdk() { echo 'toy 1.0'; }\nadaptador_listar_proyectos() { printf 'F\\tfalse\\t$RSRC/f1.txt\\t0\\n'; }\n" > "$RPDIR/radap-falla.sh"
-_rpf() { bash "$RUNNER" --adaptador "$RPDIR/radap-falla.sh" --cache-dir "$RRC/falla" >"$RPDIR/falla.out" 2>&1; }
-_rpf; rc1=$?; _rpf; rc2=$?
-{ [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && grep -q '1 fallidos' "$RPDIR/falla.out"; } \
-  && ok "correr-pruebas · proyecto que falla → rojo, y rojo otra vez (no se guarda como verde)" || bad "correr-pruebas: un proyecto que falla dio verde; rc=$rc1/$rc2 got: $(cat "$RPDIR/falla.out")"
-# reordenar: la MISMA unión de líneas en otra distribución de archivos → debe re-correr (#1: ordena nombres, no contenido)
-_rprun >/dev/null 2>&1
-printf 'linea-a\nlinea-B-cambiada\nlinea-c\n' > "$RSRC/f1.txt"; : > "$RSRC/f2.txt"
-_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · reordenar una línea entre archivos → re-corre" || bad "correr-pruebas: reordenar conservó el verde viejo"
-# toca entorno → nunca se omite
-cat > "$RPDIR/radap-env.sh" <<RA
-adaptador_sdk() { echo "toy 1.0"; }
-adaptador_listar_proyectos() { printf 'E\ttrue\t$RSRC/f1.txt\t1\n'; }
-RA
-bash "$RUNNER" --adaptador "$RPDIR/radap-env.sh" --cache-dir "$RRC" >/dev/null 2>&1
-bash "$RUNNER" --adaptador "$RPDIR/radap-env.sh" --cache-dir "$RRC" 2>&1 | grep -q '1 corridos · 0 omitidos' \
-  && ok "correr-pruebas · proyecto que toca entorno NUNCA se omite" || bad "correr-pruebas: el de entorno se omitió"
-# entrada sin archivos → error (no se cachea)
-cat > "$RPDIR/radap-vacio.sh" <<RA
-adaptador_sdk() { echo "toy 1.0"; }
-adaptador_listar_proyectos() { printf 'V\ttrue\t$RPDIR/no-existe-ABCXYZ.none\t0\n'; }
-RA
-bash "$RUNNER" --adaptador "$RPDIR/radap-vacio.sh" --cache-dir "$RRC" >/dev/null 2>&1 \
-  && bad "correr-pruebas: entrada sin archivos dio verde (debía ser error)" || ok "correr-pruebas · entrada de huella sin archivos → error (no cachea)"
-# sin SDK conocido → no guarda marca (se re-corre siempre)
-cat > "$RPDIR/radap-nosdk.sh" <<RA
-adaptador_listar_proyectos() { printf 'S\ttrue\t$RSRC/f1.txt\t0\n'; }
-RA
-bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" >/dev/null 2>&1
-bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" 2>&1 | grep -q '1 corridos · 0 omitidos' \
-  && ok "correr-pruebas · sin SDK conocido → no cachea (ante la duda, se corre)" || bad "correr-pruebas: sin SDK cacheó igual"
+# correr-pruebas · quien ya corrió su batería y no cambió nada no la vuelve a esperar; ante cualquier duda, corre. Cada
+# corrida del comando deja una línea en "veces"; rp_corre dice cuántas dejó esta vez.
+RSRC="$RPDIR/src"; mkdir -p "$RSRC"; printf 'linea-a\nlinea-b\n' > "$RSRC/f1.txt"; printf 'linea-c\n' > "$RSRC/f2.txt"
+rp_adap() { printf 'adaptador_sdk() { %s; }\nadaptador_listar_proyectos() { cat <<"L"\n%s\nL\n}\n' "${RPSDK-echo toy 1.0}" "$2" > "$RPDIR/$1.sh"; }
+rp() { local a="$1"; shift; bash "$RUNNER" --adaptador "$RPDIR/$a.sh" --cache-dir "$RPDIR/cache/$a" "$@" 2>&1; }
+rp_corre() { : > "$RPDIR/veces"; rp "$@" >/dev/null; wc -l < "$RPDIR/veces" | tr -d ' '; }
+RPC="echo . >> $RPDIR/veces"
+rp_adap normal "P	$RPC	$RSRC/f1.txt $RSRC/f2.txt	0"
+rp1="$(rp_corre normal)"; rp2="$(rp_corre normal)"; rpsal="$(rp normal)"
+[ "$rp1 $rp2" = "1 0" ] && printf '%s' "$rpsal" | grep -q '1 omitidos' && ok "correr-pruebas · la primera vez corre; si nada cambió, la segunda la omite y lo dice" || bad "correr-pruebas: corridas $rp1 y $rp2 (debían ser 1 y 0), o no dijo que omitió: $rpsal"
+printf 'linea-a\nlinea-B-cambiada\n' > "$RSRC/f1.txt"; rp1="$(rp_corre normal)"
+[ "$rp1" = 1 ] && ok "correr-pruebas · cambió un archivo → vuelve a correr" || bad "correr-pruebas: cambió un archivo y no corrió"
+rp1="$(rp_corre normal --completa)"
+[ "$rp1" = 1 ] && ok "correr-pruebas · --completa corre lo que ya estaba en verde" || bad "correr-pruebas: --completa omitió algo"
+# una línea que se muda al final de otro archivo deja el mismo texto en conjunto, pero no es el mismo código
+printf 'linea-a\nlinea-B-cambiada\nlinea-c\n' > "$RSRC/f1.txt"; : > "$RSRC/f2.txt"; rp1="$(rp_corre normal)"
+[ "$rp1" = 1 ] && ok "correr-pruebas · una línea que se muda de archivo → vuelve a correr" || bad "correr-pruebas: mover una línea entre archivos conservó el verde"
+
+rp_adap falla "F	$RPC; false	$RSRC/f1.txt	0"; rp falla >/dev/null; rc1=$?; rp1="$(rp_corre falla)"; o="$(rp falla)"; rc2=$?
+{ [ $rc1 -eq 1 ] && [ $rc2 -eq 1 ] && [ "$rp1" = 1 ] && printf '%s' "$o" | grep -A1 'FALLIDOS' | grep -q '· F'; } \
+  && ok "correr-pruebas · un proyecto que falla sale en rojo cada vez, con su nombre" || bad "correr-pruebas: un proyecto que falla dio verde o se omitió (rc=$rc1/$rc2, corridas $rp1): $o"
+
+# un comando que lee de la entrada no se come la lista: el proyecto que sigue también corre
+rp_adap lee "L	cat >/dev/null	$RSRC/f1.txt	0
+F	false	$RSRC/f1.txt	0"; o="$(rp lee)"; rc=$?
+{ [ $rc -eq 1 ] && printf '%s' "$o" | grep -A1 'FALLIDOS' | grep -q '· F'; } \
+  && ok "correr-pruebas · si un proyecto lee de la entrada, los que siguen también corren" || bad "correr-pruebas: el proyecto que seguía nunca corrió y dio verde (rc=$rc): $o"
+
+rp_adap entorno "E	$RPC	$RSRC/f1.txt	1"; rp1="$(rp_corre entorno)"; rp2="$(rp_corre entorno)"
+[ "$rp1 $rp2" = "1 1" ] && ok "correr-pruebas · un proyecto que toca el entorno corre siempre" || bad "correr-pruebas: omitió uno que toca el entorno (corridas $rp1 y $rp2)"
+RPSDK=: rp_adap nosdk "S	$RPC	$RSRC/f1.txt	0"; rp1="$(rp_corre nosdk)"; rp2="$(rp_corre nosdk)"
+[ "$rp1 $rp2" = "1 1" ] && ok "correr-pruebas · sin saber la versión de las herramientas, corre siempre" || bad "correr-pruebas: guardó un verde sin saber con qué versión pasó (corridas $rp1 y $rp2)"
+
+# una de sus rutas ya no encuentra archivos: si se ignorara, cambiar esos archivos no volvería a correr nada
+rp_adap muerta "M	$RPC	$RSRC/f1.txt $RPDIR/muerto-*.none	0"; o="$(rp muerta)"; rc=$?
+{ [ $rc -eq 1 ] && printf '%s' "$o" | grep -q '· M (entrada de huella sin archivos'; } && ok "correr-pruebas · una ruta que ya no encuentra archivos → error, con el proyecto" || bad "correr-pruebas: una ruta muerta se perdió en silencio (rc=$rc): $o"
+rp_adap ninguno ""; o="$(rp ninguno)"; rc=$?
+{ [ $rc -eq 2 ] && printf '%s' "$o" | grep -q 'CERO proyectos'; } && ok "correr-pruebas · un adaptador que no lista ningún proyecto → error, no verde" || bad "correr-pruebas: sin proyectos que correr dio verde (rc=$rc): $o"
+
+# el adaptador de este repo: la suite prueba también al instalador, sus libs y los fixtures; cambiar cualquiera la vuelve a correr
+RPR="$RPDIR/cortex"; mkdir -p "$RPR/.claude" "$RPR/brain/lib" "$RPR/brain/tests/fixtures" "$RPR/brain/hooks" "$RPR/brain/skills/x"; cp "$SCRIPT_DIR/../.claude/estandar-pruebas-adaptador.sh" "$RPR/.claude/"
+echo "$RPC" > "$RPR/brain/test-brain.sh"; for f in brain/install-brain.sh brain/lib/l.sh brain/tests/fixtures/e.json brain/hooks/h.sh brain/skills/x/x.sh; do echo a > "$RPR/$f"; done; git -C "$RPR" init -q
+rp_cortex() { : > "$RPDIR/veces"; (cd "$RPR" && bash "$RUNNER" --cache-dir "$RPDIR/cache/cortex" >/dev/null 2>&1); wc -l < "$RPDIR/veces" | tr -d ' '; }
+rpmal="$(rp_cortex)$(rp_cortex)"; [ "$rpmal" = 10 ] && rpmal="" || rpmal=" [sin cambios: $rpmal]"
+for f in brain/install-brain.sh brain/lib/l.sh brain/tests/fixtures/e.json; do echo b >> "$RPR/$f"; [ "$(rp_cortex)" = 1 ] || rpmal="$rpmal [$f]"; done
+[ -z "$rpmal" ] && ok "correr-pruebas · en cortex, cambiar el instalador, una lib o un fixture vuelve a correr la suite" || bad "correr-pruebas: en cortex omitió la suite tras cambiar:$rpmal"
 
 # sonda · si el awk del cruce falla, la sonda da error y no verde. El awk falso deja pasar la 1ª llamada (el conteo
 # de pruebas vivas) y falla en la 2ª (el cruce).
@@ -318,14 +317,6 @@ FA
 chmod +x "$FAKEAWK/awk"
 PATH="$FAKEAWK:$PATH" bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
   && bad "registro: el cruce (awk) falló pero la sonda dio verde" || ok "registro · el cruce (awk) falla → sonda error, nunca verde"
-
-# correr-pruebas · error POR ENTRADA: dos entradas, una sin archivos (glob muerto) → error, no verde en silencio (#3)
-cat > "$RPDIR/radap-2ent.sh" <<RA
-adaptador_sdk() { echo "toy 1.0"; }
-adaptador_listar_proyectos() { printf 'M\ttrue\t$RSRC/f1.txt $RPDIR/muerto-ABCXYZ-*.none\t0\n'; }
-RA
-bash "$RUNNER" --adaptador "$RPDIR/radap-2ent.sh" --cache-dir "$RRC/2ent" >/dev/null 2>&1 \
-  && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error"
 
 # Quien cierra un slice en un repo que adoptó el registro: con una prueba sin auditar, cerrar-slice.sh se detiene y
 # la nombra; con todas registradas, llega al merge. Se juzga la rama que se integra, se corra desde donde se corra.

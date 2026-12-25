@@ -58,6 +58,10 @@ huella_proyecto() {
   } | sha256
 }
 
+# CERO proyectos (adaptador roto, lista vacía) es un ERROR, no una batería en verde.
+PROYECTOS="$(adaptador_listar_proyectos)" || { echo "[correr-pruebas] el adaptador falló al listar proyectos" >&2; exit 2; }
+[ -n "$(printf '%s' "$PROYECTOS" | tr -d '[:space:]')" ] || { echo "[correr-pruebas] el adaptador listó CERO proyectos: no se corrió nada. Revisa $ADAPTADOR." >&2; exit 2; }
+
 corridos=0 omitidos=0 fallidos=0
 detalle_omit=""; detalle_fail=""
 while IFS=$'\t' read -r nombre cmd entradas toca; do
@@ -73,7 +77,7 @@ while IFS=$'\t' read -r nombre cmd entradas toca; do
   fi
   etiqueta=""; [ "${toca:-0}" = 1 ] && etiqueta=" (toca entorno)"
   echo "[correr-pruebas] corriendo: $nombre$etiqueta" >&2
-  if ( eval "$cmd" ); then
+  if ( eval "$cmd" ) </dev/null; then   # sin esto, un comando que lea de la entrada se come los proyectos que siguen
     corridos=$((corridos+1))
     # Solo se guarda marca si el verde es OMITIBLE con confianza: SDK conocido (#4) y NO toca entorno.
     if [ -n "$SDK" ] && [ "${toca:-0}" != 1 ]; then mkdir -p "$(dirname "$marca")" && : > "$marca"; fi
@@ -81,7 +85,7 @@ while IFS=$'\t' read -r nombre cmd entradas toca; do
     fallidos=$((fallidos+1)); detalle_fail="${detalle_fail}  · $nombre"$'\n'
   fi
 done <<EOF
-$(adaptador_listar_proyectos)
+$PROYECTOS
 EOF
 
 {
