@@ -153,7 +153,8 @@ Para migrar un repo que todavía trae copias viejas del cerebro (antes de "solo 
 SOLO las del ledger `.claude/skills/.brain-skills` o del MANIFEST cuyo CONTENIDO coincide con la fuente
 (una que difiera se REPORTA, no se borra). NUNCA toca entradas ajenas (hook propio, permissions), las
 skills propias del proyecto ni la memoria/estado. DRY-RUN por default; con `--apply` muta y respalda lo
-quitado. Se corre en cada repo y se commitea por SU flujo de git.
+quitado. Si no puede respaldar algo o editar un `settings.json`, se detiene sin quitarlo y sale con error; y se niega a correr
+sobre la instalación global (`~/.claude`). Se corre en cada repo y se commitea por SU flujo de git.
 
 El cerebro **se autoprueba**: [`brain/test-brain.sh`](brain/test-brain.sh) corre cientos de checks (el número exacto lo imprime la suite) contra un
 `$HOME` aislado, y la CI repite `bash -n` + `jq empty` + `shellcheck` en cada push. Tras un fan-out,

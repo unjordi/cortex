@@ -401,9 +401,9 @@
 <!-- MANIF&#45;&gt;GINST -->
 <g id="edge3" class="edge">
 <title>MANIF&#45;&gt;GINST</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M5020.59,-783.15C5003.37,-739.9 4967.3,-660.38 4917,-607 4913.32,-603.09 4909.47,-599.27 4905.47,-595.54"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4907.87,-592.99 4898.09,-588.92 4903.2,-598.2 4907.87,-592.99"/>
-<text xml:space="preserve" text-anchor="middle" x="5024.44" y="-661.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">deriva {global}</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M5004.48,-783.18C4965.95,-740.19 4894.23,-660.18 4837.21,-596.57"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4839.96,-594.39 4830.68,-589.28 4834.75,-599.07 4839.96,-594.39"/>
+<text xml:space="preserve" text-anchor="middle" x="4979.93" y="-661.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">deriva {global}</text>
 </g>
 <!-- GVEZ -->
 <g id="node6" class="node">
@@ -475,30 +475,30 @@
 <!-- GUPD -->
 <g id="node9" class="node">
 <title>GUPD</title>
-<path fill="#2b2b2b" stroke="#7fb069" stroke-width="1.5" d="M4583.62,-724.5C4583.62,-724.5 3926.38,-724.5 3926.38,-724.5 3920.38,-724.5 3914.38,-718.5 3914.38,-712.5 3914.38,-712.5 3914.38,-619 3914.38,-619 3914.38,-613 3920.38,-607 3926.38,-607 3926.38,-607 4583.62,-607 4583.62,-607 4589.62,-607 4595.62,-613 4595.62,-619 4595.62,-619 4595.62,-712.5 4595.62,-712.5 4595.62,-718.5 4589.62,-724.5 4583.62,-724.5"/>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-709.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 &#160;self&#45;heal LOCAL: re&#45;correr install&#45;brain.sh DIRECTO (`bash ~/.cortex/brain/install&#45;brain.sh`, sin pasar por bootstrap/widget)</text>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-693.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">idempotente: refresca hooks, re&#45;cablea, REEMPLAZA el bloque de normas en su lugar,</text>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-680.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">re&#45;estampa .brain&#45;version — pero NO hace git fetch/pull (rev&#45;list = lectura, sello de</text>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-667.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">versión; `git config &#45;&#45;global fetch.prune true` = write idempotente a ~/.gitconfig):</text>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-655.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">re&#45;aplica el clon TAL COMO ESTÁ, NO trae commits nuevos. ⚠️ Dispara 🟠 no&#45;bypass&#45;deploy</text>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-639.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">(avisa, no bloquea). Legítimo solo si el clon ya está al día o eres tú quien desarrolla</text>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-626.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">en el clon (equivalente al botón «Curar cerebro global» del widget); para traer versión</text>
-<text xml:space="preserve" text-anchor="middle" x="4255" y="-613.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">NUEVA usa bootstrap.sh (GBOOT) o el ⬆ del widget (WID) — no este atajo</text>
+<path fill="#2b2b2b" stroke="#7fb069" stroke-width="1.5" d="M4451.62,-724.5C4451.62,-724.5 3794.38,-724.5 3794.38,-724.5 3788.38,-724.5 3782.38,-718.5 3782.38,-712.5 3782.38,-712.5 3782.38,-619 3782.38,-619 3782.38,-613 3788.38,-607 3794.38,-607 3794.38,-607 4451.62,-607 4451.62,-607 4457.62,-607 4463.62,-613 4463.62,-619 4463.62,-619 4463.62,-712.5 4463.62,-712.5 4463.62,-718.5 4457.62,-724.5 4451.62,-724.5"/>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-709.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 &#160;self&#45;heal LOCAL: re&#45;correr install&#45;brain.sh DIRECTO (`bash ~/.cortex/brain/install&#45;brain.sh`, sin pasar por bootstrap/widget)</text>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-693.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">idempotente: refresca hooks, re&#45;cablea, REEMPLAZA el bloque de normas en su lugar,</text>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-680.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">re&#45;estampa .brain&#45;version — pero NO hace git fetch/pull (rev&#45;list = lectura, sello de</text>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-667.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">versión; `git config &#45;&#45;global fetch.prune true` = write idempotente a ~/.gitconfig):</text>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-655.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">re&#45;aplica el clon TAL COMO ESTÁ, NO trae commits nuevos. ⚠️ Dispara 🟠 no&#45;bypass&#45;deploy</text>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-639.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">(avisa, no bloquea). Legítimo solo si el clon ya está al día o eres tú quien desarrolla</text>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-626.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">en el clon (equivalente al botón «Curar cerebro global» del widget); para traer versión</text>
+<text xml:space="preserve" text-anchor="middle" x="4123" y="-613.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">NUEVA usa bootstrap.sh (GBOOT) o el ⬆ del widget (WID) — no este atajo</text>
 </g>
 <!-- GVEZ&#45;&gt;GUPD -->
 <g id="edge9" class="edge">
 <title>GVEZ&#45;&gt;GUPD</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3871.71,-950.77C3867.91,-943.53 3864.49,-935.59 3862.5,-927.75 3855.26,-899.22 3833.48,-792.38 3876,-744.5 3880.5,-739.43 3893,-734.03 3910.86,-728.53"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3911.66,-731.94 3920.28,-725.78 3909.7,-725.22 3911.66,-731.94"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3871.71,-950.77C3867.91,-943.53 3864.49,-935.59 3862.5,-927.75 3855.4,-899.78 3834.5,-796.37 3876,-744.5 3879.2,-740.5 3882.6,-736.7 3886.19,-733.1"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3888.37,-735.85 3893.31,-726.48 3883.6,-730.72 3888.37,-735.85"/>
 <text xml:space="preserve" text-anchor="middle" x="3957.75" y="-918.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">self&#45;heal local</text>
 <text xml:space="preserve" text-anchor="middle" x="3957.75" y="-907" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">(reparar clon actual, NO trae versión nueva)</text>
 </g>
 <!-- GBOOT&#45;&gt;GINST -->
 <g id="edge8" class="edge">
 <title>GBOOT&#45;&gt;GINST</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4579.93,-743.11C4589.7,-737.38 4599.1,-731.19 4608,-724.5 4651.42,-691.87 4685.63,-642.16 4709.88,-598.06"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4712.87,-599.9 4714.52,-589.44 4706.7,-596.58 4712.87,-599.9"/>
-<text xml:space="preserve" text-anchor="middle" x="4790.54" y="-661.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">despacha vía install.sh/macos install.sh</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4446.77,-743.22C4456.78,-737.08 4466.63,-730.81 4476,-724.5 4534.35,-685.23 4595.73,-636.87 4645.85,-595.33"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4647.99,-598.1 4653.44,-589.01 4643.52,-592.72 4647.99,-598.1"/>
+<text xml:space="preserve" text-anchor="middle" x="4717.41" y="-661.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">despacha vía install.sh/macos install.sh</text>
 </g>
 <!-- GLIVE -->
 <g id="node10" class="node">
@@ -531,7 +531,7 @@
 <!-- GUPD&#45;&gt;GLIVE -->
 <g id="edge11" class="edge">
 <title>GUPD&#45;&gt;GLIVE</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4321.25,-606.7C4326.1,-600.43 4330.46,-593.83 4334,-587 4369.37,-518.72 4340.85,-490.19 4362,-416.25 4372.53,-379.45 4390.33,-339.09 4402.82,-312.82"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M4314.54,-606.35C4321.61,-600.51 4328.16,-594.07 4334,-587 4382.96,-527.7 4340.85,-490.19 4362,-416.25 4372.53,-379.45 4390.33,-339.09 4402.82,-312.82"/>
 <polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4405.86,-314.57 4407.05,-304.04 4399.55,-311.53 4405.86,-314.57"/>
 </g>
 <!-- DRIFT -->
@@ -555,15 +555,15 @@
 <!-- NORMA -->
 <g id="node22" class="node">
 <title>NORMA</title>
-<path fill="#232323" stroke="#8a8a8a" stroke-width="1.5" d="M4733.62,-55.5C4733.62,-55.5 4412.38,-55.5 4412.38,-55.5 4406.38,-55.5 4400.38,-49.5 4400.38,-43.5 4400.38,-43.5 4400.38,-28 4400.38,-28 4400.38,-22 4406.38,-16 4412.38,-16 4412.38,-16 4733.62,-16 4733.62,-16 4739.62,-16 4745.62,-22 4745.62,-28 4745.62,-28 4745.62,-43.5 4745.62,-43.5 4745.62,-49.5 4739.62,-55.5 4733.62,-55.5"/>
-<text xml:space="preserve" text-anchor="middle" x="4573" y="-40.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">📜 → 🧩 toda norma nace con su mecanismo</text>
-<text xml:space="preserve" text-anchor="middle" x="4573" y="-24.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">📜 → 🪞 doc = realidad (este mapa se actualiza con el código)</text>
+<path fill="#232323" stroke="#8a8a8a" stroke-width="1.5" d="M4724.62,-55.5C4724.62,-55.5 4403.38,-55.5 4403.38,-55.5 4397.38,-55.5 4391.38,-49.5 4391.38,-43.5 4391.38,-43.5 4391.38,-28 4391.38,-28 4391.38,-22 4397.38,-16 4403.38,-16 4403.38,-16 4724.62,-16 4724.62,-16 4730.62,-16 4736.62,-22 4736.62,-28 4736.62,-28 4736.62,-43.5 4736.62,-43.5 4736.62,-49.5 4730.62,-55.5 4724.62,-55.5"/>
+<text xml:space="preserve" text-anchor="middle" x="4564" y="-40.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">📜 → 🧩 toda norma nace con su mecanismo</text>
+<text xml:space="preserve" text-anchor="middle" x="4564" y="-24.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">📜 → 🪞 doc = realidad (este mapa se actualiza con el código)</text>
 </g>
 <!-- GWIRE&#45;&gt;NORMA -->
 <g id="edge26" class="edge">
 <title>GWIRE&#45;&gt;NORMA</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M4747.59,-192.89C4740.68,-165.96 4726.34,-123.62 4700,-96.5 4685.52,-81.6 4666.6,-69.99 4647.8,-61.14"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4649.28,-57.97 4638.72,-57.11 4646.44,-64.37 4649.28,-57.97"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M4747.73,-192.75C4740.93,-165.71 4726.69,-123.28 4700,-96.5 4684.79,-81.24 4665.03,-69.58 4645.3,-60.79"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4646.91,-57.67 4636.33,-57.02 4644.19,-64.12 4646.91,-57.67"/>
 </g>
 <!-- CLON -->
 <g id="node13" class="node">
@@ -577,9 +577,9 @@
 <!-- RTIPO&#45;&gt;CLON -->
 <g id="edge13" class="edge">
 <title>RTIPO&#45;&gt;CLON</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3572.83,-785.68C3639.09,-745.15 3765.77,-668.52 3875.75,-607 3917.64,-583.57 3965.21,-558.47 4003.25,-538.77"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4004.56,-542.03 4011.83,-534.33 4001.34,-535.81 4004.56,-542.03"/>
-<text xml:space="preserve" text-anchor="middle" x="3888.88" y="-661.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">nuevo</text>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3550.57,-783.42C3587.1,-738.28 3661.8,-653.89 3743.75,-607 3771.93,-590.88 3782.94,-596.46 3814,-587 3865.91,-571.19 3923.31,-552.68 3970.95,-537.02"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3971.79,-540.43 3980.19,-533.98 3969.6,-533.78 3971.79,-540.43"/>
+<text xml:space="preserve" text-anchor="middle" x="3756.88" y="-661.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">nuevo</text>
 </g>
 <!-- APLICA -->
 <g id="node14" class="node">
@@ -598,18 +598,18 @@
 <!-- MIGRA -->
 <g id="node16" class="node">
 <title>MIGRA</title>
-<path fill="#2b2b2b" stroke="#7fb069" stroke-width="1.5" d="M3902,-396.25C3902,-396.25 3376,-396.25 3376,-396.25 3370,-396.25 3364,-390.25 3364,-384.25 3364,-384.25 3364,-333.5 3364,-333.5 3364,-327.5 3370,-321.5 3376,-321.5 3376,-321.5 3902,-321.5 3902,-321.5 3908,-321.5 3914,-327.5 3914,-333.5 3914,-333.5 3914,-384.25 3914,-384.25 3914,-390.25 3908,-396.25 3902,-396.25"/>
-<text xml:space="preserve" text-anchor="middle" x="3639" y="-380.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 &#160;MIGRACIÓN «solo cerebro global»: install&#45;brain.sh &#45;&#45;limpiar&#45;repo &lt;root&gt; [&#45;&#45;apply]</text>
-<text xml:space="preserve" text-anchor="middle" x="3639" y="-365.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">retira de un repo que AÚN tiene el cerebro por&#45;repo viejo: los hooks/libs del MANIFEST,</text>
-<text xml:space="preserve" text-anchor="middle" x="3639" y="-352.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">el sello .brain&#45;version, los artefactos RETIRED y las skills del cerebro (solo las del ledger</text>
-<text xml:space="preserve" text-anchor="middle" x="3639" y="-339.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">.brain&#45;skills o del MANIFEST, por CONTENIDO). DRY&#45;RUN por default; &#45;&#45;apply escribe con respaldo</text>
-<text xml:space="preserve" text-anchor="middle" x="3639" y="-326.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">recuperable en /tmp. La MEMORIA del proyecto y las skills propias del repo se conservan.</text>
+<path fill="#2b2b2b" stroke="#7fb069" stroke-width="1.5" d="M3927.25,-396.25C3927.25,-396.25 3270.75,-396.25 3270.75,-396.25 3264.75,-396.25 3258.75,-390.25 3258.75,-384.25 3258.75,-384.25 3258.75,-333.5 3258.75,-333.5 3258.75,-327.5 3264.75,-321.5 3270.75,-321.5 3270.75,-321.5 3927.25,-321.5 3927.25,-321.5 3933.25,-321.5 3939.25,-327.5 3939.25,-333.5 3939.25,-333.5 3939.25,-384.25 3939.25,-384.25 3939.25,-390.25 3933.25,-396.25 3927.25,-396.25"/>
+<text xml:space="preserve" text-anchor="middle" x="3599" y="-380.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🟢 &#160;MIGRACIÓN «solo cerebro global»: install&#45;brain.sh &#45;&#45;limpiar&#45;repo &lt;root&gt; [&#45;&#45;apply]</text>
+<text xml:space="preserve" text-anchor="middle" x="3599" y="-365.1" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">retira de un repo que AÚN tiene el cerebro por&#45;repo viejo: los hooks/libs del MANIFEST,</text>
+<text xml:space="preserve" text-anchor="middle" x="3599" y="-352.35" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">el sello .brain&#45;version, los artefactos RETIRED y las skills del cerebro (solo las del ledger</text>
+<text xml:space="preserve" text-anchor="middle" x="3599" y="-339.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">.brain&#45;skills o del MANIFEST, por CONTENIDO). DRY&#45;RUN por default; &#45;&#45;apply escribe con respaldo</text>
+<text xml:space="preserve" text-anchor="middle" x="3599" y="-326.85" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">recuperable (ruta en pantalla); se niega sobre ~/.claude. La MEMORIA del proyecto y las skills propias del repo se conservan.</text>
 </g>
 <!-- RTIPO&#45;&gt;MIGRA -->
 <g id="edge15" class="edge">
 <title>RTIPO&#45;&gt;MIGRA</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3470.84,-786.8C3404.82,-751.39 3298.83,-682.45 3256,-587 3224.93,-517.76 3206.4,-473.69 3256,-416.25 3271.51,-398.29 3307.59,-385.95 3351.73,-377.5"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3352.13,-380.98 3361.34,-375.75 3350.88,-374.09 3352.13,-380.98"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3470.84,-786.8C3404.82,-751.39 3298.83,-682.45 3256,-587 3224.93,-517.76 3206.88,-474.1 3256,-416.25 3260.39,-411.07 3266.67,-406.37 3274.45,-402.1"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="3275.73,-405.37 3283.19,-397.85 3272.66,-399.08 3275.73,-405.37"/>
 <text xml:space="preserve" text-anchor="middle" x="3424.95" y="-661.88" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#cfc8c0">con cerebro por&#45;repo viejo</text>
 </g>
 <!-- BOOT -->
@@ -628,8 +628,8 @@
 <!-- APLICA&#45;&gt;BOOT -->
 <g id="edge17" class="edge">
 <title>APLICA&#45;&gt;BOOT</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3587.72,-482.64C3643.44,-464.11 3734.14,-435.32 3814,-416.25 3863.61,-404.4 3880.72,-417.69 3927,-396.25 3971.49,-375.64 4013.42,-336.65 4038.41,-310.55"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4040.78,-313.14 4045.07,-303.45 4035.68,-308.35 4040.78,-313.14"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" d="M3586.07,-482.66C3641.55,-463.73 3733.11,-434.24 3814,-416.25 3874.5,-402.8 3896.72,-424.27 3952,-396.25 3990.63,-376.67 4023.69,-338.24 4043.2,-311.91"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4046,-314.02 4049,-303.86 4040.32,-309.93 4046,-314.02"/>
 </g>
 <!-- BOOT&#45;&gt;DRIFT -->
 <g id="edge19" class="edge">
@@ -641,14 +641,14 @@
 <!-- MIGRA&#45;&gt;NORMA -->
 <g id="edge24" class="edge">
 <title>MIGRA&#45;&gt;NORMA</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M3692.08,-320.83C3778.31,-262.64 3956.12,-150.89 4124,-96.5 4208.32,-69.18 4305.42,-54.34 4387.71,-46.28"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4388,-49.77 4397.63,-45.34 4387.34,-42.8 4388,-49.77"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M3657.35,-320.79C3751.54,-262.81 3944.7,-151.66 4124,-96.5 4205.73,-71.36 4299.24,-56.79 4378.97,-48.34"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4378.94,-51.87 4388.53,-47.36 4378.22,-44.9 4378.94,-51.87"/>
 </g>
 <!-- DRIFT&#45;&gt;NORMA -->
 <g id="edge23" class="edge">
 <title>DRIFT&#45;&gt;NORMA</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M4475.17,-95.84C4493.85,-84.56 4513.83,-72.49 4530.83,-62.22"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4532.44,-65.34 4539.19,-57.18 4528.82,-59.35 4532.44,-65.34"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M4471.64,-95.84C4489.1,-84.67 4507.78,-72.72 4523.74,-62.51"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4525.47,-65.56 4532,-57.22 4521.69,-59.66 4525.47,-65.56"/>
 </g>
 <!-- WID_ACT -->
 <g id="node19" class="node">
@@ -699,8 +699,8 @@
 <!-- WID_ATOM&#45;&gt;NORMA -->
 <g id="edge25" class="edge">
 <title>WID_ATOM&#45;&gt;NORMA</title>
-<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M5306.5,-192.82C5138.42,-157.06 4835.02,-92.5 4676.23,-58.71"/>
-<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4677.16,-55.34 4666.66,-56.68 4675.71,-62.18 4677.16,-55.34"/>
+<path fill="none" stroke="#d97757" stroke-width="1.4" stroke-dasharray="5,2" d="M5305.23,-192.82C5135.38,-157.06 4828.78,-92.5 4668.32,-58.71"/>
+<polygon fill="#d97757" stroke="#d97757" stroke-width="1.4" points="4669.13,-55.31 4658.62,-56.67 4667.69,-62.16 4669.13,-55.31"/>
 </g>
 </g>
 </svg>

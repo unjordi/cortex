@@ -120,7 +120,7 @@ digraph flujos {
 
     // ── Ruta C: MIGRACIÓN «solo cerebro global» + drift de la copia GLOBAL ──
     MIGRA    [color="#7fb069",
-              label="🟢  MIGRACIÓN «solo cerebro global»: install-brain.sh --limpiar-repo <root> [--apply]\nretira de un repo que AÚN tiene el cerebro por-repo viejo: los hooks/libs del MANIFEST,\nel sello .brain-version, los artefactos RETIRED y las skills del cerebro (solo las del ledger\n.brain-skills o del MANIFEST, por CONTENIDO). DRY-RUN por default; --apply escribe con respaldo\nrecuperable en /tmp. La MEMORIA del proyecto y las skills propias del repo se conservan."];
+              label="🟢  MIGRACIÓN «solo cerebro global»: install-brain.sh --limpiar-repo <root> [--apply]\nretira de un repo que AÚN tiene el cerebro por-repo viejo: los hooks/libs del MANIFEST,\nel sello .brain-version, los artefactos RETIRED y las skills del cerebro (solo las del ledger\n.brain-skills o del MANIFEST, por CONTENIDO). DRY-RUN por default; --apply escribe con respaldo\nrecuperable (ruta en pantalla); se niega sobre ~/.claude. La MEMORIA del proyecto y las skills propias del repo se conservan."];
     DRIFT    [color="#7fb069",
               label="🔔🧬  aviso-drift-cerebro.sh  (SessionStart · GLOBAL) — es también pieza de 02\navisa SOLO el drift de la copia GLOBAL del cerebro vs la fuente ~/.cortex, en tres frentes:\nhooks/libs (~/.claude/hooks), skills (~/.claude/skills) y el bloque de normas de ~/.claude/CLAUDE.md.\nSi una quedó atrás o se editó en vivo → avisa portar el cambio a la fuente + re-correr install-brain.\nWarn-only, throttle propio por frente. Ya NO chequea ni auto-sincroniza copias por-repo (se retiraron)."];
 
