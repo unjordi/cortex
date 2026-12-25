@@ -46,7 +46,7 @@ case "$url" in
               -f "name=$BR" -f "push_access_level=30" -f "merge_access_level=30" \
               -f "allow_force_push=true" 2>&1) \
         && echo "ok: '$BR' PROTEGIDA server-side (push/merge=Developer, force-push ok, NO borrable)" \
-        || { printf '%s' "$out" | grep -qiE "already|taken|protected" \
+        || { printf '%s' "$out" | grep -qiE "already|taken" \
               && echo "ok: '$BR' ya estaba protegida (idempotente)" \
               || echo "aviso: no pude protegerla por API — hazlo en la web: Settings → Repository → Protected branches ($BR: push/merge=Developer)"; }
     else
