@@ -48,7 +48,7 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
      *conservar · arreglar · nueva · retirar*. Cada auditoría deja su **fila en el registro de pruebas del repo**
      (huella · IDs Q/R/E aplicados y pasados · veredicto · leído/corrido, §7): la **sonda** del registro frena el
      cierre mientras quede CUALQUIER prueba del repo sin su fila (todo desde el primer día), diciendo cuántas y
-     cuáles. Y el **paso final de §5**: lista los recorridos del
+     cuáles, y mientras quede una falla del código destapada por la auditoría sin resolver (fila `HUECO`). Y el **paso final de §5**: lista los recorridos del
      caso de uso que toca el slice y marca el que no tenga ninguna prueba que lo defienda (ese hueco no lo
      encuentra auditar prueba por prueba).
   3. **Revisión semántica del código tocado**, pieza por pieza: contrato y qué hace al fallar, variantes que
@@ -81,8 +81,10 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
 - **Los hallazgos de la pasada:** un error confirmado **DENTRO** del alcance lo corrige quien revisa, con su
   prueba, en la misma rebanada, antes del merge («a un paso del plan» no es resolver). Un problema DENTRO del
   alcance que **no se pudo diagnosticar** entra al plan como **paso propio con criterio de cierre medible**; si
-  arreglarlo obliga a **adelantar un ítem fuera del slice**, se avisa en el momento. Lo que cae **FUERA** del
-  alcance o pide una decisión del usuario es **pregunta abierta** (sección propia de `estado-proyecto.md`, con
+  arreglarlo obliga a **adelantar un ítem fuera del slice**, se avisa en el momento. **El alcance de la pasada son
+  las pruebas revisadas Y el código que defienden** (ejemplos en `estandar-pruebas` §5): una falla de ese código
+  se arregla en esta tanda aunque el slice no la haya causado, con la prueba que falla contra el código anterior.
+  Lo que cae **FUERA** de eso, o pide una decisión de diseño del usuario (con opciones y tu recomendación), es **pregunta abierta** (sección propia de `estado-proyecto.md`, con
   severidad y de dónde salió) y **NO entra al backlog como pendiente** hasta que el usuario decida.
 - **El avance de una épica se reporta en RECORRIDOS del usuario** que funcionan de punta a punta, no en
   funciones, pruebas ni archivos (el conteo de piezas es un dato interno). Un recorrido cuenta cuando alguien

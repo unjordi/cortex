@@ -10,22 +10,40 @@
 #   · fila con ids/veredicto/modo mal  → INVÁLIDA: no cuenta como auditada (se lista)
 # Rollout «todo desde el primer día» (decisión de unjordi): --frenar sale ≠0 mientras haya CUALQUIER prueba
 # sin auditar, cambiada o con fila inválida, y dice CUÁNTAS y CUÁLES. --informar solo cuenta (sale 0).
+#
+# FALLAS DEL CÓDIGO que destapó la auditoría: se arreglan en la misma tanda y dejan su fila en el registro:
+#   HUECO<TAB>lote<TAB>falla<TAB>estado<TAB>referencia<TAB>fecha
+#     abierto                → frena (--frenar y --cerrar-lote)
+#     arreglado · referencia = la prueba VIVA que la defiende (parte de su nombre); si no existe, frena
+#     decision  · referencia = las opciones y lo que recomiendas («… Recomiendo …»); sin recomendación, frena
+# --cerrar-lote <n> --huecos <k>: cierra una tanda de la auditoría. Exige decir cuántas fallas destapó (0 también
+# se declara), que casen con las filas HUECO de ese lote y que no quede NINGUNA sin resolver, de ese lote ni de otro.
 # CERO pruebas vivas (regex roto, archivo movido) es un ERROR, no «todo auditado».
 #
-# Uso: sonda-registro.sh [--informar|--frenar] [--adaptador <ruta>] [--registro <ruta>]
+# Uso: sonda-registro.sh [--informar|--frenar|--cerrar-lote <n> --huecos <k>] [--adaptador <ruta>] [--registro <ruta>]
 #   El adaptador define `adaptador_listar_pruebas` → una línea `<huella>\t<nombre>` por prueba viva.
 #   Default adaptador: ./.claude/estandar-pruebas-adaptador.sh ; default registro: ./docs/registro-pruebas.tsv
 set -uo pipefail
 
-MODO="--informar" ADAPTADOR="" REGISTRO=""
+MODO="--informar" ADAPTADOR="" REGISTRO="" LOTE="" HUECOS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --informar|--frenar) MODO="$1"; shift ;;
+    --cerrar-lote) MODO="$1"; LOTE="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
+    --huecos)    HUECOS="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
     --adaptador) ADAPTADOR="${2:-}"; shift 2 ;;
     --registro)  REGISTRO="${2:-}";  shift 2 ;;
     *) echo "[sonda-registro] arg desconocido: $1" >&2; exit 2 ;;
   esac
 done
+if [ "$MODO" = "--cerrar-lote" ]; then
+  [ -n "$LOTE" ] || { echo "[sonda-registro] falta el lote: --cerrar-lote <n> --huecos <k>" >&2; exit 2; }
+  case "$HUECOS" in ''|*[!0-9]*)
+    echo "[sonda-registro] ¿Cuántas fallas del código destapó el lote $LOTE? Dilo con --huecos <k> (0 si ninguna)." >&2
+    echo "  Cada una se arregla en esta tanda, con su prueba, y lleva su fila HUECO en el registro (estandar-pruebas §5)." >&2
+    exit 2 ;;
+  esac
+fi
 ADAPTADOR="${ADAPTADOR:-./.claude/estandar-pruebas-adaptador.sh}"
 REGISTRO="${REGISTRO:-./docs/registro-pruebas.tsv}"
 
@@ -42,11 +60,12 @@ nviv="$(printf '%s\n' "$VIVAS" | awk -F'\t' 'NF>=2 && $1!=""{n++} END{print n+0}
 REG="$REGISTRO"; [ -f "$REG" ] || REG=/dev/null
 
 # Todo el cruce en UN solo awk: carga el registro una vez (valida cada fila) y clasifica las vivas.
-out="$(printf '%s\n' "$VIVAS" | awk -F'\t' -v regfile="$REG" -v modo="$MODO" -v reg="$REGISTRO" '
+out="$(printf '%s\n' "$VIVAS" | awk -F'\t' -v regfile="$REG" -v modo="$MODO" -v reg="$REGISTRO" -v lote="$LOTE" -v declarados="$HUECOS" '
   BEGIN {
     while ((getline line < regfile) > 0) {
       n=split(line, f, "\t")
       if (n==0 || f[1]=="" || f[1] ~ /^#/) continue
+      if (f[1]=="HUECO") { nhu++; hlote[nhu]=f[2]; hfalla[nhu]=f[3]; hest[nhu]=f[4]; href[nhu]=f[5]; if (f[2]==lote) nlote++; continue }
       if (n < 5) { invalida[++ni]=(f[2]!="" ? f[2] : f[1]); continue }
       huella=f[1]; nombre=f[2]; ids=f[3]; ver=f[4]; modof=f[5]
       if (ver=="RETIRADA") { continue }               # lápida: no cubre ni es huérfana
@@ -60,7 +79,7 @@ out="$(printf '%s\n' "$VIVAS" | awk -F'\t' -v regfile="$REG" -v modo="$MODO" -v 
     close(regfile)
   }
   NF>=2 && $1!="" {
-    vive[$1]=1
+    vive[$1]=1; nomviva[$2]=1
     if ($1 in auditada) naud++
     else if ($2 in nombre_valido) { ncambio++; lcambio = lcambio "  · " $2 " (cambió desde la última auditoría)\n" }
     else { nsin++; lsin = lsin "  · " $2 "\n" }
@@ -68,17 +87,34 @@ out="$(printf '%s\n' "$VIVAS" | awk -F'\t' -v regfile="$REG" -v modo="$MODO" -v 
   END {
     for (h in auditada) if (!(h in vive)) { nhuerf++; lhuerf = lhuerf "  · " regnom[h] " [borrar su fila]\n" }
     for (i=1;i<=ni;i++) linv = linv "  · " invalida[i] " (fila inválida: ids/veredicto/modo mal formados)\n"
+    for (i=1;i<=nhu;i++) {
+      mal=""
+      if (hest[i]=="arreglado") {
+        mal="arreglado, pero ninguna prueba viva se llama así: " (href[i]=="" ? "(sin referencia)" : href[i])
+        if (href[i]!="") for (nv in nomviva) if (index(nv, href[i])) { mal=""; break }
+      } else if (hest[i]=="decision") { if (tolower(href[i]) !~ /recomiendo/) mal="decisión sin opciones ni recomendación" }
+      else mal="sin arreglar"
+      if (mal!="") { nmal++; lmal = lmal "  · lote " hlote[i] ": " hfalla[i] " [" mal "]\n" }
+    }
     tot = naud+nsin+ncambio
     printf "[registro] %d pruebas vivas · %d auditadas · %d sin auditar · %d cambiadas · %d huérfanas · %d filas inválidas\n", tot, naud+0, nsin+0, ncambio+0, nhuerf+0, ni+0
-    bloquea = (nsin>0 || ncambio>0 || ni>0)
+    if (nhu>0) printf "[registro] %d fallas del código destapadas · %d sin resolver\n", nhu, nmal+0
+    if (modo=="--cerrar-lote") {
+      if (nlote+0 != declarados+0) { printf "FRENO: declaraste %d fallas en el lote %s y el registro tiene %d filas HUECO de ese lote.\n", declarados, lote, nlote+0; mallote=1 }
+      if (nmal>0) { printf "FRENO: una falla que destapa la auditoría se arregla en la misma tanda, con su prueba. Sin resolver (%d):\n%s", nmal, lmal; mallote=1 }
+      if (mallote) exit 1
+      printf "lote %s: sin fallas pendientes ✓\n", lote; exit 0
+    }
+    bloquea = (nsin>0 || ncambio>0 || ni>0 || nmal>0)
     if (modo=="--frenar") {
       if (bloquea) {
-        print "FRENO (todo desde el primer día): no se cierra hasta auditar y registrar TODAS las pruebas."
+        if (nsin>0 || ncambio>0 || ni>0) print "FRENO (todo desde el primer día): no se cierra hasta auditar y registrar TODAS las pruebas."
+        if (nmal>0)    { printf "FRENO: fallas del código que destapó la auditoría, sin resolver (%d) — arréglalas con su prueba:\n%s", nmal, lmal }
         if (nsin>0)    { printf "Sin auditar (%d):\n%s", nsin, lsin }
         if (ncambio>0) { printf "Cambiadas, reauditar (%d):\n%s", ncambio, lcambio }
         if (ni>0)      { printf "Filas inválidas en el registro (%d) — cuentan como sin auditar:\n%s", ni, linv }
         if (nhuerf>0)  { printf "Filas huérfanas a borrar (%d):\n%s", nhuerf, lhuerf }
-        print "Audita cada una (estandar-pruebas §5) y registra su fila en " reg "."
+        if (nsin>0 || ncambio>0 || ni>0) print "Audita cada una (estandar-pruebas §5) y registra su fila en " reg "."
         exit 1
       }
       print "todo auditado ✓"
@@ -94,6 +130,6 @@ if { [ "$rc" != 0 ] && [ "$rc" != 1 ]; } || [ -z "$out" ]; then
   [ -n "$out" ] && printf '%s\n' "$out" >&2
   exit 2
 fi
-if [ "$MODO" = "--frenar" ] && [ "$rc" = 1 ]; then printf '%s\n' "$out" >&2; exit 1; fi
+if [ "$MODO" != "--informar" ] && [ "$rc" = 1 ]; then printf '%s\n' "$out" >&2; exit 1; fi
 printf '%s\n' "$out"
 exit 0
