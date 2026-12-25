@@ -2054,10 +2054,11 @@ PlasmoidItem {
                         const account = root.snapshot.account_email
                             ? root.snapshot.account_email
                             : (root.snapshot.basis === "oauth" ? "datos reales" : root.snapshot.basis === "cost" ? "estimado local" : "sin dato")
-                        const staleMark = root.snapshot.stale === true ? " · ⏳ sin refrescar" : ""
-                        if (root.snapshot.account_mismatch === true)
-                            return "⚠ " + account + " no es la cuenta fijada · ⟳ 5 min + al reset 5h · act. " + root.relativeTime(root.snapshot.updated_at) + staleMark
-                        return account + " · ⟳ 5 min + al reset 5h · act. " + root.relativeTime(root.snapshot.updated_at) + staleMark
+                        const quien = root.snapshot.account_mismatch === true ? "⚠ " + account + " no es la cuenta fijada" : account
+                        const hace = root.relativeTime(root.snapshot.updated_at)
+                        // una lectura vieja lo dice PRIMERO: el pie se corta por la derecha
+                        return root.snapshot.stale === true ? "⏳ sin refrescar · act. " + hace + " · " + quien
+                                                            : quien + " · ⟳ 5 min + al reset 5h · act. " + hace
                     }
                 }
             }

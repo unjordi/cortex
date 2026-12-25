@@ -12,7 +12,7 @@ func modelo(_ json: String) -> QuotaModel {
 var pass = 0, fail = 0
 func es(_ que: String, _ ok: Bool, _ got: String) { if ok { pass += 1 } else { fail += 1; print("  ✗ \(que): [\(got)]") } }
 let vieja = modelo(#"{"updated_at":"2026-01-01T00:00:00Z","basis":"oauth","status":"warn","stale":true,"error":"sin red","account_email":"a@b.c","five_hour":{"percent":55},"weekly":{"percent":30}}"#)
-es("lectura vieja: pie con cuenta, edad y aviso", vieja.footerText.hasPrefix("a@b.c") && vieja.footerText.contains("⏳ sin refrescar"), vieja.footerText)
+es("lectura vieja: el pie abre con el aviso y trae la cuenta", vieja.footerText.hasPrefix("⏳ sin refrescar") && vieja.footerText.contains("a@b.c"), vieja.footerText)
 es("lectura vieja: conserva su estado", vieja.statusKey == "warn", vieja.statusKey)
 es("lectura vieja: el tooltip trae los números", vieja.tooltip.contains("55%"), vieja.tooltip)
 let nada = modelo(#"{"updated_at":"2026-01-01T00:00:00Z","status":"error","stale":true,"error":"sin red","five_hour":null,"weekly":null}"#)

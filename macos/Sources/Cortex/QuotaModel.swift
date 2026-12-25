@@ -459,13 +459,11 @@ final class QuotaModel: ObservableObject {
         guard let snap = snapshot else { return "cargando…" }
         if snap.sinDato { return "error: \(snap.error ?? "")" }
         let account = snap.account_email ?? (snap.basis == "oauth" ? "datos reales" : snap.basis == "cost" ? "estimado local" : "sin dato")
-        // Marcador de "lectura preservada" (el fetch no pudo refrescar): distingue un dato reciente de
-        // uno viejo que la edad sola no separa. Sirve al contrato "muestre la última con su staleness".
-        let staleMark = isSnapshotStale ? " · ⏳ sin refrescar" : ""
-        if snap.account_mismatch == true {
-            return "⚠ \(account) no es la cuenta fijada · ⟳ 5 min + al reset 5h · act. hace: \(RelativeTime.compactReset(snap.updated_at))\(staleMark)"
-        }
-        return "\(account) · ⟳ 5 min + al reset 5h · últ. act. hace: \(RelativeTime.compactReset(snap.updated_at))\(staleMark)"
+        let quien = snap.account_mismatch == true ? "⚠ \(account) no es la cuenta fijada" : account
+        let hace = RelativeTime.compactReset(snap.updated_at)
+        // Una lectura vieja (el fetch no pudo refrescar) lo dice PRIMERO: el pie se corta por la derecha.
+        return isSnapshotStale ? "⏳ sin refrescar · últ. act. hace: \(hace) · \(quien)"
+                               : "\(quien) · ⟳ 5 min + al reset 5h · últ. act. hace: \(hace)"
     }
 
     // MARK: - estado de autenticación (login) ------------------------------------------------

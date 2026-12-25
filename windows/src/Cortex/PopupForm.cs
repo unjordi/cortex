@@ -559,6 +559,24 @@ public sealed class PopupForm : Form
         y += Sc(14);
         y = UsageSection(g, pad, y, "Semanal (7 d)", _svc.Snapshot?.Weekly);
 
+        // Límites semanales por modelo (dinámicos): una sección por modelo, como en macOS y KDE.
+        if (_svc.Snapshot?.Weekly?.ByModel is { Count: > 0 } porModelo)
+        {
+            y += Sc(14);
+            // El alto de la ventana es fijo: se dibujan los que caben sobre el pie y se dice cuántos faltan.
+            int caben = Math.Clamp((_content.Height - Sc(24) - (y + Sc(20))) / Sc(71), 0, porModelo.Count);
+            string mas = caben < porModelo.Count ? $" · {porModelo.Count - caben} más sin espacio" : "";
+            using (var sFont = Px(10f, FontStyle.Regular))
+            using (var sBrush = new SolidBrush(Blend(_bg, _fg, 0.6)))
+                g.DrawString("Por modelo (semanal)" + mas, sFont, sBrush, pad, y);
+            y += Sc(20);
+            foreach (var m in porModelo.Take(caben))
+            {
+                y = UsageSection(g, pad, y, m.Model ?? "—", new Bucket { Percent = m.Percent, ResetsAt = m.ResetsAt });
+                y += Sc(8);
+            }
+        }
+
         // footer at the bottom (red when the pinned account doesn't match)
         bool mismatch = _svc.Snapshot?.AccountMismatch == true;
         using var fFont = Px(10f, mismatch ? FontStyle.Bold : FontStyle.Regular);
