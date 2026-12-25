@@ -57,11 +57,19 @@ clasificar_delegacion "$input"
 # Estado REAL de la ventana desde el snapshot del daemon de cuota (vacío si no hay snapshot).
 CUOTA="$(linea_cuota)"
 
+# Deja dicho qué se va a preguntar (nivel:firma): el registrar guarda eso, no lo que cueste cuando el agente termine.
+anota_pregunta() {
+  local f; f="$(deleg_pregunta_path "$input")"
+  mkdir -p "${f%/*}" 2>/dev/null && find "${f%/*}" -type f -mtime +0 -delete 2>/dev/null
+  printf '%s\n' "$DG_KEY" > "$f" 2>/dev/null || true
+}
+
 case "$DG_NIVEL" in
   gratis|incluido)
     ok=$(jq -r --arg k "$DG_KEY" '.maquina[$k] // false' "$CONS" 2>/dev/null)
     [ "$ok" = "true" ] && solo_aviso                   # ya consentido en esta compu → sin ask, pero el aviso SÍ
     soy_el_primero_del_lote "$DG_SID" "$DG_KEY" || exit 0   # G3: un hermano del lote ya pregunta → silencio
+    anota_pregunta
     if [ "$DG_NIVEL" = gratis ]; then
       ask "Delegación a un agente LOCAL/gratuito ($DG_TARGET) — sin costo por token. ¿Autorizar delegación automática a locales en ESTA compu? Se recuerda por compu.${CUOTA}"
     else
@@ -71,6 +79,7 @@ case "$DG_NIVEL" in
   metered)
     ok=$(jq -r --arg s "$DG_SID" --arg k "$DG_KEY" '.sesion[$s][$k] // false' "$CONS" 2>/dev/null)
     [ "$ok" = "true" ] && solo_aviso                   # ya consentido en ESTE workflow → sin ask, pero el aviso SÍ
+    anota_pregunta
     if [ "$DG_CLASE" = claude ]; then motivo="vas al ${DG_PCT}% de tu ventana de 5h (umbral ${DG_UMBRAL}%) — seguir ya es OVERAGE (gasto extra a tu plan)"; else motivo="agente de pago por token"; fi
     ask "Delegación ($DG_TARGET) — $motivo. ¿Autorizar seguir delegando en ESTE workflow? Se pregunta 1× por workflow (no cada agente). Si además se agota el overage, limite-gasto frena.${CUOTA}"
     ;;

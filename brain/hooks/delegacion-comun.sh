@@ -84,6 +84,14 @@ deleg_lock_age_s() {  # $1=lockpath → edad en segundos (vacío/return 1 si no 
   printf '%s' "$((now - m))"
 }
 
+# ── Qué se preguntó — lo escribe el gate al preguntar y lo lee el registrar cuando el agente ya corrió. El nivel de costo
+# se mueve con la ventana de 5 h: si el registrar volviera a clasificar, guardaría un permiso distinto del que se dio.
+# Un "no" deja su archivo (el registrar no corre); el gate barre los de más de un día. ──
+deleg_pregunta_path() {  # $1=payload → ruta para ESTE agente
+  local h; h=$(printf '%s' "$1" | jq -r '[.session_id // "sin-sesion", .tool_use_id // ([.tool_input.subagent_type // "", .tool_input.model // ""] | join(" "))] | join("|")' 2>/dev/null | tr -cs 'A-Za-z0-9' '_')
+  printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.delegacion-pregunta/$h"
+}
+
 # fmt_tokens <entero> → "3.7M" / "864.8M" / "12.3K" (humaniza el conteo de tokens)
 fmt_tokens() {
   awk -v t="$1" 'BEGIN{
