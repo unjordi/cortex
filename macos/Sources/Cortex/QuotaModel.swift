@@ -59,6 +59,10 @@ struct Snapshot: Codable {
     let weekly: Bucket?
     let spend: Spend?             // solo en oauth: dinero real de bolsillo
     let extra_usage: ExtraUsage?  // solo en oauth: overage
+
+    /// Hubo error Y no queda lectura que mostrar. Una lectura preservada trae error + stale con sus números:
+    /// esa se muestra con su antigüedad, no como error.
+    var sinDato: Bool { error != nil && five_hour == nil && weekly == nil }
 }
 
 /// Estado de autenticación del CLI de Claude, derivado por cortex-fetch (señales reales).
@@ -407,7 +411,7 @@ final class QuotaModel: ObservableObject {
     var statusKey: String {
         if loadError != nil && snapshot == nil { return "error" }
         guard let snap = snapshot else { return "error" }
-        if snap.error != nil { return "error" }
+        if snap.sinDato { return "error" }
         return snap.status ?? "error"
     }
 
@@ -453,7 +457,7 @@ final class QuotaModel: ObservableObject {
     var footerText: String {
         if let err = loadError, snapshot == nil { return "error: \(err)" }
         guard let snap = snapshot else { return "cargando…" }
-        if let err = snap.error { return "error: \(err)" }
+        if snap.sinDato { return "error: \(snap.error ?? "")" }
         let account = snap.account_email ?? (snap.basis == "oauth" ? "datos reales" : snap.basis == "cost" ? "estimado local" : "sin dato")
         // Marcador de "lectura preservada" (el fetch no pudo refrescar): distingue un dato reciente de
         // uno viejo que la edad sola no separa. Sirve al contrato "muestre la última con su staleness".
