@@ -30,12 +30,15 @@ cerrar-slice.sh — arma el merge de un slice a develop (squash, con rastro; --a
   --id <id>            id del MR (glab) / PR (gh) a integrar. REQUERIDO.
   --message-file <f>   archivo con el resumen curado del squash (recomendado: --message "$(cat f)" queda inline).
   --message "<txt>"    resumen curado inline (alternativa a --message-file).
-  --forge glab|gh      forge a usar. Default: autodetecta por el HOST del remoto origin (github.com→gh,
-                       *gitlab*→glab); host desconocido o sin origin → error (no adivina por la CLI instalada).
+  --forge glab|gh      forge a usar. Default: autodetecta por el HOST del remoto origin (github.com→gh;
+                       gitlab.com o uno donde glab tenga sesión→glab); si nadie tiene sesión en el host, corre
+                       lo que solo necesita git y se detiene al integrar, diciendo cómo entrar (no adivina).
   --repo <slug>        org/grupo/repo LITERAL (no una $VAR). Se pasa a glab -R / gh -R.
   --branch <feat/…>    nombre de la ramita (informativo; para el rastro si el mensaje no lo trae — NO lo inventa).
-  --revision <f>       la revisión escrita de quien revisa (skill estandar-pruebas §6). REQUERIDA si el PR agrega, cambia o
-                       borra pruebas. Se publica como comentario del PR y el squash la cita; su contenido no se evalúa.
+  --revision <f>       la revisión escrita de quien revisa (skill estandar-pruebas §6). REQUERIDA si el PR toca algún
+                       archivo que no sea .md. Nombra el commit que se integra (7 o más caracteres de la cabeza del PR);
+                       si el PR no trae pruebas, explica cada archivo de código con una línea
+                       "Defiende <archivo>: <prueba>" o "Sin prueba <archivo>: <por qué>". Lo demás no se evalúa. Se publica como comentario del PR y el squash la cita.
   --wait-ci            si queda algún check corriendo, espera a que esté en verde (acotado) y mergea.
   --auto|--auto-merge  encola el merge para cuando pase el pipeline (glab --auto-merge / gh --auto), en vez de
                        mergear al instante. El OK para integrar ya se dio (quien corre esto es quien integra).
@@ -61,20 +64,23 @@ USO
 
 _err() { printf 'cerrar-slice: %s\n' "$1" >&2; exit 1; }
 
-# Decide el forge por el HOST del remoto origin, NO por "cuál CLI está instalada": en una Mac con glab
-# instalado, un repo de GitHub (como cortex) NO debe usar glab. github.com→gh · *gitlab*→glab · host
-# desconocido / sin origin → VACÍO (el llamador da un error claro; NO se adivina).
+# Decide el forge por el HOST del remoto origin, NO por "cuál CLI está instalada": en una Mac con glab instalado, un repo de GitHub NO debe
+# usar glab. Pone FORGE si está vacío (host desconocido / sin origin → sigue vacío y el llamador da un error claro; NO se adivina), y le
+# dice a glab en qué servidor vive el repo.
 _forge_por_origin() {
-  local url host
-  url="$(git remote get-url origin 2>/dev/null || true)"
-  [ -n "$url" ] || { printf ''; return 0; }
-  host="$(printf '%s' "$url" | sed -E 's#^[a-zA-Z][a-zA-Z0-9+.-]*://##; s#^[^@/]*@##; s#[:/].*$##')"
-  case "$host" in
-    github.com|*.github.com) printf 'gh' ;;
-    *gitlab*)                printf 'glab' ;;
-    *)                       printf '' ;;
-  esac
+  local f _lib
+  if ! command -v bz_foro >/dev/null 2>&1; then
+    for _lib in "$(dirname "$0")/../../hooks/ramas-zombie.sh" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ramas-zombie.sh"; do
+      # shellcheck source=/dev/null
+      [ -f "$_lib" ] && { . "$_lib"; break; }
+    done
+    command -v bz_foro >/dev/null 2>&1 || _err "no encontré la lib ramas-zombie.sh para saber en qué foro vive el repo."
+  fi
+  f="$(bz_foro "$(git remote get-url origin 2>/dev/null)")"
+  [ -n "$FORGE" ] || FORGE="${f%% *}"
+  case "$FORGE $f" in "glab glab "*) export GITLAB_HOST="${f#glab }" ;; "gh gh "*) export GH_HOST="${f#gh }" ;; esac
 }
+_sin_foro() { local h; h="$(bz_host "$(git remote get-url origin 2>/dev/null)")"; printf 'no sé quién atiende el servidor del origin (%s): ni glab ni gh tienen sesión ahí. Entra con: glab auth login --hostname %s (o gh auth login --hostname %s), o pásame --forge glab|gh' "${h:-sin origin}" "${h:-<servidor>}" "${h:-<servidor>}"; }
 
 # ¿la rama es una mini Develop<Usuario>? Nunca se borra al integrarla: es la rama viva de esa persona.
 _es_mini() { case "$1" in Develop*) return 0 ;; *) return 1 ;; esac; }
@@ -101,7 +107,7 @@ _rango_slice() {
   if [ -z "$head" ] && [ -n "$ID" ]; then
     if [ "$FORGE" = gh ]; then
       head="$(gh pr view "$ID" ${REPO:+-R "$REPO"} --json headRefName -q .headRefName 2>/dev/null || true)"
-    else
+    elif [ "$FORGE" = glab ]; then
       head="$(glab mr view "$ID" ${REPO:+-R "$REPO"} -F json 2>/dev/null | jq -r '.source_branch // empty' 2>/dev/null || true)"
     fi
   fi
@@ -136,22 +142,32 @@ _gitleaks_gate() {
   printf 'cerrar-slice: gitleaks limpio en %s.\n' "$rng" >&2
 }
 
-# Las pruebas que toca el PR ("<A|M|D><TAB><prueba>"), para los dos gates de abajo.
+# Lo que toca el PR, para los gates de abajo: sus pruebas ("<A|M|D><TAB><prueba>") y si pide revisión, con el commit que se integra.
 . "$(dirname "$0")/pruebas-del-pr.sh"
-TOCA=""
-_lee_pruebas() {
+TOCA=""; PIDE=""; CABEZA=""
+_lee_pr() {
   local rng
-  _repo_es_cwd || { _warn "no hay clon de $REPO: no puedo ver si el PR toca pruebas ni exigir aquí su revisión."; return 0; }
-  rng="$(_rango_slice)"; [ -n "$rng" ] || return 0                    # sin rama que resolver ya frenó el gate de gitleaks
+  _repo_es_cwd || { _warn "no hay clon de $REPO: no puedo ver qué toca el PR ni exigir aquí su revisión."; return 0; }
+  rng="$(_rango_slice)"; [ -n "$rng" ] || _err "no sé qué rama se integra, o el clon no tiene develop: no puedo ver si el PR necesita revisión. Pásala con --branch <feat/…>."
   TOCA="$(pruebas_del_pr "${rng%%..*}" "${rng##*..}")" || exit 1
+  if pide_revision "${rng%%..*}" "${rng##*..}"; then PIDE=1; CABEZA="$(git rev-parse "${rng##*..}")"; fi
 }
 _lista_pruebas() { printf '%s\n' "$1" | sed "s/^A$(printf '\t')/  · agrega: /; s/^M$(printf '\t')/  · cambia: /; s/^D$(printf '\t')/  · borra: /" | awk 'NR <= 20 { print } END { if (NR > 20) print "  … y " NR - 20 " más" }' >&2; }
 
-# Gate de la revisión (skill estandar-pruebas §6): un PR que agrega, cambia o borra pruebas trae escrita la de quien revisa.
+# Gate de la revisión (skill estandar-pruebas §6): un PR que toca algo más que .md trae escrita la de quien revisa, y ella nombra el commit
+# que se integra. Así no vale la de antes de los últimos commits.
 _revision_gate() {
-  [ -n "$TOCA" ] && [ -z "$REVISION" ] || return 0
-  _lista_pruebas "$TOCA"
-  _err "el PR toca pruebas (arriba) y falta la revisión escrita de quien lo revisa. Haz la revisión con el skill estandar-pruebas (§6 y §5) y pásala con --revision <archivo>: se publica en el PR."
+  local rng falta
+  [ -n "$PIDE" ] || return 0
+  if [ -z "$REVISION" ]; then
+    [ -z "$TOCA" ] || _lista_pruebas "$TOCA"
+    _err "falta la revisión escrita de quien revisa el PR. Hazla con el skill estandar-pruebas (§6, y §5 por cada prueba), que nombre el commit ${CABEZA:0:12}, y pásala con --revision <archivo>: se publica en el PR."
+  fi
+  nombra_commit "$REVISION_TXT" "$CABEZA" || _err "la revisión $REVISION no nombra el commit que se integra: espera ${CABEZA:0:12}. Si al PR le entraron commits después de revisarlo, revísalos y ponlo."
+  if ! printf '%s\n' "$TOCA" | grep "^[AM]$(printf '\t')" >/dev/null; then
+    rng="$(_rango_slice)"; falta="$(sin_defensa "${rng%%..*}" "${rng##*..}" "$REVISION_TXT")" || exit 1
+    [ -z "$falta" ] || { printf '%s\n' "$falta" >&2; _err "$PIDE_DEFENSA"; }
+  fi
 }
 
 # Gate de contraprueba (skill estandar-pruebas §1): si el PR agrega o cambia pruebas, el mensaje del squash trae al menos una línea
@@ -192,7 +208,7 @@ Revisión: $url"
 # Dice si el servidor también exige la revisión, o si lo único que la pide es este script.
 _dice_proteccion() {
   local slug="$REPO"; [ -n "$slug" ] || slug='{owner}/{repo}'          # gh api llena las llaves con el repo de la carpeta
-  [ -n "$TOCA" ] || return 0
+  [ -n "$PIDE" ] || return 0
   if [ "$FORGE" = gh ] && gh api "repos/$slug/branches/develop/protection/required_status_checks" 2>/dev/null | jq -e '(.contexts // []) | index("revision-de-pruebas")' >/dev/null 2>&1; then return 0; fi
   _warn "en este repo el servidor no exige la revisión para entrar a develop: lo único que la pide es cerrar-slice."
 }
@@ -265,7 +281,7 @@ if [ "$ABRIR" = 1 ]; then
     [ -n "$_clon" ] || _err "no encontré un clon local de $REPO (ni el repo actual ni sus hermanos)."
     cd "$_clon" || _err "no pude entrar a $_clon."
   fi
-  [ -z "$FORGE" ] && FORGE="$(_forge_por_origin)"
+  _forge_por_origin
   case "$FORGE" in
     gh)   set -- gh pr create --base develop --head "$BRANCH" --fill ${REPO:+-R "$REPO"} ;;
     glab) # sin --fill: glab --fill PUSHEA el HEAD del cwd a --source-branch (el clon puede estar en otra rama).
@@ -275,7 +291,7 @@ if [ "$ABRIR" = 1 ]; then
           set -- glab mr create --source-branch "$BRANCH" --target-branch develop --title "$_tit" --description "$_desc" --squash-before-merge --yes ${REPO:+-R "$REPO"}
           # el flag queda GRABADO en el MR: con una mini la borraría aunque el merge no lo repita.
           _es_mini "$BRANCH" || set -- "$@" --remove-source-branch ;;
-    *)    _err "no pude decidir el forge por el origin de $(pwd); pásale --forge glab|gh." ;;
+    *)    _err "$(_sin_foro)." ;;
   esac
   printf 'cerrar-slice: (%s) %s\n' "$(pwd)" "$*" >&2
   [ "$DRY" = 1 ] && exit 0
@@ -321,8 +337,7 @@ fi
 #    squash borra el merge-commit con el #id → el rastro «Rama:/MR:» debe vivir en el mensaje para que
 #    `git log develop` diga de qué ramita salió el commit; por eso lo agregamos nosotros si falta.
 _warn() { printf 'cerrar-slice: %s\n' "⚠️  $1" >&2; }
-_fg="$FORGE"
-[ -z "$_fg" ] && _fg="$(_forge_por_origin)"
+_forge_por_origin; _fg="$FORGE"
 # (a) líneas Rama: — una por CADA rama integrada en este merge: la FUENTE y toda SUB-RAMA CONTENIDA en ella
 #     (tip ancestro de la fuente y NO de la base develop). ramas-zombie ya LEE múltiples `Rama:`; el ESCRITOR
 #     era el eslabón roto (cerrar-slice solo nombraba la contenedora → las sub-ramas que entraron DENTRO de
@@ -385,13 +400,10 @@ fi
 _nwords=$(printf '%s' "$MSG" | tr -s '[:space:]' '\n' | grep -c '[^[:space:]]' || true)
 [ "${_nwords:-0}" -ge 12 ] || _warn "el resumen es CORTO ($_nwords palabras): idealmente cuenta el cambio neto y su porqué en prosa. No bloqueo."
 
-# ── forge: autodetecta por el HOST del origin si no se dio (no por "cuál CLI está instalada") ──
-if [ -z "$FORGE" ]; then
-  FORGE="$(_forge_por_origin)"
-  [ -n "$FORGE" ] || _err "no pude decidir el forge por el host del remoto origin ($(git remote get-url origin 2>/dev/null || echo 'sin origin')): no es github.com ni *gitlab*. Pásalo con --forge glab|gh."
-fi
-case "$FORGE" in glab|gh) : ;; *) _err "--forge debe ser glab o gh (dado: '$FORGE')." ;; esac
-command -v "$FORGE" >/dev/null 2>&1 || _err "'$FORGE' no está en el PATH."
+# ── forge: ya se autodetectó por el HOST del origin si no se dio. Sin saber quién lo atiende se corre todo lo que solo necesita git, y se
+#    detiene al llegar a integrar. ──
+case "$FORGE" in glab|gh|'') : ;; *) _err "--forge debe ser glab o gh (dado: '$FORGE')." ;; esac
+[ -z "$FORGE" ] || command -v "$FORGE" >/dev/null 2>&1 || _err "'$FORGE' no está en el PATH."
 
 # ── base del MR/PR: cerrar-slice SOLO integra a DEVELOP (con squash). Un release develop→main es OTRO acto,
 #    deliberado y SIN squash. El forge mergea al destino que el MR DECLARA (este script no lo fija), así que un
@@ -407,7 +419,7 @@ _pr_base_branch() {
     glab mr view "$ID" ${REPO:+-R "$REPO"} -F json 2>/dev/null | jq -r '.target_branch // empty' 2>/dev/null
   fi
 }
-_base_dst="$(_pr_base_branch | sed -n '1p' | tr -d '[:space:]')"
+_base_dst=develop; [ -z "$FORGE" ] || _base_dst="$(_pr_base_branch | sed -n '1p' | tr -d '[:space:]')"
 case "$_base_dst" in
   develop) : ;;   # el ÚNICO destino que cerrar-slice integra
   '')          _err "no pude verificar la base del #$ID (API/red/token/ID). NO mergeo a ciegas: cerrar-slice SOLO integra a develop; deja el forge legible (--repo/--forge, red/token) y reintenta." ;;
@@ -460,10 +472,11 @@ _ci_veredicto() {
 
 _ci_max="${CERRAR_SLICE_CI_TIMEOUT:-1800}"; _ci_step="${CERRAR_SLICE_CI_POLL:-15}"
 _gitleaks_gate   # secretos ANTES de integrar (para si halla; .gitleaksignore/.gitleaks.toml = excepción por huella)
-_lee_pruebas
+_lee_pr
 _contraprueba_gate   # pruebas agregadas o cambiadas ⇒ el mensaje cita su rojo contra la base
-_revision_gate   # el PR toca pruebas ⇒ trae la revisión de quien revisa
-_sonda_registro_gate   # registro de auditoría: frena si el repo lo adoptó y hay pruebas sin auditar
+_revision_gate   # el PR toca algo más que .md ⇒ trae la revisión de quien revisa, sobre el commit que se integra
+_sonda_registro_gate   # registro de auditoría: las pruebas que el PR agrega o cambia llevan su fila, en cualquier repo
+[ -n "$FORGE" ] || _err "todo lo que se comprueba con git pasó (secretos, contraprueba citada, revisión, registro), pero no integro: $(_sin_foro)."
 _dice_proteccion
 _publica_revision   # antes del pipeline: su paso revisa que esté
 _corre_ci
@@ -510,6 +523,7 @@ elif _es_mini "$_origen"; then _borra=0; _ramamsg="conservando la mini $_origen"
 if [ "$FORGE" = glab ]; then
   set -- glab mr merge "$ID" --squash --squash-message "$MSG" --yes
   [ "$_borra" = 1 ] && set -- "$@" --remove-source-branch
+  [ -z "$PIDE" ] || set -- "$@" --sha "$CABEZA"             # si entra otro commit mientras corre el CI, el foro no integra
   if [ "$AUTO_MERGE" = 1 ]; then set -- "$@" --auto-merge; else set -- "$@" --auto-merge=false; fi
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 else
@@ -519,6 +533,7 @@ else
   [ -n "$_body" ] || _body="$MSG"                                 # mensaje de una línea → el body es el mensaje entero (conserva la traza)
   set -- gh pr merge "$ID" --squash --subject "$_subject" --body "$_body"
   [ "$_borra" = 1 ] && set -- "$@" --delete-branch
+  [ -z "$PIDE" ] || set -- "$@" --match-head-commit "$CABEZA"
   [ "$AUTO_MERGE" = 1 ] && set -- "$@" --auto
   [ -n "$REPO" ] && set -- "$@" -R "$REPO"
 fi

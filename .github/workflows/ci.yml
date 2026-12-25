@@ -60,8 +60,8 @@ jobs:
       - name: test-brain.sh (suite del cerebro)
         run: bash brain/test-brain.sh
 
-  # Solo a mano (lo lanza cerrar-slice.sh, una vez por integración): si el PR de esta rama toca pruebas, trae su revisión escrita y las
-  # agregadas o cambiadas caen contra el código anterior. Es el check que exige develop.
+  # Solo a mano (lo lanza cerrar-slice.sh, una vez por integración): si el PR de esta rama toca algo más que .md, trae
+  # su revisión escrita sobre el último commit, y las pruebas agregadas o cambiadas caen contra el código anterior. Es el check que exige develop.
   revision-de-pruebas:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
