@@ -6,10 +6,10 @@
 # adaptador del repo) y las cruza con el registro:
 #   · huella viva SIN fila válida     → «sin auditar»
 #   · nombre con fila válida, huella ≠ → «cambió, reauditar»
-#   · fila válida cuya huella no vive  → «fila huérfana» (candidata a borrar)
+#   · fila válida cuya huella no vive  → «fila huérfana»: su prueba se borró o cambió; se borra la fila, o queda RETIRADA con lo que deja de cubrirse
 #   · fila con ids/veredicto/modo mal  → INVÁLIDA: no cuenta como auditada (se lista)
 # Rollout «todo desde el primer día» (decisión de unjordi): --frenar sale ≠0 mientras haya CUALQUIER prueba
-# sin auditar, cambiada o con fila inválida, y dice CUÁNTAS y CUÁLES. --informar solo cuenta (sale 0).
+# sin auditar, cambiada o con fila inválida, o una fila huérfana, y dice CUÁNTAS y CUÁLES. --informar solo cuenta (sale 0).
 #
 # FALLAS DEL CÓDIGO que destapó la auditoría: se arreglan en la misma tanda y dejan su fila en el registro:
 #   HUECO<TAB>lote<TAB>falla<TAB>estado<TAB>referencia<TAB>fecha
@@ -105,7 +105,7 @@ out="$(printf '%s\n' "$VIVAS" | awk -F'\t' -v regfile="$REG" -v modo="$MODO" -v 
       if (mallote) exit 1
       printf "lote %s: sin fallas pendientes ✓\n", lote; exit 0
     }
-    bloquea = (nsin>0 || ncambio>0 || ni>0 || nmal>0)
+    bloquea = (nsin>0 || ncambio>0 || ni>0 || nmal>0 || nhuerf>0)
     if (modo=="--frenar") {
       if (bloquea) {
         if (nsin>0 || ncambio>0 || ni>0) print "FRENO (todo desde el primer día): no se cierra hasta auditar y registrar TODAS las pruebas."

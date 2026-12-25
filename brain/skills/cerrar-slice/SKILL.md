@@ -42,7 +42,8 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
   2. **Audita cada prueba nueva o tocada** (`estandar-pruebas` §5). Para cada prueba nueva, **cita su rojo
      contra la base** con `contraprueba.sh --base origin/<base> --cmd '<comando de pruebas>' -- <archivos de prueba nuevos>`
      (junto a este SKILL.md): monta la base en un worktree temporal, le pone encima las pruebas nuevas y exige
-     que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba.
+     que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba, salvo que sea la
+     dirección contraria: entonces la revisión lo dice en una línea `No cae contra la base: <prueba> — <por qué>`.
      La cita va en el mensaje del squash, una línea `Contraprueba: <archivo> — FAIL en <aserto> contra develop`
      por prueba: `cerrar-slice.sh` no integra un slice que agrega pruebas sin esa línea. Veredicto por prueba:
      *conservar · arreglar · nueva · retirar*. Cada auditoría deja su **fila en el registro de pruebas del repo**
@@ -56,7 +57,7 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
      vigente. Cada hallazgo con severidad y su resolución medida.
 - **Revisión semántica de CADA ítem** (dentro de la pasada, una por ítem; la de la épica completa va aparte,
   encima, nunca en su lugar). La hace **quien revisa** (no quien construyó: el master), va escrita **junto al
-  ítem que cierra** (la fila del plan) y el PR la cita. Un verde no cierra un ítem; esto sí.
+  ítem que cierra**: el archivo que pasas en `--revision` (§4), que queda como comentario del PR y el squash cita. Un verde no cierra un ítem; esto sí.
   - **Vuelve al porqué**: lee el origen del ítem y pregúntate si ese problema ya no podría repetirse. Úsalo en
     vivo sobre una copia como lo usaría quien lo pidió; si para entender la salida hay que excavar, no está
     resuelto aunque pase.
@@ -162,7 +163,7 @@ PREGÚNTALE al usuario si el slice queda cerrado.** El merge a develop no se hac
 
 ## 4. Flujo de git (tras el OK del usuario) — **integra con SQUASH**
 La ramita se colapsa a **UN commit limpio** en develop (la regla del flujo de git). Con tu OK para integrar,
-puedes mergear al instante (espera el verde con `--wait-ci`) o encolar con `--auto-merge` para que entre solo
+puedes mergear al instante (el script corre el pipeline y espera su verde) o encolar con `--auto-merge` para que entre solo
 al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
 
 | CI del MR/PR | sin banderas | `--wait-ci` | `--auto-merge` |
@@ -170,6 +171,16 @@ al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
 | verde, o el MR no tiene CI | mergea | mergea | mergea |
 | pendiente | aborta y te dice qué bandera usar | espera (acotado) | encola |
 | rojo, o no se pudo leer | aborta | aborta | aborta |
+
+**Antes de mergear el script lanza el pipeline de la rama, una vez, y lo espera** (con `--auto-merge` no lo espera): en GitHub `ci.yml`, u otro en
+`CERRAR_SLICE_WORKFLOW`; en GitLab, el de la rama. Si la rama no lo trae o no acepta corrida manual, no lanza nada y lo dice.
+
+**Un PR que agrega, cambia o borra pruebas entra solo con su revisión escrita:** `--revision <archivo>`, lo que escribió quien revisa al seguir
+`estandar-pruebas` §6 y §5. El script no la evalúa: la publica como comentario del PR, con su marca, y el squash lleva la liga. Las pruebas que toca el
+PR salen del adaptador del registro; si el repo no lo ha adoptado, de los nombres de archivo. En un repo cuyo pipeline trae el paso `revision-ci.sh`, el
+servidor también la exige y vuelve a correr las pruebas agregadas o cambiadas contra el código anterior; donde el servidor no lo exige, el script lo
+dice. No hay bandera de emergencia: en una urgencia el usuario apaga la protección de la rama. Para verlo antes de publicar:
+`bash <ruta>/revision-ci.sh --rama <rama> --revision <archivo>`.
 
 **El comando de merge lo arma el script `cerrar-slice.sh`** (junto a este SKILL.md) — es la fuente única de
 la receta, para que no driftee copiada en el markdown. Tú te encargas del
@@ -184,7 +195,8 @@ git push -u origin feat/<tema>
 #   bash <ruta>/cerrar-slice.sh --abrir --branch feat/<tema> --repo <slug LITERAL>
 
 # … arma el resumen curado en resumen.md (ver abajo) …
-bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md --wait-ci   # espera CI verde y mergea YA
+bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md --revision revision.md   # corre el CI, lo espera en verde y mergea YA
+#   (sin --revision si el PR no toca pruebas)
 #   (autodetecta glab/gh; --repo <slug LITERAL> si es multi-repo; --dry-run para revisar el comando primero)
 
 git checkout develop && git pull --ff-only

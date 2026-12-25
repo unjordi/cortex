@@ -17,7 +17,7 @@
 # responsabilidad de quien invoca; el clasificador de auto mode la respalda en los repos con marca.
 #
 #   USO   cerrar-slice.sh --id <id> (--message-file <f> | --message "<txt>") [--forge glab|gh] [--repo <slug>]
-#                         [--branch <feat/…>] [--wait-ci] [--dry-run]
+#                         [--branch <feat/…>] [--revision <f>] [--wait-ci] [--dry-run]
 #         cerrar-slice.sh --abrir --branch <feat/…> [--repo <slug>] [--forge glab|gh] [--dry-run]
 set -u
 
@@ -34,7 +34,9 @@ cerrar-slice.sh — arma el merge de un slice a develop (squash, con rastro; --a
                        *gitlab*→glab); host desconocido o sin origin → error (no adivina por la CLI instalada).
   --repo <slug>        org/grupo/repo LITERAL (no una $VAR). Se pasa a glab -R / gh -R.
   --branch <feat/…>    nombre de la ramita (informativo; para el rastro si el mensaje no lo trae — NO lo inventa).
-  --wait-ci            si el pipeline/checks del MR sigue corriendo, espera a que esté en verde (acotado) y mergea.
+  --revision <f>       la revisión escrita de quien revisa (skill estandar-pruebas §6). REQUERIDA si el PR agrega, cambia o
+                       borra pruebas. Se publica como comentario del PR y el squash la cita; su contenido no se evalúa.
+  --wait-ci            si queda algún check corriendo, espera a que esté en verde (acotado) y mergea.
   --auto|--auto-merge  encola el merge para cuando pase el pipeline (glab --auto-merge / gh --auto), en vez de
                        mergear al instante. El OK para integrar ya se dio (quien corre esto es quien integra).
   --dry-run            imprime el comando exacto y NO lo ejecuta.
@@ -42,8 +44,10 @@ cerrar-slice.sh — arma el merge de un slice a develop (squash, con rastro; --a
                        de --repo (aunque el cwd sea otro repo). No pide --id ni mensaje.
   -h|--help            esta ayuda.
 
-El CI se consulta SIEMPRE, con o sin banderas: verde o sin CI → mergea; rojo o ilegible → aborta; pendiente →
-aborta, salvo con --wait-ci (espera) o --auto-merge (encola).
+Antes de mergear LANZA el pipeline de la rama y lo espera (con --auto-merge lo deja corriendo): en GitHub el workflow
+ci.yml, u otro en CERRAR_SLICE_WORKFLOW; en GitLab, el de la rama. Si la rama no lo trae o no acepta corrida manual, no
+lanza nada y lo dice. Luego consulta el CI, con o sin banderas: verde o sin CI → mergea; rojo o ilegible → aborta;
+pendiente → aborta, salvo con --wait-ci (espera) o --auto-merge (encola).
 
 Reglas de la receta (mecanismo de la regla de flujo de git; ya no hay hook que la haga cumplir):
   · SIEMPRE --squash (a develop = 1 commit limpio por slice).
@@ -132,25 +136,102 @@ _gitleaks_gate() {
   printf 'cerrar-slice: gitleaks limpio en %s.\n' "$rng" >&2
 }
 
-# Gate de contraprueba (skill estandar-pruebas §1): si el slice AGREGA archivos de prueba, el mensaje del squash
-# trae al menos una línea `Contraprueba: <cita>` con el rojo contra la base que dio contraprueba.sh. Sin rango
-# resoluble o sin pruebas nuevas no exige nada (el gate de gitleaks ya frena el caso sin rama).
-CS_PATRON_PRUEBA='(^|/)(tests?|__tests__|spec)/|(^|/)test-[^/]*\.(sh|ps1)$|Tests?\.cs$|[._-](test|spec)\.[A-Za-z0-9]+$|_test\.(go|py)$|(^|/)test_[^/]*\.py$'
-_contraprueba_gate() {
-  local rng nuevas
-  _repo_es_cwd || return 0
-  rng="$(_rango_slice)"; [ -n "$rng" ] || return 0
-  nuevas="$(git diff --name-only --diff-filter=A "$rng" 2>/dev/null | grep -E "$CS_PATRON_PRUEBA" || true)"
-  [ -n "$nuevas" ] || return 0
-  if ! printf '%s\n' "$MSG" | grep -qE '^[[:space:]]*Contraprueba:[[:space:]]*[^[:space:]]'; then
-    printf '%s\n' "$nuevas" | sed 's/^/  · /' >&2
-    _err "el slice agrega pruebas (arriba) y el mensaje no trae su contraprueba. Córrelas contra la base con contraprueba.sh (junto a este script) y agrega al mensaje una línea por cita: «Contraprueba: <archivo> — FAIL en <aserto> contra develop» (skill estandar-pruebas §1)."
-  fi
-  printf 'cerrar-slice: contraprueba citada para las pruebas nuevas del slice.\n' >&2
+# Las pruebas que toca el PR ("<A|M|D><TAB><prueba>"), para los dos gates de abajo.
+. "$(dirname "$0")/pruebas-del-pr.sh"
+TOCA=""
+_lee_pruebas() {
+  local rng
+  _repo_es_cwd || { _warn "no hay clon de $REPO: no puedo ver si el PR toca pruebas ni exigir aquí su revisión."; return 0; }
+  rng="$(_rango_slice)"; [ -n "$rng" ] || return 0                    # sin rama que resolver ya frenó el gate de gitleaks
+  TOCA="$(pruebas_del_pr "${rng%%..*}" "${rng##*..}")" || exit 1
+}
+_lista_pruebas() { printf '%s\n' "$1" | sed "s/^A$(printf '\t')/  · agrega: /; s/^M$(printf '\t')/  · cambia: /; s/^D$(printf '\t')/  · borra: /" | awk 'NR <= 20 { print } END { if (NR > 20) print "  … y " NR - 20 " más" }' >&2; }
+
+# Gate de la revisión (skill estandar-pruebas §6): un PR que agrega, cambia o borra pruebas trae escrita la de quien revisa.
+_revision_gate() {
+  [ -n "$TOCA" ] && [ -z "$REVISION" ] || return 0
+  _lista_pruebas "$TOCA"
+  _err "el PR toca pruebas (arriba) y falta la revisión escrita de quien lo revisa. Haz la revisión con el skill estandar-pruebas (§6 y §5) y pásala con --revision <archivo>: se publica en el PR."
 }
 
+# Gate de contraprueba (skill estandar-pruebas §1): si el PR agrega o cambia pruebas, el mensaje del squash trae al menos una línea
+# `Contraprueba: <cita>` con el rojo contra la base que dio contraprueba.sh.
+_contraprueba_gate() {
+  local caen
+  caen="$(printf '%s\n' "$TOCA" | grep "^[AM]$(printf '\t')" || true)"; [ -n "$caen" ] || return 0
+  if ! printf '%s\n' "$MSG" | grep -qE '^[[:space:]]*Contraprueba:[[:space:]]*[^[:space:]]'; then
+    _lista_pruebas "$caen"
+    _err "el PR agrega o cambia pruebas (arriba) y el mensaje no trae su contraprueba. Córrelas contra la base con contraprueba.sh (junto a este script) y agrega al mensaje una línea por cita: «Contraprueba: <archivo> — FAIL en <aserto> contra develop» (skill estandar-pruebas §1)."
+  fi
+  printf 'cerrar-slice: contraprueba citada para las pruebas agregadas o cambiadas.\n' >&2
+}
+
+# Publica la revisión como comentario del PR y deja su liga en el mensaje del squash. Si ya está publicada igual, no la repite.
+MARCA_REVISION='<!-- revision-estandar-pruebas -->'
+_publica_revision() {
+  local cuerpo url="" notas
+  [ -n "$REVISION" ] || return 0
+  if [ "$DRY" = 1 ]; then printf 'cerrar-slice (dry-run) — publicaría la revisión %s en el #%s.\n' "$REVISION" "$ID" >&2; return 0; fi
+  cuerpo="$MARCA_REVISION
+$REVISION_TXT"
+  if [ "$FORGE" = gh ]; then
+    url="$(gh pr view "$ID" ${REPO:+-R "$REPO"} --json comments 2>/dev/null | jq -r --arg c "$cuerpo" '[.comments[] | select(.body == $c) | .url][0] // empty' 2>/dev/null)"
+    [ -n "$url" ] || url="$(printf '%s' "$cuerpo" | gh pr comment "$ID" ${REPO:+-R "$REPO"} --body-file -)" || _err "no pude publicar la revisión en el PR #$ID."
+  else
+    notas="projects/$(printf '%s' "${REPO:-:fullpath}" | sed 's#/#%2F#g')/merge_requests/$ID/notes"
+    url="$(glab api "$notas?per_page=100" 2>/dev/null | jq -r --arg c "$cuerpo" '[.[] | select(.body == $c) | .id][0] // empty' 2>/dev/null)"
+    [ -n "$url" ] || url="$(glab api --method POST "$notas" -f "body=$cuerpo" | jq -r '.id // empty')"
+    [ -n "$url" ] || _err "no pude publicar la revisión en el MR !$ID."
+    url="!$ID (nota $url)"
+  fi
+  MSG="$MSG
+Revisión: $url"
+  printf 'cerrar-slice: revisión publicada: %s\n' "$url" >&2
+}
+
+# Dice si el servidor también exige la revisión, o si lo único que la pide es este script.
+_dice_proteccion() {
+  local slug="$REPO"; [ -n "$slug" ] || slug='{owner}/{repo}'          # gh api llena las llaves con el repo de la carpeta
+  [ -n "$TOCA" ] || return 0
+  if [ "$FORGE" = gh ] && gh api "repos/$slug/branches/develop/protection/required_status_checks" 2>/dev/null | jq -e '(.contexts // []) | index("revision-de-pruebas")' >/dev/null 2>&1; then return 0; fi
+  _warn "en este repo el servidor no exige la revisión para entrar a develop: lo único que la pide es cerrar-slice."
+}
+
+# Lanza el pipeline de la rama, una vez por integración, y espera SU resultado. Con --auto-merge no espera.
+_corre_ci() {
+  local rama wf="${CERRAR_SLICE_WORKFLOW:-ci.yml}" ref arch antes id="" e
+  _repo_es_cwd || { _warn "no hay clon de $REPO: no puedo ver qué pipeline trae la rama; no lanzo ninguno."; return 0; }
+  ref="$(_rango_slice)"; ref="${ref##*..}"; rama="${ref#origin/}"; [ "$rama" != HEAD ] || rama="$(git rev-parse --abbrev-ref HEAD)"
+  arch=".gitlab-ci.yml"; [ "$FORGE" = glab ] || arch=".github/workflows/$wf"
+  if ! git cat-file -e "$ref:$arch" 2>/dev/null; then echo "cerrar-slice: la rama no trae $arch → no lanzo pipeline." >&2; return 0; fi
+  if [ "$FORGE" = gh ] && ! git show "$ref:$arch" | grep -q 'workflow_dispatch'; then echo "cerrar-slice: $arch no acepta corrida manual → no lanzo pipeline." >&2; return 0; fi
+  if [ "$DRY" = 1 ]; then printf 'cerrar-slice (dry-run) — lanzaría el pipeline de %s (%s) y lo esperaría.\n' "$rama" "$arch" >&2; return 0; fi
+  if [ "$FORGE" = gh ]; then
+    antes="$(_corrida_gh "$wf" "$rama")"
+    gh workflow run "$wf" --ref "$rama" ${REPO:+-R "$REPO"} >&2 || _err "no pude lanzar $wf sobre $rama."
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do id="$(_corrida_gh "$wf" "$rama")"; [ -n "$id" ] && [ "$id" != "$antes" ] && break; id=""; sleep "${CERRAR_SLICE_CI_ARRANQUE:-5}"; done
+  else
+    id="$(glab ci run -b "$rama" ${REPO:+-R "$REPO"} 2>&1 | sed -nE 's/.*id: ?([0-9]+).*/\1/p' | head -1)"
+  fi
+  [ -n "$id" ] || _err "lancé el pipeline de $rama y no encuentro la corrida. NO mergeo a ciegas."
+  [ "$AUTO_MERGE" != 1 ] || { echo "cerrar-slice: pipeline $id lanzado sobre $rama; no lo espero (--auto-merge)." >&2; return 0; }
+  echo "cerrar-slice: pipeline $id lanzado sobre $rama; lo espero…" >&2
+  _ci_slept=0
+  while :; do
+    if [ "$FORGE" = gh ]; then e="$(gh run view "$id" ${REPO:+-R "$REPO"} --json status,conclusion -q 'if .status == "completed" then .conclusion else "corriendo" end' 2>/dev/null)"
+    else e="$(glab api "projects/$(printf '%s' "${REPO:-:fullpath}" | sed 's#/#%2F#g')/pipelines/$id" 2>/dev/null | jq -r '.status // empty')"; fi
+    case "$e" in
+      success) echo "cerrar-slice: pipeline $id en verde." >&2; return 0 ;;
+      failure|failed|cancelled|canceled|timed_out|startup_failure|action_required|skipped) _err "el pipeline $id de $rama terminó en ROJO ($e). NO mergeo: arréglalo y reintenta." ;;
+    esac
+    [ "$_ci_slept" -lt "$_ci_max" ] || _err "el pipeline $id de $rama sigue sin terminar tras ${_ci_max}s. NO mergeo: espera a que termine y reintenta."
+    sleep "$_ci_step"; _ci_slept=$((_ci_slept + _ci_step))
+  done
+}
+_corrida_gh() { gh run list --workflow "$1" --branch "$2" --event workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId // empty' ${REPO:+-R "$REPO"} 2>/dev/null; }
+
 # ── parseo de args ──
-ID=""; MSG=""; MSG_FILE=""; FORGE=""; REPO=""; BRANCH=""; WAIT_CI=0; DRY=0; ABRIR=0; AUTO_MERGE=0
+ID=""; MSG=""; MSG_FILE=""; FORGE=""; REPO=""; BRANCH=""; REVISION=""; REVISION_TXT=""; WAIT_CI=0; DRY=0; ABRIR=0; AUTO_MERGE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --id)            ID="${2:-}"; shift 2 ;;
@@ -159,6 +240,8 @@ while [ $# -gt 0 ]; do
     --forge)         FORGE="${2:-}"; shift 2 ;;
     --repo)          REPO="${2:-}"; shift 2 ;;
     --branch)        BRANCH="${2:-}"; shift 2 ;;
+    --revision)      REVISION="${2:-}"; [ -s "$REVISION" ] || _err "el archivo de --revision '$REVISION' no existe o está vacío."
+                     REVISION_TXT="$(cat "$REVISION")"; shift 2 ;;      # se lee ya: más adelante el script cambia de carpeta
     --wait-ci)       WAIT_CI=1; shift ;;
     --dry-run)       DRY=1; shift ;;
     --abrir)         ABRIR=1; shift ;;
@@ -375,12 +458,18 @@ _ci_veredicto() {
 # (historia real, no un grep del fuente). Define _sonda_registro_gate; usa el _err de abajo.
 . "$(dirname "$0")/gate-registro.sh"
 
+_ci_max="${CERRAR_SLICE_CI_TIMEOUT:-1800}"; _ci_step="${CERRAR_SLICE_CI_POLL:-15}"
 _gitleaks_gate   # secretos ANTES de integrar (para si halla; .gitleaksignore/.gitleaks.toml = excepción por huella)
-_contraprueba_gate   # pruebas nuevas del slice ⇒ el mensaje cita su rojo contra la base
+_lee_pruebas
+_contraprueba_gate   # pruebas agregadas o cambiadas ⇒ el mensaje cita su rojo contra la base
+_revision_gate   # el PR toca pruebas ⇒ trae la revisión de quien revisa
 _sonda_registro_gate   # registro de auditoría: frena si el repo lo adoptó y hay pruebas sin auditar
+_dice_proteccion
+_publica_revision   # antes del pipeline: su paso revisa que esté
+_corre_ci
 
 echo "cerrar-slice: comprobando el CI del #$ID antes de mergear…" >&2
-_ci_max="${CERRAR_SLICE_CI_TIMEOUT:-600}"; _ci_step="${CERRAR_SLICE_CI_POLL:-15}"; _ci_slept=0
+_ci_slept=0
 while :; do
   _v="$(_ci_veredicto)"
   case "$_v" in
