@@ -34,6 +34,16 @@ El estándar es UNIVERSAL pero cada repo tiene un stack de pruebas distinto (bas
 - Modos: `--informar` (cuenta y sale 0; el día a día) · `--frenar` (sale ≠0 si hay sin-auditar/cambió; lo
   llaman `cerrar-slice` y el cierre de épica). Así la consistencia no depende de quien audita.
 
+### Fallas del código que destapa la auditoría (filas `HUECO`)
+Mandato de unjordi: "si la auditoría de pruebas no sirve para que de paso vayan arreglando todos los huecos, entonces
+no entendieron la misión." El alcance son las pruebas revisadas Y el código que defienden; la falla se arregla en la
+misma tanda, con la prueba que falla contra el código anterior.
+- Fila: `HUECO \t lote \t falla \t estado \t referencia \t fecha`. `arreglado` exige una prueba VIVA cuyo nombre contenga
+  la referencia; `decision` exige opciones y recomendación; `abierto` frena.
+- `--cerrar-lote <n> --huecos <k>` cierra una tanda: sin `--huecos` pregunta y no pasa; `k` debe casar con las filas del
+  lote, y no puede quedar ninguna sin resolver, de ese lote ni de otro. `--frenar` también las revisa.
+- Límite: la sonda no puede saber de una falla que nadie declaró; por eso el 0 también se declara a mano.
+
 ## 3 · Lista «ya corrió en verde» (`correr-pruebas.sh`, caché NO versionada)
 - UN solo script, idéntico en local y en CI. El adaptador expone `listar_proyectos` → por cada proyecto de
   prueba: su comando de corrida, sus **entradas de huella** (fuentes + proyectos referenciados + versiones de
@@ -66,7 +76,8 @@ Dos consecuencias de diseño (mías):
   `docs/registro-pruebas.tsv`** (`_sonda_registro_gate`); sin registro → sin gate (no adoptó).
 - Como «todo desde el primer día» frena con CUALQUIER prueba sin fila, **adoptar es su propio paso**: abre de
   una la tanda de auditar y registrar TODAS las pruebas del repo, para no dejar el primer `cerrar-slice`
-  bloqueado sin plan. (Futuro helper de adopción: siembra el `.tsv`, enumera las pruebas y abre la tanda.)
+  bloqueado sin plan. Esa tanda incluye arreglar las fallas del código que destape; por lotes, cada uno se cierra con
+  `--cerrar-lote`. (Futuro helper de adopción: siembra el `.tsv`, enumera las pruebas y abre la tanda.)
 - ⚠️ **REQUISITO ANTES de que cortex adopte:** el adaptador de referencia toma como huella solo la LÍNEA del
   `ok`/`bad`, no el bloque que arma el escenario de la prueba. Así, cambiar el setup (las líneas de arriba que
   montan el caso) NO caduca la fila de esa prueba — un hueco real. Antes de que cortex cree su

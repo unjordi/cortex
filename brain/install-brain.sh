@@ -310,17 +310,19 @@ fi
 echo "ok: hooks globales + lib + config de costo copiados a $HOOKS_DIR"
 
 # ── (b) Cablear en settings.json (idempotente) ──
-# register_hook <event> <matcher> <comando> <patrón-dedupe>
+# register_hook <event> <matcher> <comando> <nombre>. Reconoce lo ya cableado por el basename EXACTO del .sh
+# (como _settings_wires): un hook del usuario llamado mi-<nombre>.sh es otro hook.
 register_hook() {
   local ev="$1" m="$2" cmd="$3" pat="$4" tmp
   command -v jq >/dev/null 2>&1 || { echo "warn: jq no está; agrega el hook '$pat' a $GSET a mano"; return; }
   [ -f "$GSET" ] || echo '{}' > "$GSET"
   tmp="$(mktemp)" || return
-  if jq --arg ev "$ev" --arg m "$m" --arg cmd "$cmd" --arg pat "$pat" '
+  if jq --arg ev "$ev" --arg m "$m" --arg cmd "$cmd" --arg sh "$pat.sh" '
+      def suyo: any(.hooks[]?.command // ""; [scan("[^/\"\\s]+\\.sh")] | index($sh));
       .hooks = (.hooks // {}) |
       .hooks[$ev] = (.hooks[$ev] // []) |
-      if any(.hooks[$ev][]?; ([.hooks[]?.command] | join(" ")) | test($pat))
-      then .hooks[$ev] = [ .hooks[$ev][] | if (([.hooks[]?.command] | join(" ")) | test($pat)) then (if $m=="" then del(.matcher) else .matcher=$m end) else . end ]
+      if any(.hooks[$ev][]?; suyo)
+      then .hooks[$ev] = [ .hooks[$ev][] | if suyo then (if $m=="" then del(.matcher) else .matcher=$m end) else . end ]
       else .hooks[$ev] += [ (if $m=="" then {} else {"matcher":$m} end) + {"hooks":[{"type":"command","command":$cmd,"shell":"bash"}]} ] end
     ' "$GSET" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
     mv "$tmp" "$GSET"

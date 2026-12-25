@@ -29,11 +29,6 @@ de1d81ab929e1eaa41c57725a558ad98cc3fc133ed8848c84603a8ca7a0518db	varios agentes 
 7222631814f410169079d079ff6fa8a8b7eac3f6a3bf21a2661e14ea5728716a	H6: el reintento tras negar coló en silencio; got: $out	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-23
 c710cacdc6bfd8113fd9586815f1c83eff6c433a6f8664a027ebfe2c851a4f3b	H6: el registrar dejó el lock del lote (fantasma)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 990db6de8f8e7fcf3ad562c7a03b4dad5e8169e06c3dd2e77f8bf4aadabdec49	H6b: el registrar no emitió el diente de revisión crítica; got: $dnt	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-6c25cabdb46da3c9ef265b05ec420821c9784dafa274b2f5ff76e37530833adc	registro: todas con fila y aun así frenó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-9ba42bab3e8f3983e094b172e8d6f9e0b48dad96479201b067e5184085ee2006	registro: sin fila no frenó/no la nombró; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-4df1a5625a5948514056cec1b37fede5badb053b56582f283f754e37e28cc277	registro: cambiada no frenó; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-cbca47ccf3125e468b60d149cd6eb85709e2e11868c504a5e9b1f0deeba35f1e	registro: fila inválida contó como auditada; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
-12704950847f09e90a67fed40bac0e730e8b357b2ca8039bb86e28471900bc02	registro: adaptador vacío dio verde (0 pruebas debía ser error)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 797a08ab259e0e8ab9a3ff31978109ef52a2e123d5cd0e1a7a754bb76ac7e9f8	correr-pruebas: 1ª no corrió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 53937fe8fe66ef24e391b078a0a2196a77e27e404c6fd2e09fd57b0e45e70589	correr-pruebas: 2ª no omitió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
 26ce74be5da50e512673b6afcdd3630c7abf9efbd62746449d02cb0840327138	correr-pruebas: cambio no re-corrió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-23
@@ -697,17 +692,6 @@ de3736ad79ea91eb28e3b645e9ce3e790b8afa9eafce4739e4fc094738e8c9b5	drift-status[$1
 f6f44a25d0801bc8b43257627921b44723c63f6fd546de80f8bd9789d12bf37f	drift-status[win]: no encuentro BrainInspector.cs	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 ca6ba7614ca4406dcac85d9fceb6a5a9c3dc71b954789e7f55cb234db5aefcd4	drift-status[qml]: el widget clasifica mal: $_qst	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 5b658736de4cf08767f2bd7e4e9589f609dc7076561aa67de479837777158856	drift-status[qml]: no encuentro main.qml	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-23a8ded8380aec4f24074c224f6a0f9e4fd7d0898bbb6dd8870ebef3fbf9f5ce	a6-fetch $_l6: costo/tokens de sesión y semana = '$_g6' (esperaba 5,1000,10,2000)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-2e9a16b67d9eebdf70af378f80536e77cf57e04089f77d1746efcae2f1707d6a	a6-regla $_l6: week_start='$_g6' (esperaba 2026-10-21T14:00:00Z)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-959163e348b4dfdfd5f2f34afe747c6c9a2f10df3672cfb062b8b62a39a02756	a6-overage $_l6: overage = '$_g6' (esperaba true,30)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-9fe1cfd614e85919f27202b61199104a7451b3d6bca313eff245bf80d3b0e7ec	a6-modelo: weekly.by_model de Linux = '$_g6' (esperaba Opus=12)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-4c784ec3c526a9a8e66af7cca155e1c80396daae70b186dd91fd8eddec947f51	a6-fetch: QuotaModel.swift no lee:$_a6sw	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-754c6c392f5174c3ce84685bd5b1455cd552774580704aa049fdb04dc2f8d82b	#4-robustez $_fo: un resets_at con offset ≠ Z abortó el jq (snapshot vacío) o no degradó week_start a null (got '$_a6o')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-45785b0423d2f9cd519e4f9aaa59e60519e83b3a274a2080f81888916282c01f	#4-robustez-2 $_frl (spend): pow(10;null) abortó el jq o no degradó spend.used a null (got '$_rsp')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-0343fae79a6f1b69b157c20dd32de7c72504d2d8a19c7ecf13f2562cd42d9b97	#4-robustez-2 $_frl (utilization string): un utilization string abortó el jq o no se coaccionó (got '$_rut')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
-ec3c1e0627a265a947f1a35271765fb1d5eddd88a3ebf3f3ab6db22802d98dfb	a6-real: el snapshot del fetch completo dio '$_a6real' (esperaba oauth,100,10,2000)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-b0503594645cd28f0623e702d7f2e2dacdcc35f42d7ad819b1b4f29e4a44d782	a6-real: el fetch consultó el llavero real aun con credenciales de prueba	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
-e0e91d2477e6849ac326557b41782898ed050a62911d061d26b6dc2745e5cc56	a6-fetch: falta src/bin/cortex-fetch o macos/bin/cortex-fetch	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 5de2b440563c068b30b59f841f89548d4d50954f1aee8161f7ff12d8637318d2	parity-roster: falta el SKILLS-MANIFEST o el HOOKS-MANIFEST	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 393a41c3d0cf1de3a0fccce45c5dbb55104310d7877bfd050c70fbf6b651185b	parity-roster[$1]: el RETIRADO '$r' aparece en el roster del widget (fantasma: saldría rojo/incompleto)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 21fef78976e237a433be8a8b6b13666108857c5c2c0e2083a7c023746e7a1f57	e7: el set cableado DIFIERE del MANIFEST · sobran/faltan: $(comm -3 <(printf '%s\n' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
@@ -783,3 +767,40 @@ cc2ee00a1105412778d22ce18b0e200db8929596cc28e2730b5f71a7040df27c	f3: baseline de
 565c37d9056a3f5d0d8026b48a7e27c107274462f79e32ef49a2f46a665f625c	f3-fix B: no cazó el conteo stale del fan-out	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 ae08fb4474b6e1acdde1d3e4e665d4abc204b772391bdb19334f529e9ab0eb31	f3-fix C: no cazó un hook retirado como vivo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 1289a7d87aeadb1b5f54cb113121c51e5ee9513d3b8ee42dd64737e7224fad05	f3-fix: FP — avisó por una mención histórica en un comentario	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+305da439691d6d9625f52babc85819d83703a344f06102d2e46ec8f10b615c38	registro: todas con fila y aun así frenó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2fd9e1d3f56e1b8f18222aa922b20dfa77aaf05babf4f827855a89b3b6fcebbe	registro: sin fila no frenó/no la nombró; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+62c76e75efb92d8d69db0f769add21b50e53de22f4d73b15397da4f98f5d86b4	registro: cambiada no frenó; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+882472afa071c3666ff8741a936a6906252551fbaa33122f8998f8723215cb42	registro: fila inválida contó como auditada; got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+553b7e955f4b55d02962a38b09a917c0a8e5afd8f04f4c0bd68fa90cbe3ad9cd	registro: cerró un lote sin preguntar por las fallas que destapó; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+baf71efb47e9e3362d73487c16f0c82ce01d5f7bb10a98157160ee3be967c033	registro: no cerró un lote sin fallas	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4daea8474217ad52d33a5bed638d733bb67d0d7bf49b15d591548b27179fc25a	registro: una falla abierta dejó cerrar (lote rc=$rc, frenar rc=$rc2)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+53a3bc077ea35f0ac8ca5f2d1bc4b6588a07a4c468d5b3882dc6f38fa250d64e	registro: cerró el lote 9 con una falla abierta del lote 8	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+abc9bdd68f2f8844b3222bb18138df0df3b0623f6eb62b663139c0eddaca7754	registro: frenó una falla arreglada con su prueba viva	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+698180ae6d799cd83f494527e1f94703c1cff97fc9b8efe3ab37a55f61f892d6	registro: aceptó declarar 0 fallas habiendo 1 en el lote	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0c075d6e6136532c5728802074553efc71f6421863967b4d746e4be3f62275b1	registro: dio por arreglada una falla cuya prueba no existe	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+95eab6a10e459fa8aa7baabf1e50ef9e46a3357698bc9fbed457e96b95c40486	registro: decisión sin recomendación rc=$rc (debía frenar), con ella rc=$rc2 (debía pasar)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+adbd69d03f65b4915bde2987a4f5c27183c6c180b629fceda8f4f2628d69b7df	registro: adaptador vacío dio verde (0 pruebas debía ser error)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+92edf1efe8c4d591641255c3f3843fbd7372ad2a7196e956befd28e18d8d1518	hook-propio: el proteger-arbol del cerebro quedó sin cablear por un hook ajeno de nombre parecido	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+50a06177ab77abd99a1b0544dbe2e43849781b4fa1a5ed9301012eccc39654be	hook-propio: instalar alteró el matcher del hook del usuario	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d48f585c598a7269f7fc7eb5b21fafffd72b500d74291c909cf38f558d691a63	hook-propio: verificar-cerebro da por cableado a proteger-arbol por uno parecido	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+95bf89785a3aeb91af9189fdf6ecc38fda711a7a3551d3da4755aa8ba47fc07d	hook-propio: desinstalar no dejó exactamente los hooks del usuario: $(jq -c '[.hooks[]?[]?.hooks[]?.command]' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+55cb698a9e8701fa59e226268f0bd3b19ce8f0e07e8b5828efff97d5eaa06d29	a6-fetch $_l6: costo/tokens de sesión y semana = '$_g6' (esperaba 5,1000,10,2000)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9ed6d04d629e3d400c48cae5defb444d38360cca6d96afe2fbbdbc5425e7c13a	a6-regla $_l6: week_start='$_g6' (esperaba 2026-10-21T14:00:00Z)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+fcc339675c08113924a6462c19255733909443adcc0a598cbc0b120273929484	a6-overage $_l6: overage y limits = '$_g6' (esperaba true,30,weekly_scoped,Opus)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+30129321c825fb1c86ffaca51db51931e326afce30d0e6da0c4a9341658dd2f4	a6-fetch: QuotaModel.swift no lee:$_a6sw	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ca46ad7de5bfdba509f11677ad82cc53b42d699303ba121deef150b1486d24bc	#4-robustez $_fo: un resets_at con offset ≠ Z abortó el jq (snapshot vacío) o no degradó week_start a null (got '$_a6o')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ef1b4cd7307f057726fb932a66dc4ae9823b8b354674cbb5476769be1ef22c12	#4-robustez-2 $_frl (spend): pow(10;null) abortó el jq o no degradó spend.used a null (got '$_rsp')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+0bf3a5d6335410679b415dcc5d72684664ca54becf8b972e8380daf1b91f18a9	#4-robustez-2 $_frl (utilization string): un utilization string abortó el jq o no se coaccionó (got '$_rut')	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bc452cf5337b8ecf5f80fa35dcd452a76d9e766609d85b48c6dc7bc0bbf178eb	a6-modelo $_fm: weekly.by_model = '$_g6' (esperaba normal,Fable,49,2026-10-28T14:00:00Z,warning)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+40567a208d99b3cc5e5da61b7690a0c29b84f2e5b86da23708a047ebff99d35e	a6-real: el snapshot del fetch completo dio '$_a6real' (esperaba oauth,100,10,2000)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+08c76b204e8501dff1bb2d617c0f6c1d8a510b92db6f996990122b03055ddd1b	a6-real: el fetch consultó el llavero real aun con credenciales de prueba	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8683eb7077bc85086dc811db3886004bf5eb7cb17781a6468df80b8ef954e3b2	a6-fetch: falta src/bin/cortex-fetch o macos/bin/cortex-fetch	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+HUECO	8	El widget de la Mac no mostraba los límites por modelo: su cortex-fetch no escribía weekly.by_model	arreglado	a6-modelo $_fm: weekly.by_model	2026-12-24
+HUECO	8	El instalador dejaba sin cablear un hook del cerebro si había uno propio de nombre parecido	arreglado	hook-propio: el proteger-arbol del cerebro quedó sin cablear	2026-12-24
+HUECO	8	El instalador le cambiaba el matcher al hook propio de nombre parecido	arreglado	hook-propio: instalar alteró el matcher	2026-12-24
+HUECO	8	verificar-cerebro daba por cableado un hook del cerebro por uno propio de nombre parecido	arreglado	hook-propio: verificar-cerebro da por cableado	2026-12-24
+HUECO	8	El desinstalador borraba el cableado de hooks propios	arreglado	hook-propio: desinstalar no dejó exactamente	2026-12-24
+HUECO	9	El widget de Windows no llena ni muestra los límites por modelo	abierto	rama feat/windows-limites-por-modelo; falta verlo en la VM WinApps	2026-12-24
+HUECO	9	El widget de Windows muestra cuota vieja como buena: nadie escribe stale ni el estado del login	abierto	rama feat/windows-limites-por-modelo; falta verlo en la VM WinApps	2026-12-24
+HUECO	9	El widget de la Mac muestra "error" en vez de la última lectura con su antigüedad	abierto	rama fix/mac-lectura-vieja	2026-12-24
+HUECO	9	El instalador culpa al settings.json cuando jq no se puede ejecutar	abierto	rama fix/jq-no-ejecutable	2026-12-24

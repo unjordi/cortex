@@ -233,6 +233,26 @@ o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ca
 _rpreg "$RPDIR/r-inval.tsv" "h1	P1		CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
 o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-inval.tsv" 2>&1)"; rc=$?
 { [ $rc -ne 0 ] && printf '%s' "$o" | grep -qi 'inválida'; } && ok "registro · fila inválida no cuenta como auditada (se lista)" || bad "registro: fila inválida contó como auditada; got: $o"
+# sonda · fallas del código que destapó la auditoría (filas HUECO): se arreglan en la misma tanda
+OKF="h1	P1	Q1	CONSERVAR	leido	x"; OKF2="h2	P2	Q1	CONSERVAR	leido	x"
+_hue() { _rpreg "$RPDIR/r-hue.tsv" "$OKF" "$OKF2" "$@"; }
+_lote() { bash "$SONDA" --cerrar-lote "$@" --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-hue.tsv" 2>&1; }
+_fre() { bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-hue.tsv" 2>&1; }
+_hue; o="$(_lote 8)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -q '¿Cuántas fallas'; } && ok "registro · cerrar un lote sin decir cuántas fallas destapó → no cierra y lo pregunta" || bad "registro: cerró un lote sin preguntar por las fallas que destapó; rc=$rc got: $o"
+_lote 8 --huecos 0 >/dev/null && ok "registro · un lote que declara 0 fallas cierra" || bad "registro: no cerró un lote sin fallas"
+_hue "HUECO	8	el total no refresca	abierto		x"; o="$(_lote 8 --huecos 1)"; rc=$?; o2="$(_fre)"; rc2=$?
+{ [ $rc -ne 0 ] && [ $rc2 -ne 0 ] && printf '%s' "$o" | grep -q 'el total no refresca' && printf '%s' "$o2" | grep -q 'el total no refresca'; } \
+  && ok "registro · una falla abierta no deja cerrar el lote ni integrar, y la nombra" || bad "registro: una falla abierta dejó cerrar (lote rc=$rc, frenar rc=$rc2)"
+_lote 9 --huecos 0 >/dev/null && bad "registro: cerró el lote 9 con una falla abierta del lote 8" || ok "registro · una falla abierta de un lote anterior tampoco deja cerrar el siguiente"
+_hue "HUECO	8	el total no refresca	arreglado	P2	x"
+{ _lote 8 --huecos 1 >/dev/null && _fre >/dev/null; } && ok "registro · arreglada y con su prueba viva → cierra e integra" || bad "registro: frenó una falla arreglada con su prueba viva"
+_lote 8 --huecos 0 >/dev/null && bad "registro: aceptó declarar 0 fallas habiendo 1 en el lote" || ok "registro · lo declarado tiene que casar con las filas del lote"
+_hue "HUECO	8	el total no refresca	arreglado	PRUEBA-QUE-NO-EXISTE	x"
+_fre >/dev/null && bad "registro: dio por arreglada una falla cuya prueba no existe" || ok "registro · arreglada sin una prueba viva que la defienda → frena"
+_hue "HUECO	8	¿un solo total?	decision	falta decidir	x"; _fre >/dev/null; rc=$?
+_hue "HUECO	8	¿un solo total?	decision	A) por moneda B) convertido. Recomiendo A	x"; _fre >/dev/null; rc2=$?
+{ [ $rc -ne 0 ] && [ $rc2 = 0 ]; } && ok "registro · lo que decide el usuario pasa solo con opciones y recomendación" || bad "registro: decisión sin recomendación rc=$rc (debía frenar), con ella rc=$rc2 (debía pasar)"
 # sonda · adaptador que lista NADA → error (no «todo auditado»)
 printf 'adaptador_listar_pruebas() { :; }\n' > "$RPDIR/vacio.sh"
 bash "$SONDA" --frenar --adaptador "$RPDIR/vacio.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
@@ -4976,6 +4996,31 @@ rm -rf "$FAKEHOME2"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
+echo "== (hook-propio) un hook del usuario con nombre parecido, o en la misma entrada, no se confunde con uno del cerebro =="
+HPH="$(mktemp -d "${TMPDIR:-/tmp}/brain-hp.XXXXXX")"; mkdir -p "$HPH/.claude/hooks"; HPS="$HPH/.claude/settings.json"
+HPMIO='bash "$HOME/.claude/hooks/mi-proteger-arbol.sh"'; HPHER='bash /x/hermano-propio.sh'
+jq -n --arg c "$HPMIO" '{hooks:{PreToolUse:[{matcher:"Write",hooks:[{type:"command",command:$c}]}]}}' > "$HPS"
+hp_n() { jq -r --arg c "$1" '[.hooks[]?[]?.hooks[]?|select(.command==$c)]|length' "$HPS" 2>/dev/null; }
+HOME="$HPH" bash "$INSTALLER" >/dev/null 2>&1
+[ "$(hp_n 'bash "$HOME/.claude/hooks/proteger-arbol.sh"')" = 1 ] \
+  && ok "hook-propio: con un mi-proteger-arbol.sh del usuario, el proteger-arbol del cerebro SÍ se cablea" \
+  || bad "hook-propio: el proteger-arbol del cerebro quedó sin cablear por un hook ajeno de nombre parecido"
+[ "$(jq -r --arg c "$HPMIO" '.hooks.PreToolUse[]|select(any(.hooks[];.command==$c))|.matcher' "$HPS")" = Write ] \
+  && ok "hook-propio: instalar no le cambia el matcher al hook del usuario" || bad "hook-propio: instalar alteró el matcher del hook del usuario"
+# verificar-cerebro: quitar el cableado del cerebro deja solo el parecido → debe reportar que falta
+jq --arg c 'bash "$HOME/.claude/hooks/proteger-arbol.sh"' '.hooks.PreToolUse |= map(select(all(.hooks[];.command!=$c)))' "$HPS" > "$HPS.t" && mv "$HPS.t" "$HPS"
+HOME="$HPH" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." bash "$HPH/.claude/hooks/verificar-cerebro.sh" 2>&1 | grep -q 'NO cableado.*proteger-arbol' \
+  && ok "hook-propio: verificar-cerebro reporta que falta proteger-arbol aunque haya uno parecido" || bad "hook-propio: verificar-cerebro da por cableado a proteger-arbol por uno parecido"
+HOME="$HPH" bash "$INSTALLER" >/dev/null 2>&1
+jq --arg c "$HPHER" '(.hooks.PreToolUse[]|select(any(.hooks[];.command|test("fondo-por-tiempo")))|.hooks) += [{type:"command",command:$c}]' "$HPS" > "$HPS.t" && mv "$HPS.t" "$HPS"
+HOME="$HPH" bash "$SCRIPT_DIR/uninstall-brain.sh" >/dev/null 2>&1
+[ "$(jq -c '[.hooks[]?[]?.hooks[]?.command]|sort' "$HPS")" = "$(jq -nc --arg a "$HPMIO" --arg b "$HPHER" '[$a,$b]|sort')" ] \
+  && ok "hook-propio: desinstalar quita los del cerebro y deja los dos del usuario" \
+  || bad "hook-propio: desinstalar no dejó exactamente los hooks del usuario: $(jq -c '[.hooks[]?[]?.hooks[]?.command]' "$HPS")"
+rm -rf "$HPH"
+
+# ─────────────────────────────────────────────────────────────────────────────
+echo ""
 echo "== (a3-pr) proteger-ramas: A3 — un POST de protección fallido → rc≠0 y NO miente 'aplicada' =="
 # ANTES (set +e) el script hacía DELETE+POST a ciegas; si el POST fallaba, la rama quedaba DESPROTEGIDA y el
 # script igual decía "norma de ramas aplicada" + exit 0. Fix A3: verifica el POST, exit≠0 y mensaje honesto.
@@ -5542,14 +5587,10 @@ if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
     [ "$_g6" = "2026-10-21T14:00:00Z" ] && ok "a6-regla $_l6: la semana empieza 7 días antes de su reset real" \
       || bad "a6-regla $_l6: week_start='$_g6' (esperaba 2026-10-21T14:00:00Z)"
     # sin extra_usage, limite-gasto creería que no hay overage y negaría con la ventana de 5 h agotada
-    _g6="$(_a6run "$_f6" "$_A6_USAGE" '[.extra_usage.enabled,.extra_usage.utilization]|map(tostring)|join(",")')"
-    [ "$_g6" = "true,30" ] && ok "a6-overage $_l6: el snapshot trae el overage (limite-gasto lo lee)" \
-      || bad "a6-overage $_l6: overage = '$_g6' (esperaba true,30)"
+    _g6="$(_a6run "$_f6" "$_A6_USAGE" '[.extra_usage.enabled,.extra_usage.utilization,.limits[0].kind,.limits[0].model]|map(tostring)|join(",")')"
+    [ "$_g6" = "true,30,weekly_scoped,Opus" ] && ok "a6-overage $_l6: el snapshot trae el overage (lo lee limite-gasto) y limits (lo lee el widget de GNOME)" \
+      || bad "a6-overage $_l6: overage y limits = '$_g6' (esperaba true,30,weekly_scoped,Opus)"
   done
-  # Los límites por modelo que pintan los widgets salen de weekly.by_model (hoy solo lo escribe el fetch de Linux).
-  _g6="$(_a6run "$A6LF" "$_A6_USAGE" '.weekly.by_model|map(.model+"="+(.percent|tostring))|join(",")')"
-  [ "$_g6" = "Opus=12" ] && ok "a6-modelo: el snapshot de Linux trae el límite por modelo que pinta el widget" \
-    || bad "a6-modelo: weekly.by_model de Linux = '$_g6' (esperaba Opus=12)"
   if [ -f "$A6SW" ]; then
     _a6sw=""; for _k in equiv_session_cost_usd session_tokens_used equiv_weekly_cost_usd weekly_tokens_used week_start extra_usage; do grep -q "$_k" "$A6SW" || _a6sw="$_a6sw $_k"; done
     [ -z "$_a6sw" ] && ok "a6-fetch: QuotaModel.swift lee los mismos campos que escriben los fetches" || bad "a6-fetch: QuotaModel.swift no lee:$_a6sw"
@@ -5582,6 +5623,14 @@ if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
       || bad "#4-robustez-2 $_frl (utilization string): un utilization string abortó el jq o no se coaccionó (got '$_rut')"
   done
 
+  # Los límites por modelo que pintan los widgets de Mac y KDE salen de weekly.by_model: los DOS fetches lo escriben.
+  _A6_USAGE_MOD='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[{"kind":"weekly_all","percent":40,"severity":"normal"},{"kind":"weekly_scoped","percent":49,"severity":"warning","resets_at":"2026-10-28T14:00:00.123+00:00","scope":{"model":{"display_name":"Fable"}}}]}'
+  for _fm in "$A6LF" "$A6MF"; do
+    _g6="$(_a6run "$_fm" "$_A6_USAGE_MOD" '[.weekly.severity]+(.weekly.by_model|map(.model,.percent,.resets_at,.severity))|map(tostring)|join(",")')"
+    [ "$_g6" = "normal,Fable,49,2026-10-28T14:00:00Z,warning" ] \
+      && ok "a6-modelo $(printf '%s' "$_fm" | sed 's|.*/\([^/]*/bin/[^/]*\)$|\1|'): el snapshot trae el límite de cada modelo para el widget" \
+      || bad "a6-modelo $_fm: weekly.by_model = '$_g6' (esperaba normal,Fable,49,2026-10-28T14:00:00Z,warning)"
+  done
   # (a6-real) el fetch de ESTA plataforma, COMPLETO: sin red (respuesta simulada), con ccusage y el llavero falsos.
   # ccusage reporta un día anterior a la ventana semanal ($100) y uno dentro ($10): la semana suma solo el de dentro.
   case "$(uname -s)" in Darwin) _a6ff="$A6MF" ;; *) _a6ff="$A6LF" ;; esac
