@@ -208,11 +208,11 @@ Cero pérdida, cero pisada, cero abort.
 > **Por qué NO se resuelve abortando** (que es lo que hacía la regla genérica de T2): el conflicto se daría
 > en el 100% de las mudanzas normales, y **un gate que dispara siempre no es un gate, es un peaje** — el
 > operador aprende a saltárselo, que es peor que no tenerlo. La regla de abortar SIGUE VIGENTE para
-> identidad y autorizaciones, que es para lo que se escribió. **Timing (MEDIO auditoría 2026-10-22):** ese
-> abort por conflicto T2 no-hilo ahora corre en un **preflight READ-ONLY ANTES del PUNTO DE NO RETORNO de
-> S4** (no solo en S5, que es posterior) — un conflicto detectado tarde dejaba la mudanza A MEDIAS
-> (transcript/masters.json/alias ya movidos, identidad sin depositar). S5 conserva su chequeo como defensa
-> en profundidad; los hilos NO disparan el preflight (se co-ubican).
+> identidad y autorizaciones, que es para lo que se escribió. **Cuándo se mide:**
+> `_preflight_destino` corre en `dry` y en `full` ANTES del PUNTO DE NO RETORNO de S4 y solo lee. Frena por
+> un T2 no-hilo distinto en el destino, por uno que quedaría sin ignorar o que ya está trackeado, y por
+> symlinks en el `.claude` del destino: detectados después, dejaban la mudanza A MEDIAS. S5 y las
+> postcondiciones conservan su chequeo como defensa en profundidad; un hilo distinto no frena (se co-ubica).
 >
 > El `.andamio.md` **no viaja**: es VOLÁTIL-LOCAL y se REGENERA en el destino con
 > `checkpoint-mecanico.js --self --ensure` (lo corre el skill `checkpoint` en su paso 0). Transportar un
@@ -236,7 +236,7 @@ Cero pérdida, cero pisada, cero abort.
   resumido puede desaparecer del store local; la copia durable es el `.gz` del Drive (S3). Si el QA no va a
   ocurrir pronto, revisa el valor en `~/.claude/settings.json`.
 - **El `customTitle` del transcript** — de ahí re-deriva el hook la identidad del master, y **exige que
-  termine en `-master`**. Ver §7 #0b y el preflight del preludio.
+  termine en `-master` o en `-master-<sufijo alfanumérico>`**. Ver §7 #0b y el preflight del preludio.
 
 ### 1.1 · Escape-hatch T3 (opt-in, Decisión #3) — overlay GITIGNORED, nunca versionado
 Si el humano QUIERE que el master conserve acceso vivo a los skills .NET en su nueva casa **sin filtrarlos**:
@@ -276,7 +276,7 @@ reubicar-master.sh \
 | `--id <uuid>` | #1 / G-ID | el `<id>` VIGENTE. `masters.json` tiene DUPLICADOS por nombre ⇒ el nombre no identifica. |
 | `--dst-repo <ruta>` | #0 | la casa REAL. Un default apuntaría al repo de otra máquina: no ayuda, miente. |
 | `--master-name <nombre>` | — | el nombre ACTUAL en `masters.json`. |
-| `--nombre-nuevo <nombre>` | #0b | el renombre. **Debe terminar en `-master`** o `exportar-sesion-master.sh` deja de reconocer la sesión y el auto-export se APAGA (lo verifica el preludio). |
+| `--nombre-nuevo <nombre>` | #0b | el renombre. **Debe terminar en `-master` o en `-master-<sufijo alfanumérico>`** o `exportar-sesion-master.sh` deja de reconocer la sesión y el auto-export se APAGA (lo verifica el preludio). |
 | `--src-repo <ruta>` | — | de dónde sale. Default `$HOME/code/plantilladotnet`: el caso típico de un cwd que ancló al master por accidente. |
 | `--drive <ruta>` | — | la carpeta `claude-sessions` del Drive. Default `$CLAUDE_SESSIONS_DRIVE`, que **en un shell plano está VACÍA** (vive en el bloque `env` de `~/.claude/settings.json`) ⇒ el preludio aborta con la instrucción de exportarla. |
 | `--dst-protegido <subdir>` | — | subdir del destino que JAMÁS se muta (`brain` en cortex). Vacío = ninguno: **`axon` no tiene `brain/`** y hardcodearlo abortaba con un diagnóstico FALSO. |
@@ -999,8 +999,8 @@ resuelve explícitamente **quién borra el `.jsonl` de la máquina de ORIGEN** �
    y se verifica que sea un repo git y cuál es su visibilidad real (§1.0).
 0b. **¿Se RENOMBRA el master?** (`MASTER_NAME_NUEVO`) — si la identidad cambió junto con la casa. Vacío = no
    se renombra. El renombre va en el bloque de S4, nunca después. **Restricción DURA:** el nombre final
-   **debe terminar en `-master`** — el hook `exportar-sesion-master.sh` decide si una sesión es master
-   leyendo el `customTitle` del transcript y **exige el sufijo**; sin él, el auto-export se APAGA. El
+   **debe terminar en `-master` o en `-master-<sufijo alfanumérico>`** — el hook `exportar-sesion-master.sh` decide si una sesión es master
+   leyendo el `customTitle` del transcript y **exige ese patrón**; sin él, el auto-export se APAGA. El
    preludio lo hace cumplir.
 1. **`<id>` vigente** de cada máquina (duplicados en `masters.json`; cruce registro∩disco en `G-ID`).
 2. **Frontera T1↔T3** — el skill propone el corte del §1; el humano confirma qué memorias son del-master
@@ -1116,7 +1116,7 @@ git), y las ediciones de identidad de S6 (están en el `.t2` de respaldo).
 | **Handoff que certifica lo que no verificó** | sus "postcondiciones" imprimían; el único gate era `bash -n`, que mide sintaxis | **gate de PARIDAD por marcadores** + todas las postcondiciones son aserciones + `REUBICAR_MODO=dry` |
 | **El cuerpo y el handoff derivan por separado** | eran dos superficies mantenidas a mano; los parches entraban en una y media | los pasos destructivos viven **SOLO** en §6.1, el preludio es **UN archivo** que los dos consumen, y el gate de marcadores lo vigila |
 | Cross-máquina: "sembré" sin sembrar | `session-import.js` lee `<repo>/.claude/sessions/` por default y el `.gz` está en el Drive ⇒ `{"ok":true,"imported":[]}` con exit 0 | §6.3: `--sessions-dir "$DRIVE" --only "$ID" --force` + aserción `.imported \| length >= 1` |
-| Renombre que revive con el nombre viejo | el hook re-deriva la identidad del `customTitle`; `session-import.js` restaura el alias desde `meta.label` | S3 exporta con `$NOMBRE_FINAL`; el preludio exige el sufijo `-master`; S4 paso 5 lista las otras entradas con el nombre viejo y recuerda renombrar el `customTitle` |
+| Renombre que revive con el nombre viejo | el hook re-deriva la identidad del `customTitle`; `session-import.js` restaura el alias desde `meta.label` | S3 exporta con `$NOMBRE_FINAL`; el preludio exige el mismo patrón que el exportador; S4 paso 5 lista las otras entradas con el nombre viejo y recuerda renombrar el `customTitle` |
 | Alias perdidos en silencio | (a) degradar un `sesiones-alias.json` ilegible a `{}` al ESCRIBIR: la siguiente escritura deja **una sola** entrada y borra las demás. (b) dos `writeAlias` CONCURRENTES: el mapa lo comparten todos los masters de la máquina y escribirlo es read-modify-write ⇒ last-writer-wins, **en silencio y asimétrico** (pierde quien no está mirando) | (a) `writeAlias` escribe **tmp+rename** y un JSON ilegible lo **respalda y avisa** en vez de degradarlo. (b) **Cerrado:** `writeAlias` toma un **lock `mkdir`** (huérfano reciclado a los 5 min) y si no lo consigue **no escribe**; el preflight de capacidad EXIGE `aliasLockPath` en la lib; y `_postcondiciones` asevera que **ningún alias ajeno se perdió** — porque el lock ata al código nuevo, no al viejo que corra en otro proceso |
 | Nombre de archivo con espacio parte el flujo | listas por word-splitting (`for m in $MEMORIAS_T1`) | **arrays** (`${ARR[@]+"${ARR[@]}"}`) y `while IFS= read -r` para las listas de archivos |
 | Glob expandido en el cwd EQUIVOCADO | `.claude/memory/*.local.md` lo expande el shell del operador, no git en el destino (y en zsh sin match **aborta**) | rutas construidas desde el array y pasadas a git con `--` una por una |

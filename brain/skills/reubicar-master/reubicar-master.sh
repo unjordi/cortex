@@ -107,7 +107,7 @@ DST_PROTEGIDO= T2_ROOT= T2_LOCAL=( MEMORIAS_T1=('
 
 # Un paso obligatorio por marcador. Si un paso se retira A PROPÓSITO, su marcador sale de aquí en el
 # MISMO commit: el candado y el generador se mantienen juntos o dejan de significar algo.
-_MARCADORES='G-SELF-MOVE G-LIVENESS G-QUIESCE G-SIDECAR --git-branch _reancla S4-2c UPSERT MJ.lock
+_MARCADORES='G-SELF-MOVE _preflight_destino G-LIVENESS G-QUIESCE G-SIDECAR --git-branch _reancla S4-2c UPSERT MJ.lock
 _postcondiciones REUBICAR_MODO REUBICAR_LIVENESS_OK REUBICAR_QUIESCE_OK REUBICAR_QUIESCE_ESTRICTO
 ALIAS_ANTES DESHACER fail-closed'
 _MARCADOR_FRASE='PUNTO DE NO RETORNO'
@@ -250,7 +250,10 @@ _verificar_handoff(){
 if [ "${1:-}" = paridad ]; then
   shift
   _p_src="$HOME/code/plantilladotnet"; _p_dst=""; _p_prot=""; _p_bundle=""
-  _p_t1=(); _p_t2=(); _p_t2root="CLAUDE.local.md"; _p_t2_dado=0
+  _p_t1=(); _p_t2root="CLAUDE.local.md"; _p_t2_dado=0
+  # MISMO default que el generador (T2_LOCAL), y la misma regla: --t2-local SUMA; solo --t2-local-solo reemplaza.
+  # Si --t2-local reemplazara, agregar un archivo dejaría de medir identidad y autorizaciones, en verde.
+  _p_t2=(conocimiento-propio.local.md autorizaciones-vigentes.local.md hilo-mental-actual.md hilo-mental-actual-overflow.md)
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --src-repo)      _p_src="${2:-}"; shift 2 ;;
@@ -259,7 +262,8 @@ if [ "${1:-}" = paridad ]; then
       --bundle)        _p_bundle="${2:-}"; shift 2 ;;
       --t2-root)       _p_t2root="${2:-}"; shift 2 ;;
       --t1)            _p_t1[${#_p_t1[@]}]="${2:-}"; shift 2 ;;
-      --t2-local)
+      --t2-local)      _p_t2[${#_p_t2[@]}]="${2:-}"; shift 2 ;;
+      --t2-local-solo)
         [ "$_p_t2_dado" -eq 1 ] || { _p_t2=(); _p_t2_dado=1; }
         _p_t2[${#_p_t2[@]}]="${2:-}"; shift 2 ;;
       -h|--help)       _uso; exit 0 ;;
@@ -267,9 +271,6 @@ if [ "${1:-}" = paridad ]; then
     esac
   done
   [ -n "$_p_dst" ] || { printf 'paridad: falta --dst-repo\n' >&2; exit 2; }
-  # MISMO default que el generador (T2_LOCAL): eran dos listas de lo mismo y al entrar el hilo al default
-  # real esta se quedó atrás ⇒ G-PARITY no medía el artefacto que la mudanza acababa de empezar a mover.
-  [ "$_p_t2_dado" -eq 1 ] || _p_t2=(conocimiento-propio.local.md autorizaciones-vigentes.local.md hilo-mental-actual.md hilo-mental-actual-overflow.md)
   _p_srcm="$_p_src/.claude/memory"; _p_dstm="$_p_dst/.claude/memory"
   _p_fail=0
   _p_size(){ stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null || echo '?'; }
@@ -592,13 +593,13 @@ fi
 [ -d "$DST_REPO/.git" ] || [ -f "$DST_REPO/.git" ] || _abort "PREFLIGHT: DST_REPO no es un repo git: $DST_REPO"
 NOMBRE_FINAL="${MASTER_NAME_NUEVO:-$MASTER_NAME}"
 # El hook exportar-sesion-master.sh decide si una sesión es master leyendo el customTitle del transcript
-# y EXIGE el sufijo `-master`. Un nombre final sin él APAGA el auto-export del master.
-case "$NOMBRE_FINAL" in
-  *-master) : ;;
-  *) _abort "PREFLIGHT: el nombre final '$NOMBRE_FINAL' NO termina en '-master'." \
-            "  exportar-sesion-master.sh dejaría de reconocer la sesión como master (su detección exige" \
-            "  el sufijo) y el auto-export se APAGARÍA. Elige otro nombre (§7 #0b)." ;;
-esac
+# y EXIGE `-master` en el nombre. Un nombre final que no case APAGA el auto-export del master.
+# Mismo patrón que el hook: `<x>-master` o `<x>-master-<sufijo alfanumérico>` (claudio-master-3000).
+_es_nombre_master(){ case "$1" in *-master) return 0 ;; *-master-*) case "${1##*-master-}" in ''|*[!A-Za-z0-9]*) return 1 ;; esac ;; *) return 1 ;; esac; }
+_es_nombre_master "$NOMBRE_FINAL" \
+  || _abort "PREFLIGHT: el nombre final '$NOMBRE_FINAL' NO es '<x>-master' ni '<x>-master-<sufijo alfanumérico>'." \
+            "  exportar-sesion-master.sh dejaría de reconocer la sesión como master y el auto-export se" \
+            "  APAGARÍA. Elige otro nombre (§7 #0b)."
 
 # ── PREFLIGHT del Drive (punto único de falla: se valida ANTES, no a media mutación) ────
 [ -n "${DRIVE:-}" ] || _abort "PREFLIGHT: DRIVE está vacío." \
@@ -966,6 +967,45 @@ _reancla(){
   ' "$BIN/session-lib.js" "$NEW_JSONL" "$DST_CWD" "$RAMA_DST"
 }
 
+# ── PREFLIGHT del DESTINO · solo lee. Lo corren `dry` y `full` ANTES del punto de no retorno: un aborto por
+#    esto en S5 o en las postcondiciones dejaría el transcript, el roster y el alias ya mudados. ──────
+#    · un T2 (identidad/autorizaciones) que ya existe DISTINTO en el destino (los hilos no: se co-ubican);
+#    · un T2 que en el destino quedaría SIN ignorar, o que ya está trackeado (fuga en un repo público);
+#    · symlinks en el .claude del destino.
+_preflight_destino(){
+  local tmp="" lista f d m mal=0
+  echo "── preflight del destino (nada se ha mutado) ──"
+  lista="$T2_ROOT"
+  for m in ${T2_LOCAL[@]+"${T2_LOCAL[@]}"}; do [ -e "$DST/memory/$m" ] && lista="$lista
+$m"; done
+  [ -e "$DST_POSIX/$T2_ROOT" ] || lista="${lista#"$T2_ROOT"}"
+  if [ -f "$DRIVE/$ID.brain-local.tgz" ]; then
+    tmp="$(mktemp -d)"; tar -C "$tmp" -xzf "$DRIVE/$ID.brain-local.tgz" || { rm -rf "$tmp"; _abort "ABORTO preflight: el bundle $DRIVE/$ID.brain-local.tgz no se puede extraer. Nada se ha mutado."; }
+    lista="$lista
+$(cd "$tmp" && find . -type f -print | sed 's#^\./##')"
+  fi
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if [ "$f" = "$T2_ROOT" ]; then d="$T2_ROOT"; else d=".claude/memory/$f"; fi
+    if [ -n "$tmp" ] && [ -f "$tmp/$f" ] && [ -e "$DST_POSIX/$d" ] && ! diff -q "$tmp/$f" "$DST_POSIX/$d" >/dev/null 2>&1; then
+      case "${f##*/}" in
+        hilo-mental-*) d="${d%.md}.$NOMBRE_FINAL.md" ;;     # aterriza co-ubicado: ese es el nombre que debe estar ignorado
+        *) echo "    CONFLICTO T2: '$f' existe DISTINTO en el destino ($DST_POSIX/$d): reconcílialo a mano"; mal=1 ;;
+      esac
+    fi
+    if git -C "$DST_POSIX" ls-files --error-unmatch -- "$d" >/dev/null 2>&1; then
+      echo "    FUGA: '$d' está trackeado en el destino ⇒ git -C \"$DST_POSIX\" rm --cached -- '$d'"; mal=1
+    elif ! git -C "$DST_POSIX" check-ignore -q -- "$d"; then
+      echo "    FUGA: '$d' quedaría SIN ignorar en el destino ⇒ agrégalo a $DST_POSIX/.gitignore"; mal=1
+    fi
+  done <<< "$(printf '%s\n' "$lista" | sort -u)"
+  [ -z "$tmp" ] || rm -rf "$tmp"
+  d="$(find "$DST" -type l 2>/dev/null || true)"
+  [ -z "$d" ] || { echo "    SYMLINKS en el .claude del destino (retíralos o vuélvelos archivos reales):"; printf '%s\n' "$d" | sed 's/^/      /'; mal=1; }
+  [ "$mal" -eq 0 ] || _abort "ABORTO preflight del destino: resuelve lo de arriba y re-corre. Nada se ha mutado."
+  echo "  ok: sin conflictos, sin fugas y sin symlinks en el destino"
+}
+
 # ── MODO dry: gates + plan + el último evento, y FUERA antes de mutar ───────────────────────────
 if [ "$MODO" = dry ]; then
   echo "── PLAN (dry-run: nada se muta) ──"
@@ -982,6 +1022,7 @@ if [ "$MODO" = dry ]; then
   _COPIAS_DRY="$(find "$PROJ" -maxdepth 2 -name "$ID.jsonl" 2>/dev/null)"
   _NCOP_DRY=$(printf '%s\n' "$_COPIAS_DRY" | grep -c . || true)
   _DRY_ALERTA=0
+  [ -f "$NEW_JSONL" ] || _preflight_destino
   if [ "$_NCOP_DRY" -eq 0 ]; then
     echo "  transcript      : ⚠️ NINGUNO bajo $PROJ ⇒ MODO=full BLOQUEARÍA en G-LIVENESS"
     _DRY_ALERTA=1
@@ -1078,36 +1119,8 @@ else
   echo "  (ya movido: el export de esta corrida no aplica; el .gz previo sigue siendo la capa 3)"
 fi
 
-# ── PREFLIGHT T2 (MEDIO auditoría 2026-10-22) ────────────────────────────────────────────────────
-# El conflicto T2 que ABORTA se detectaba SOLO en S5, DESPUÉS del PUNTO DE NO RETORNO de S4 → un
-# conflicto dejaba la mudanza A MEDIAS (refs/transcript/masters.json/alias ya movidos, identidad NO
-# depositada). Se adelanta el MISMO chequeo (READ-ONLY) a AQUÍ, antes de cruzar S4: si un archivo T2
-# NO-hilo difiere en el destino, aborta mientras TODO sigue reversible. El depósito real sigue en S5
-# (que conserva su propio chequeo como defensa en profundidad). Los hilos NO cuentan (se co-ubican en S5).
-# >>> PREFLIGHT-T2-BLOCK (extraíble para test) >>>
-if [ "$YA_MOVIDO" -eq 0 ] && [ -f "$DRIVE/$ID.brain-local.tgz" ]; then
-  echo "── preflight T2 (conflicto ANTES del punto de no retorno) ──"
-  _pt2="$(mktemp -d)"; tar -C "$_pt2" -xzf "$DRIVE/$ID.brain-local.tgz"
-  find "$_pt2" -type f -print > "$_pt2.lista"
-  _pdst_de(){ if [ "$1" = "$T2_ROOT" ]; then printf '%s' "$DST_POSIX/$T2_ROOT"; else printf '%s' "$DST/memory/$1"; fi; }
-  _p_es_hilo(){ case "${1##*/}" in hilo-mental-*) return 0 ;; *) return 1 ;; esac; }
-  _pconf=0
-  while IFS= read -r _pp; do
-    _pf="${_pp#$_pt2/}"; _pd="$(_pdst_de "$_pf")"
-    if [ -e "$_pd" ] && ! diff -q "$_pp" "$_pd" >/dev/null 2>&1 && ! _p_es_hilo "$_pf"; then
-      echo "    CONFLICTO T2 (preflight): '$_pf' existe DISTINTO en el destino"
-      echo "      destino: $_pd"; echo "      bundle : $_pp"
-      _pconf=1
-    fi
-  done < "$_pt2.lista"
-  rm -rf "$_pt2" "$_pt2.lista"
-  if [ "$_pconf" -eq 1 ]; then
-    _abort "ABORTO preflight-T2: un archivo T2 (identidad/autorizaciones) difiere en el destino y es gitignored (git NO lo recupera)." \
-           "  Reconcilia a mano (diff + merge en el destino) y re-corre. Nada se ha mutado aún (estás ANTES del PUNTO DE NO RETORNO de S4)."
-  fi
-  echo "  ok: sin conflictos T2 no-hilo (los hilos se co-ubican en S5) ⇒ seguro cruzar S4"
-fi
-# <<< PREFLIGHT-T2-BLOCK <<<
+# Todavía reversible: lo que S5 o las postcondiciones rechazarían en el DESTINO aborta aquí, antes de S4.
+[ "$YA_MOVIDO" -eq 1 ] || _preflight_destino
 
 # ── S4 · bloque ININTERRUMPIDO. Todo lo verificable se hizo ARRIBA; de aquí en adelante el diseño
 #    es "no abortar donde continuar es inofensivo, y abortar solo donde es obligatorio", dejando
