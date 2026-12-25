@@ -44,7 +44,7 @@
 <text xml:space="preserve" text-anchor="start" x="542.12" y="-1936.25" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🧵 forzar&#45;checkpoint</text>
 <polygon fill="#1b1712" stroke="none" points="1174.88,-1927.5 1174.88,-1953.25 3194.12,-1953.25 3194.12,-1927.5 1174.88,-1927.5"/>
 <polygon fill="none" stroke="#5fa89e" points="1174.88,-1927.5 1174.88,-1953.25 3194.12,-1953.25 3194.12,-1927.5 1174.88,-1927.5"/>
-<text xml:space="preserve" text-anchor="start" x="1583.38" y="-1937" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 80%, 92% y 97% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re&#45;arma tras compact (GLOBAL)</text>
+<text xml:space="preserve" text-anchor="start" x="1382.75" y="-1937" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 80%, 90% y 97% de GOV y, desde el 92%, en cada turno, o al entregar un /compact sin checkpoint reciente; con un loop activo pide checkpoint y seguir (tope configurable; + visible + sonoro); re&#45;arma tras compact (GLOBAL)</text>
 <polygon fill="#2b2622" stroke="none" points="15.88,-1901.75 15.88,-1927.5 3194.12,-1927.5 3194.12,-1901.75 15.88,-1901.75"/>
 <polygon fill="none" stroke="#5fa89e" points="15.88,-1901.75 15.88,-1927.5 3194.12,-1927.5 3194.12,-1901.75 15.88,-1901.75"/>
 <text xml:space="preserve" text-anchor="start" x="1564.88" y="-1912.1" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="12.00" fill="#d97757">🔔 Automático</text>
@@ -113,7 +113,7 @@
 <text xml:space="preserve" text-anchor="start" x="549.25" y="-1627.25" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">📈 aviso&#45;contexto</text>
 <polygon fill="#1b1712" stroke="none" points="1174.88,-1618.5 1174.88,-1644.25 3194.12,-1644.25 3194.12,-1618.5 1174.88,-1618.5"/>
 <polygon fill="none" stroke="#5fa89e" points="1174.88,-1618.5 1174.88,-1644.25 3194.12,-1644.25 3194.12,-1618.5 1174.88,-1618.5"/>
-<text xml:space="preserve" text-anchor="start" x="1423.62" y="-1628" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">al umbral ALTO del punto REAL de compact (80%/92% de donde corta el CLI, con tu override de %; % honesto, respeta autoCompactEnabled): VUELCA el checkpoint mecánico solito y ORDENA /checkpoint+/compact. No gotea (silencio bajo el umbral, 1 disparo + 1 escalada) (GLOBAL)</text>
+<text xml:space="preserve" text-anchor="start" x="1423.62" y="-1628" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#cfc8c0">al umbral ALTO del punto REAL de compact (80%/90% de donde corta el CLI, con tu override de %; % honesto, respeta autoCompactEnabled): VUELCA el checkpoint mecánico solito y ORDENA /checkpoint+/compact. No gotea (silencio bajo el umbral, 1 disparo + 1 escalada) (GLOBAL)</text>
 <polygon fill="#1b1712" stroke="none" points="15.88,-1592.75 15.88,-1618.5 1174.88,-1618.5 1174.88,-1592.75 15.88,-1592.75"/>
 <polygon fill="none" stroke="#5fa89e" points="15.88,-1592.75 15.88,-1618.5 1174.88,-1618.5 1174.88,-1592.75 15.88,-1592.75"/>
 <text xml:space="preserve" text-anchor="start" x="539.88" y="-1601.5" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#f2ede6">🧬 aviso&#45;drift&#45;cerebro</text>

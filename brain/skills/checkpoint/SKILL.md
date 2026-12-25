@@ -290,6 +290,8 @@ del repo. El hilo los REFERENCIA; jamás los re-resume, porque re-resumir es jus
    disco es lo único que el compact no puede perder.
 
 ## Si el checkpoint precede un `/compact`: entrega el borrador listo para pegar
+**Con un loop activo, no:** haz el checkpoint y sigue con el loop. No entregues `/compact` ni preguntes si compactan: el auto-compact entra solo y el loop retoma.
+
 Cuando el COMPLETO se hace JUSTO ANTES de un `/compact` que correrá el usuario, el ÚLTIMO acto del
 checkpoint es **entregarle el comando armado** en un bloque de código, listo para copiar:
 
