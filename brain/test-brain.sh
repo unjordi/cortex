@@ -6790,6 +6790,66 @@ printf '%s' "$(nbd_ctx 'bash brain/install-brain.sh')" | grep -qi 'widget' \
 # -h ambiguo (MEDIO auditoría 2026-10-22): un deploy real con `-h <host>` ya NO se silencia como si fuera --help.
 [ -n "$(nbd_ctx './deploy.sh -h prod-host')" ] \
   && ok "g1: './deploy.sh -h prod-host' SÍ avisa (-h es --host, no --help)" || bad "g1: calló por -h (FN: -h tomado como --help)"
+# Listas por regla: cada renglón es un comando tal como lo escribe un Claude. nbd_lista A = debe avisar · C = debe callar.
+nbd_lista() { local _q="$1" _l _v _mal=""; while IFS= read -r _l; do [ -n "$(nbd_ctx "$_l")" ] && _v=A || _v=C; [ "$_v" = "$_q" ] || _mal="$_mal [$_l]"; done; printf '%s' "$_mal"; }
+
+r="$(nbd_lista A <<'X'
+bash "$HOME/.cortex/brain/install-brain.sh"
+bash 'brain/install-brain.sh'
+"./install.sh"
+HOME="$T" bash "brain/install-brain.sh"
+X
+)"
+[ -z "$r" ] && ok "g1: el instalador con la ruta entre comillas → AVISA" || bad "g1: calló con la ruta del instalador entre comillas:$r"
+
+r="$(nbd_lista A <<'X'
+./install.sh 2>&1 | tail -n 20
+bash brain/install-brain.sh | head -n 5
+./deploy.sh; ls --help
+X
+)"
+[ -z "$r" ] && ok "g1: el -n o --help de OTRO subcomando no silencia la instalación" || bad "g1: calló por la bandera de otro subcomando:$r"
+
+r="$(nbd_lista A <<'X'
+helm upgrade r ./chart -n prod
+helm -n prod upgrade r ./chart
+helm --kube-context x upgrade r ./chart
+kubectl -n prod apply -f m.yaml
+kubectl apply -k overlays/prod
+X
+)"
+[ -z "$r" ] && ok "g1: helm/kubectl con namespace o banderas antes del verbo → AVISA" || bad "g1: calló ante helm/kubectl con namespace o banderas:$r"
+
+r="$(nbd_lista A <<'X'
+sudo -E ./install.sh
+sudo -u root ./install.sh
+env -i A=1 bash install.sh
+(cd x && ./install.sh)
+(./install.sh)
+if true; then ./install.sh; fi
+make -C app deploy
+make -j4 install
+sudo make install
+X
+)"
+[ -z "$r" ] && ok "g1: envoltorio con banderas, subshell, condicional y make con banderas → AVISA" || bad "g1: calló ante una ejecución envuelta:$r"
+
+r="$(nbd_lista C <<'X'
+bash -n brain/install-brain.sh
+make -n deploy
+make -C deploy test
+helm -n prod list
+kubectl -n prod get -f m.yaml
+command -v install.sh
+chmod +x "./install.sh"
+git add "brain/install-brain.sh"
+grep "install.sh" README.md
+sudo cat ./install.sh
+git commit -m "corre 'install.sh' y ya"
+X
+)"
+{ [ -z "$r" ] && [ -z "$(nbd_ctx "$(printf 'kubectl apply \\\n -f x.yaml \\\n --dry-run=client')")" ]; } \
+  && ok "g1: revisar, listar o nombrar el instalador (con o sin comillas) NO dispara" || bad "g1: disparó sin que nada se instalara:$r"
 # (La aserción de la cláusula de dedupe se retiró: no-bypass-deploy es tier `global`
 #  —el cerebro vive solo en global—, ya no lleva dedupe por-repo.)
 
@@ -6917,7 +6977,24 @@ OUT="$(bash "$VFC" "$MB" 2>&1)"; RC=$?
 { [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'n/a (meta-repo)'; } \
   && ok "g5: el meta-repo cortex se salta (n/a), no se autoflagea" || bad "g5: no detectó el meta-repo (rc=$RC)"
 
-rm -rf "$GB" "$BB" "$NB" "$GL" "$WB" "$MB"
+# (6) el índice puede enlazar fuera de memory/; el hilo con sus derivados y lo que el repo ignora no se exigen…
+IB="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-ignora.XXXXXX")"
+mk_good_brain "$IB"; git -C "$IB" init -q
+mkdir -p "$IB/.claude/projects"; : > "$IB/.claude/projects/README.md"
+printf -- '- [proyectos](../projects/README.md) — índice.\n' >> "$IB/.claude/memory/MEMORY.md"
+printf '.claude/memory/borrador*\n' > "$IB/.gitignore"
+for n in hilo-mental-actual.andamio hilo-mental-actual.otro-master borrador-x; do : > "$IB/.claude/memory/$n.md"; done
+OUT="$(bash "$VFC" "$IB" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "g5: enlace a ../projects, derivados del hilo y archivos ignorados por git → 0 fail" \
+  || bad "g5: falso positivo en un cerebro sano (rc=$RC): $(printf '%s' "$OUT" | grep FAIL)"
+# … y una memoria cuyo nombre es el PREFIJO de otra indexada sigue faltando
+: > "$IB/.claude/memory/dom-modelo-viejo.md"; : > "$IB/.claude/memory/dom-mod.md"
+printf -- '- [viejo](dom-modelo-viejo.md) — x.\n' >> "$IB/.claude/memory/MEMORY.md"
+OUT="$(bash "$VFC" "$IB" 2>&1)"
+{ printf '%s' "$OUT" | grep -q 'NO indexada.*dom-mod\.md' && printf '%s' "$OUT" | grep -q '1 fail'; } \
+  && ok "g5: una memoria no queda indexada porque otra empiece con su nombre" || bad "g5: dio por indexada una memoria por el nombre de otra: $(printf '%s' "$OUT" | grep -E 'FAIL|FIRMA-')"
+
+rm -rf "$GB" "$BB" "$NB" "$GL" "$WB" "$MB" "$IB"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -7084,6 +7161,15 @@ out13="$(RUNMOVE "$SCID2" --to-cwd "$DSTREPO" 2>&1)"
 printf '%s' "$out13" | grep -q '"sidecar":{"moved":false' \
   && ok "g13 sidecar: sin sidecar de origen, el move reporta 'moved:false' (no-op VERIFICADO, no silencio)" \
   || bad "g13 sidecar: no reportó el no-op del sidecar: $out13"
+# el destino ya trae un sidecar de ese id: aborta ANTES de mover, no con el transcript ya del otro lado
+SCID3="ee550000-0000-0000-0000-000000000015"
+printf '{"type":"user","cwd":"%s"}\n' "$SRCREPO" > "$PROJ/$OLD_SLUG/$SCID3.jsonl"
+mkdir -p "$PROJ/$OLD_SLUG/$SCID3" "$PROJ/$NEW_SLUG/$SCID3"; echo mio > "$PROJ/$OLD_SLUG/$SCID3/a"; echo ajeno > "$PROJ/$NEW_SLUG/$SCID3/a"
+RUNMOVE "$SCID3" --to-cwd "$DSTREPO" >/dev/null 2>&1; rc=$?
+{ [ "$rc" -ne 0 ] && [ -f "$PROJ/$OLD_SLUG/$SCID3.jsonl" ] && [ ! -e "$PROJ/$NEW_SLUG/$SCID3.jsonl" ] \
+    && [ "$(cat "$PROJ/$OLD_SLUG/$SCID3/a" "$PROJ/$NEW_SLUG/$SCID3/a" | tr '\n' ,)" = "mio,ajeno," ]; } \
+  && ok "g13 sidecar: si el destino ya tiene uno, no se mueve nada (ni transcript ni sidecar)" \
+  || bad "g13 sidecar: el choque de sidecar dejó la mudanza a medias (rc=$rc)"
 # (el grep del comentario 'no hay más artefactos que mover' se retiró: la HONESTIDAD del no-op ya la mide
 #  el behavioral de arriba —el move REPORTA "sidecar moved:false", no silencio— que es el efecto observable.)
 
@@ -7164,6 +7250,15 @@ lc2="$(grep -c . "$SIPROJ/$S2SLUG/$SID2.jsonl")"
 { [ "$lc2" -eq 2 ] && grep -q "\"cwd\":\"$S2REAL\"" "$SIPROJ/$S2SLUG/$SID2.jsonl"; } \
   && ok "s2 freshness: --force-stale SÍ pisa a propósito (dest=2 líneas, cwd reescrito)" \
   || bad "s2 freshness: --force-stale no pisó (lc2=$lc2)"
+
+# mismo timestamp, pero la local trae un renglón más (un rename se escribe SIN timestamp) → tampoco se pisa
+SID2B="bb220000-0000-0000-0000-000000000003"; _l='{"type":"user","cwd":"/o","timestamp":"2026-08-01T00:00:00.000Z"}'
+printf '%s\n' "$_l" | gzip > "$SDRIVE/$SID2B.jsonl.gz"
+printf '%s\n{"type":"custom-title","customTitle":"renombrada"}\n' "$_l" > "$SIPROJ/$S2SLUG/$SID2B.jsonl"
+HOME="$SIHOME" node "$BINRM/session-import.js" --repo "$SREPO" --sessions-dir "$SDRIVE" --only "$SID2B" --force >/dev/null 2>&1
+grep -q renombrada "$SIPROJ/$S2SLUG/$SID2B.jsonl" \
+  && ok "s2 freshness: con el mismo timestamp, --force no borra los renglones que solo tiene la copia local" \
+  || bad "s2 freshness: --force borró el rename local con el timestamp empatado"
 
 # ── s3: OPCIÓN A — exportar-sesion-master NO toca un masters.json preexistente (hand-maintained) ──
 # Antes el hook AUTO-ACTUALIZABA el target de un master movido; eso generaba drift/conflictos de Drive y
