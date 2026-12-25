@@ -91,7 +91,7 @@ echo "ok: hooks globales + lib + config de costo ${_dmark}eliminados de $HOOKS_D
 # ── (b) Des-cablear del settings.json SOLO las entradas de esos hooks (idempotente, jq) ──
 # Mismo criterio que _dewire_from_settings de install-brain: por basename EXACTO y POR COMANDO. Un hook del
 # usuario de nombre parecido (mi-<nombre>.sh) o que comparta entrada con uno del cerebro se conserva.
-if command -v jq >/dev/null 2>&1; then
+if printf '{}' | jq empty >/dev/null 2>&1; then
   if [ -f "$GSET" ]; then
     tmp="$(mktemp)" || tmp=""
     if [ -n "$tmp" ] && jq '
@@ -118,7 +118,7 @@ if command -v jq >/dev/null 2>&1; then
     echo "ok: no hay $GSET que des-cablear"
   fi
 else
-  echo "ADVERTENCIA: 'jq' no está en el PATH: NO des-cablé $GSET (editarlo a mano es riesgoso)."
+  echo "ADVERTENCIA: no hay un 'jq' que se pueda ejecutar: NO des-cablé $GSET (editarlo a mano es riesgoso)."
   echo "  Los hooks ya no existen en disco, así que fallan abierto (no bloquean). Para limpiar el"
   echo "  cableado, instala jq y re-corre, o quita a mano las entradas que citen: $(echo $GLOBAL_HOOKS)"
 fi
