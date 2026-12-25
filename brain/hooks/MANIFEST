@@ -52,6 +52,7 @@ limite-gasto             global  hook
 rehidratar-hilo          global  hook
 aviso-contexto           global  hook
 forzar-checkpoint        global  hook
+forzar-revision          global  hook
 fondo-por-tiempo         global  hook
 aviso-drift-cerebro      global  hook
 exportar-sesion-master   global  hook

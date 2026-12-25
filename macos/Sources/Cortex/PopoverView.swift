@@ -1394,6 +1394,9 @@ struct PopoverView: View {
                     BrainItem("🧵", "forzar-checkpoint", "al 80% y 90% de contexto (desde el 92%, en cada turno), o al entregar un /compact sin checkpoint reciente → frena el cierre del turno hasta invocar la skill checkpoint; con un loop activo, checkpoint y seguir",
                               "Stop",
                               "Al cruzar el 92% del punto real de compact, el Stop frena el cierre del turno y ordena invocar la skill checkpoint (con aviso visible y sonoro en la Mac). Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta), con tope de 3 frenos (FORZAR_CHECKPOINT_MAX_FRENOS). Re-arma tras compactar."),
+                    BrainItem("🔎", "forzar-revision", "llega la entrega de un agente o de otra sesión y no se invocó la skill estandar-pruebas → frena el cierre del turno hasta que se invoque",
+                              "UserPromptSubmit · Stop",
+                              "Al llegar la entrega se lo dice a Claude; si el turno cierra sin haber invocado la skill estandar-pruebas después de la llegada, frena. Tope de 3 frenos por entrega (FORZAR_REVISION_MAX_FRENOS). No cuentan los agentes de solo consulta (FORZAR_REVISION_CONSULTA). Obliga el momento de la revisión; no comprueba que esté bien hecha."),
                 ]),
             BrainTier(
                 emoji: "🔔", title: "Automático", color: accent,

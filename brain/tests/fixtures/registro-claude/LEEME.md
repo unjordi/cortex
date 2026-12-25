@@ -1,0 +1,15 @@
+# Filas reales del registro de Claude Code
+
+Una fila por archivo, de registros de **Claude Code 2.1.352** (macOS), diciembre de 2026. Las pruebas de `forzar-revision` arman con ellas
+el registro de una sesión. Se sacan con `python3 -I capturar-fila.py <registro.jsonl> <renglón> [<texto del mensaje>]`: conserva los
+campos y su orden, y cambia todo texto que no esté en su lista de campos inofensivos (el repo es público).
+
+- **`master-turno`, `master-medio-turno`:** el mensaje de otra sesión, como turno propio y a medio turno (`attachment` `queued_command`).
+- **`mensaje-mandado`:** la llamada a `SendMessage` con la que esta sesión le escribe a otra.
+- **`agente-turno`, `agente-medio-turno`:** el reporte de un agente (`origin.handback: true`), en las mismas dos formas. Es igual para un
+  agente en primer plano.
+- **`agente-lanzado`, `aviso-agente-espera`, `aviso-agente-termino`:** lo que deja un agente en segundo plano y no es su entrega.
+- **`ficha-general-purpose`, `ficha-web-fetch`:** `<registro sin .jsonl>/subagents/agent-<id>.meta.json`, de donde sale su tipo.
+- **`skill-estandar`:** la invocación de la skill `estandar-pruebas`. **`compactacion`:** el resumen que abre la conversación compactada.
+
+Los eventos con los que Claude Code llama a los hooks están en `../eventos-claude/`.
