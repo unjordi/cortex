@@ -5415,7 +5415,7 @@ echo "== (fr) forzar-revision: lo que entrega un agente u otra sesión se revisa
 FILAS="$SCRIPT_DIR/tests/fixtures/registro-claude"; FRH="$(mktemp -d "${TMPDIR:-/tmp}/brain-fr.XXXXXX")"
 FRS=11111111-2222-4333-8444-555555555555; FRT="$FRH/$FRS.jsonl"; FRN=0
 fr_nueva() { rm -rf "$FRH/$FRS" "$FRH/cfg"; mkdir -p "$FRH/$FRS/subagents" "$FRH/cfg"; : > "$FRT"; }                      # sesión nueva, sin frenos contados
-fr_llega() { FRN=$((FRN + 1)); jq -c --arg u "u$FRN" ".uuid=\$u | ${2:-.}" "$FILAS/$1.json" >> "$FRT"; }                   # <fila> [cambio]
+fr_llega() { FRN=$((FRN + 1)); jq -c --arg u "u$FRN" ".uuid=\$u | .timestamp=(now | todate) | ${2:-.}" "$FILAS/$1.json" >> "$FRT"; }                   # <fila> [cambio]
 fr_ficha() { for _a in $(jq -r '(.origin // .attachment.origin).senderTaskId' "$FILAS"/agente-turno.json "$FILAS"/agente-medio-turno.json) a0000000000000005; do cp "$FILAS/ficha-$1.json" "$FRH/$FRS/subagents/agent-$_a.meta.json"; done; }   # el tipo del agente que entrega
 fr_hook()  { jq -c --arg t "$FRT" ".transcript_path=\$t | ${2:-.}" "$EVENTOS/$1.json" | CLAUDE_CONFIG_DIR="$FRH/cfg" bash "$HOOKS/forzar-revision.sh"; }
 fr_dice()  { [ -n "$1" ] || { echo nada; return; }; printf '%s' "$1" | jq -r 'if .decision == "block" then "frena" elif .systemMessage then "avisa" elif .hookSpecificOutput.additionalContext then "le dice" else "?" end' 2>/dev/null; }
@@ -5484,9 +5484,21 @@ o1="$(fr_lee)"; _ini="$(grep -c PRINCIPIO "$FRH/leido")"; fr_paja 10; fr_llega m
 fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _l="$(jq -c .uuid=\"cortada\" "$FILAS/master-turno.json")"; printf '%s' "${_l:0:300}" >> "$FRT"; o1="$(fr_hook stop)"; printf '%s\n' "${_l:300}" >> "$FRT"; o2="$(fr_hook stop)"
 { [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: una entrega leída a medio escribir cuenta cuando termina de escribirse" || bad "fr: se perdió la entrega que se estaba escribiendo; got: $o1 / $o2"
 
+# Los números de PR se repiten entre repos y una sesión dura meses: lo que nombró hace 15 días ya no cuenta como suyo; hace 2, sí.
+fr_hace() { date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -v-"$1"d +%Y-%m-%dT%H:%M:%S.000Z; }
+r=""; for _d in 15 2; do for _junto in si no; do                    # leído todo junto, o en dos fines de turno
+  fr_nueva; fr_llega mensaje-mandado ".timestamp=\"$(fr_hace $_d)\""; [ $_junto = si ] || r="$r$(fr_hook stop)"; fr_llega master-turno; r="$r$(fr_dice "$(fr_hook stop)") "
+done; done
+[ "$r" = "frena frena nada nada " ] && ok "fr: un PR nombrado hace 15 días ya no es de esta sesión y su entrega frena; nombrado hace 2, es la respuesta" || bad "fr: dejó pasar la entrega de un PR con un número viejo, u olvidó el de hace dos días; got: $r"
+
+# El estado de una sesión que no termina nunca no crece sin límite: al guardar se quitan los vencidos.
+fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$(find "$FRH/cfg" -name '*.json')"; _viejos=$(($(date +%s) - 15 * 86400))
+jq -c --argjson t "$_viejos" '.de = ([range(5000) | {key: "#\(.)", value: {q: "yo", t: $t}}] | from_entries)' "$_e" > "$_e.x" && mv "$_e.x" "$_e"; _a=$(wc -c < "$_e"); fr_llega mensaje-mandado; fr_hook stop >/dev/null; _b=$(wc -c < "$_e")
+{ [ "$_a" -gt 100000 ] && [ "$_b" -lt 1000 ] && grep -q '#12' "$_e"; } && ok "fr: al guardar, el estado suelta lo vencido y conserva lo de hoy" || bad "fr: el estado de la sesión crece sin límite, o perdió lo reciente; tenía $_a bytes, quedó en $_b"
+
 # El estado se borra a los 14 días sin usarse; el de una sesión que sigue corriendo, no. El PR #77 solo consta en el estado: si se borrara,
 # la respuesta frenaría.
-fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$(find "$FRH/cfg" -name '*.json')"; jq -c '.de["#77"] = "yo"' "$_e" > "$_e.x" && mv "$_e.x" "$_e"
+fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$(find "$FRH/cfg" -name '*.json')"; jq -c '.de["#77"] = {q: "yo", t: now}' "$_e" > "$_e.x" && mv "$_e.x" "$_e"
 cp "$_e" "${_e%/*}/vieja.json"; touch -t 202001010000 "${_e%/*}/vieja.json"; _a="$(ls "${_e%/*}" | grep -c .)"; fr_llega master-turno '.origin.body="PR #77 revisado"'; o1="$(fr_hook stop)"; r="$(ls "${_e%/*}")"
 { [ "$_a" = 2 ] && [ "$r" = "${_e##*/}" ] && [ -z "$o1" ]; } && ok "fr: se borra el estado de las sesiones que ya no corren y se queda el de la viva" || bad "fr: se acumulan estados viejos, o borró el de la sesión viva; había $_a, quedan: $r; got: $o1"
 

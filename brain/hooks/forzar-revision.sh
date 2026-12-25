@@ -17,7 +17,8 @@
 #
 # El registro llega a cientos de MB: el estado de la sesión guarda hasta qué byte se leyó y quién nombró primero cada PR y commit, y en
 # cada evento se lee solo lo nuevo. La primera vez en una sesión ya empezada, o si el registro ya no es el que se venía leyendo, se parte
-# de la última compactación, y se dice. Compactar no borra nada. El estado se olvida a los 14 días sin uso.
+# de la última compactación, y se dice. Compactar no borra nada. Cada PR o commit se olvida a los FORZAR_REVISION_OLVIDA_DIAS (14) de su
+# última mención, porque una sesión puede durar meses y los números de PR se repiten entre repos; el estado entero, a los 14 días sin uso.
 set -u
 dice() { printf '{"systemMessage":"⚠️ forzar-revision: %s."}\n' "$1"; exit 0; }
 command -v jq >/dev/null 2>&1 || dice "falta jq y no puedo saber si llegó una entrega; no freno"
@@ -25,13 +26,16 @@ command -v jq >/dev/null 2>&1 || dice "falta jq y no puedo saber si llegó una e
 TEXTO='ALTO. Lo que te acaban de entregar NO está revisado, por más que traiga pruebas en verde, un comando para reproducirlo o la palabra "verificado". Invoca AHORA el skill estandar-pruebas (herramienta Skill, no de memoria) y sigue, paso por paso y en su orden: §6 "Cómo se revisa una entrega", completa; §5 "Auditar las pruebas, una por una", cada prueba de la entrega, aserto por aserto. La revisión existe cuando queda ESCRITA junto al ítem que cierra, como pide §6. Sin ese texto no hay revisión, y no se integra ni se le cuenta nada al usuario. Ver caer sus pruebas contra el código anterior es un paso de §5, no la revisión.'
 CONSULTA=" $(printf '%s' "${FORZAR_REVISION_CONSULTA-web-fetch Explore claude-code-guide statusline-setup}" | tr ',' ' ') "
 MAX="${FORZAR_REVISION_MAX_FRENOS:-3}"; case "$MAX" in ''|*[!0-9]*|0) MAX=3 ;; esac
+OLVIDA="${FORZAR_REVISION_OLVIDA_DIAS:-14}"; case "$OLVIDA" in ''|*[!0-9]*|0) OLVIDA=14 ;; esac; OLVIDA=$((OLVIDA * 86400))
 
 # Lo que cita un texto, en orden: "#12" (PR #12, MR !12 o #12 a secas) y los 7 primeros de cada commit (7 a 40 hexadecimales con al
-# menos una letra y un dígito). es_entrega: el renglón trae un PR, MR o commit y el primero que cita no es de esta sesión.
+# menos una letra y un dígito). de_quien: quién lo nombró primero, si no se ha olvidado en el momento $t. es_entrega: el renglón trae un PR,
+# MR o commit y el primero que cita no es de esta sesión.
 CITAS='def citas: [match("(?<![A-Za-z0-9])[#!][0-9]+|(?<![A-Za-z0-9])[0-9a-f]{7,40}(?![A-Za-z0-9])"; "g").string
     | if test("^[#!]") then "#" + .[1:] elif test("[a-f]") and test("[0-9]") then .[0:7] else empty end];
-  def es_entrega($de): (split("\n")[0] // "") as $r | ($r | citas) as $c
-    | (($r | test("(?<![A-Za-z0-9])(PR #|MR !)[0-9]")) or any($c[]; startswith("#") | not)) and $de[$c[0]] != "yo";'
+  def de_quien($de; $t): . as $c | $de[$c] | select(. != null and $t - .t <= $olvida) | .q;
+  def es_entrega($de; $t): (split("\n")[0] // "") as $r | ($r | citas) as $c
+    | (($r | test("(?<![A-Za-z0-9])(PR #|MR !)[0-9]")) or any($c[]; startswith("#") | not)) and ([$c[0] | de_quien($de; $t)] != ["yo"]);'
 
 input=$(cat 2>/dev/null || true)
 campo() { printf '%s' "$input" | jq -r ".$1 // empty" 2>/dev/null; }
@@ -44,7 +48,7 @@ tam=$(stat -c %s "$tp" 2>/dev/null || stat -f %z "$tp" 2>/dev/null)
 case "$tam" in ''|*[!0-9]*) dice "no pude medir el registro de la sesión; no freno" ;; esac
 
 # Estado por sesión y no por carpeta, porque una sesión cambia de worktree:
-#   {hasta, cola (huella de los últimos bytes leídos), de: {"#12": "yo"|"otro"}, pend: {id, via, van}}
+#   {hasta, cola (huella de los últimos bytes leídos), de: {"#12": {q: "yo"|"otro", t: última mención}}, pend: {id, via, van}}
 DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/forzar-revision"; EST="$DIR/${sid:-$(basename "$tp" .jsonl)}.json"
 mkdir -p "$DIR" 2>/dev/null; find "$DIR" -mindepth 1 -mtime +14 -delete 2>/dev/null
 [ -w "$DIR" ] || dice "no puedo guardar cuántas veces he frenado; no freno"        # sin cuenta no habría tope
@@ -73,22 +77,23 @@ if [ -z "$desde" ] || [ "$desde" -gt "$tam" ] || [ "$(cola "$desde")" != "$(jq -
 fi
 ant=/dev/null; [ ! -f "$EST" ] || ant="$EST"
 # Queda {de, corte, llegadas}: corte = después de lo pendiente hubo skill o compactación; llegadas, de la más reciente a la más vieja.
-leido=$(tramo "$desde" "$tam" | jq -cRn --slurpfile e "$ant" "$CITAS"'
+leido=$(tramo "$desde" "$tam" | jq -cRn --slurpfile e "$ant" --argjson olvida "$OLVIDA" "$CITAS"'
   def corte: .isCompactSummary == true
     or (.type == "assistant" and any(.message.content[]?; .type? == "tool_use" and .name == "Skill"
           and ((.input.skill // "") | . == "estandar-pruebas" or endswith(":estandar-pruebas"))));
-  def nombra($quien; $texto): reduce ($texto | citas)[] as $c (.; .de[$c] //= $quien);
+  def nombra($quien; $t; $texto): reduce ($texto | citas)[] as $c (.; .de as $de | .de[$c] = {q: ([$c | de_quien($de; $t)][0] // $quien), t: $t});
   reduce (inputs | fromjson? | select(type == "object" and .isSidechain != true)) as $f
     ({de: ($e[0].de // {}), corte: false, llegadas: []};
      (if $f.type == "attachment" then $f.attachment.origin? else $f.origin end) as $o
+     | (try ($f.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) catch now) as $t
      | if ($f | corte) then .corte = true | .llegadas = []
        elif $f.type == "assistant" then
-         reduce ($f.message.content[]? | select(.type? == "tool_use" and .name == "SendMessage") | .input.message? | strings) as $m (.; nombra("yo"; $m))
+         reduce ($f.message.content[]? | select(.type? == "tool_use" and .name == "SendMessage") | .input.message? | strings) as $m (.; nombra("yo"; $t; $m))
        elif $o.kind? != "peer" then .
        elif $o.handback == true then .llegadas = [{id: $f.uuid, via: "A", ag: ($o.senderTaskId // "")}] + .llegadas
        elif $o.senderTaskId then .                         # nota de un agente que sigue trabajando: no entrega
        elif ($o.body | type) != "string" then .llegadas = [{id: $f.uuid, via: "?"}] + .llegadas
-       else .de as $de | (if ($o.body | es_entrega($de)) then .llegadas = [{id: $f.uuid, via: "B"}] + .llegadas else . end) | nombra("otro"; $o.body) end)' 2>/dev/null)
+       else .de as $de | (if ($o.body | es_entrega($de; $t)) then .llegadas = [{id: $f.uuid, via: "B"}] + .llegadas else . end) | nombra("otro"; $t; $o.body) end)' 2>/dev/null)
 [ -n "$leido" ] || dice "no pude leer lo nuevo del registro de la sesión; no freno"
 
 via="" id="" raro=""
@@ -106,8 +111,8 @@ $(printf '%s' "$leido" | jq -r '.llegadas[] | "\(.via) \(.id) \(.ag // "")"')
 EOF
 # Un renglón a medio escribir no se da por leído: se vuelve a leer completo la próxima vez.
 hasta=$tam; [ -z "$(tail -c +"$tam" "$tp" 2>/dev/null | head -c 1)" ] || hasta=$desde
-estado=$(printf '%s' "$leido" | jq -c --slurpfile e "$ant" --argjson hasta "$hasta" --arg cola "$(cola "$hasta")" --arg id "$id" --arg via "$via" '
-  {hasta: $hasta, cola: $cola, de, pend: (if $id != "" then (if $e[0].pend.id? == $id then $e[0].pend else {id: $id, via: $via, van: 0} end)
+estado=$(printf '%s' "$leido" | jq -c --slurpfile e "$ant" --argjson olvida "$OLVIDA" --argjson hasta "$hasta" --arg cola "$(cola "$hasta")" --arg id "$id" --arg via "$via" '
+  {hasta: $hasta, cola: $cola, de: (.de | with_entries(select(now - .value.t <= $olvida))), pend: (if $id != "" then (if $e[0].pend.id? == $id then $e[0].pend else {id: $id, via: $via, van: 0} end)
                              elif .corte then null else $e[0].pend end)}')
 [ -z "$nota" ] || raro="${raro:+$raro. }$nota"
 
@@ -115,9 +120,9 @@ if [ "$evento" = UserPromptSubmit ]; then
   guarda "$estado"
   # La fila de lo que llega todavía no está en el registro; el evento trae el marco que pone Claude Code al principio del texto.
   read -r via ag <<EOF
-$(printf '%s' "$input" | jq -r --argjson s "$estado" "$CITAS"'(.prompt // "") as $p
+$(printf '%s' "$input" | jq -r --argjson s "$estado" --argjson olvida "$OLVIDA" "$CITAS"'(.prompt // "") as $p
     | ($p | capture("^<agent-message from=\"(?<de>[^\"]+)\">\n\\[Subagent hand-back\\]") | "A \(.de)")
-      // ($p | capture("^<cross-session-message [^\n]*>\n(?<r>[^\n]*)") | select(.r | es_entrega($s.de)) | "B -") // empty' 2>/dev/null)
+      // ($p | capture("^<cross-session-message [^\n]*>\n(?<r>[^\n]*)") | select(.r | es_entrega($s.de; now)) | "B -") // empty' 2>/dev/null)
 EOF
   [ -n "${via:-}" ] || exit 0
   if [ "$via" = A ]; then tipo=$(tipo_de "$ag"); { [ -n "$tipo" ] && ! es_consulta "$tipo"; } || exit 0; fi
