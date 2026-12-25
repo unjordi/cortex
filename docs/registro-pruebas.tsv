@@ -1033,3 +1033,12 @@ HUECO	14	--purgar-sucios se llevaba commits sin subir y stashes del submódulo	a
 748520a4fc34096938b0a220280b5e3b51a00c5679f9dd9a5c70eaf56da040b7	cerrar-slice: no se detuvo por la prueba sin auditar de la rama, desde $_d; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
 27d853de04947e9fdefe57173ff9311fa9756d2b110ab5917a194d6c774efc51	cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 HUECO	15	cerrar-slice juzgaba el registro de la carpeta donde se corre, no el de la rama que integra	arreglado	cerrar-slice: no se detuvo por la prueba sin auditar de la rama	2026-12-24
+8cb6543cc067bb3123e019b94904fc4733a2b4516a2362dfce15c7d84b15b367	recorrido FALLÓ con el .exe en Windows: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+HUECO	16	El one-liner de Windows se quedaba colgado al terminar, esperando a que cerraran el widget	arreglado	recorrido FALLÓ con el .exe en Windows	2026-12-24
+HUECO	16	En Windows se elegía un jq que Git Bash no puede ejecutar y los hooks quedaban mudos	arreglado	recorrido FALLÓ con el .exe en Windows	2026-12-24
+HUECO	16	Curar y actualizar en Windows dependían de un clon que se quedaba viejo	arreglado	recorrido FALLÓ con el .exe en Windows	2026-12-24
+HUECO	16	Sin carpeta de menú Inicio, el acceso directo caía en la carpeta donde se corrió el instalador	arreglado	recorrido FALLÓ con el .exe en Windows	2026-12-24
+HUECO	16	El guion de actualizar fallaba si la ruta del usuario tenía acentos	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
+ea2fa0b1b91c8a84e7468d581b2269494a5f7db7ec145e2203dbfd161ea34ae6	win-ssh FALLÓ: un script del kit abriría una terminal encima: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+HUECO	17	Ver la pantalla de un Windows por SSH le abría una terminal encima, que salía en la captura y quitaba el foco	arreglado	win-ssh FALLÓ: un script del kit abriría una terminal encima	2026-12-24
+HUECO	17	La captura de una sola ventana en Windows nunca funcionó: su C# no compilaba y salía la pantalla completa	arreglado	win-ssh FALLÓ: un script del kit abriría una terminal encima	2026-12-24

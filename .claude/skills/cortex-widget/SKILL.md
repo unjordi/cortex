@@ -104,10 +104,9 @@ la KDE Store (`github.com/FelixDes/claude-kde-usage-widget`), conservando el cos
     replican el QML — las divisiones de tiempo REDONDEAN (`Math.round`), no truncan.
 - **Windows (PARIDAD desde 2026-07-06, rama `feat/windows-port`):** app de bandeja
   **WinForms .NET 10** en `windows/` (no hay upstream; fuziontech es solo KDE+macOS).
-  `cd windows && pwsh -File install.ps1` → publica un **.exe self-contained
-  single-file** (~110 MB, no requiere runtime en el destino), lo instala en
-  `%LOCALAPPDATA%\Programs\Cortex`, pone el autoarranque (`HKCU\...\Run`) y lo
-  lanza. Requisito de build: **.NET 10 SDK**.
+  El release es un **.exe self-contained single-file** (~115 MB) que trae adentro el cerebro, los ayudantes, `jq` y el
+  desinstalador, y **se instala solo** (`Cortex.exe --instalar`, o doble clic) en `%LOCALAPPDATA%\Programs\Cortex`; nada
+  se clona. `pwsh -File windows\install.ps1` lo compila desde el clon (**.NET 10 SDK**) y lo instala igual.
   - **Sin bash/jq/curl/Node en runtime:** a diferencia de Linux/mac (script bash en
     timer), la app **hace el fetch ella misma en C#** cada 5 min (piso 5.5 min) y
     escribe `%LOCALAPPDATA%\cortex\{state,stats}.json` (mismo schema, cross-OS).

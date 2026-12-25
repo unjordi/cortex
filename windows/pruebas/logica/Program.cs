@@ -87,36 +87,36 @@ Es("fallando, a los 5.5 min", Toca(Leida(9000, 340, true, 3000)).ToString(), "Tr
 Es("fallando, recién pedido el re-login", Toca(Leida(9000, 40, true, -60), 60).ToString(), "True");
 Es("fallando, re-login de hace rato", Toca(Leida(9000, 40, true, -60), 700).ToString(), "False");
 
-// El botón ⬆: corre los guiones REALES con pwsh contra un clon y una descarga locales. Get-Process, Stop-Process y
-// Start-Process van sustituidos (en una Mac, Get-Process Cortex es el widget de quien corre la prueba).
-string Corre(string prog, string dir, IDictionary<string, string>? env, params string[] args)
+// Lo que el exe lleva adentro se desempaca junto a él y REEMPLAZA lo anterior
+raiz = Directory.CreateTempSubdirectory("cortex-paquete").FullName;
+MemoryStream Zip(string v, params string[] archivos)
 {
-    var psi = new System.Diagnostics.ProcessStartInfo(prog) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
-    foreach (var a in args) psi.ArgumentList.Add(a);
-    foreach (var (k, v) in env ?? new Dictionary<string, string>()) psi.Environment[k] = v;
-    psi.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
-    using var p = System.Diagnostics.Process.Start(psi)!;
-    var err = p.StandardError.ReadToEndAsync();
-    string sal = p.StandardOutput.ReadToEnd(); p.WaitForExit();
-    return sal + err.Result;
+    var m = new MemoryStream();
+    using (var z = new System.IO.Compression.ZipArchive(m, System.IO.Compression.ZipArchiveMode.Create, true))
+        foreach (var f in archivos.Append("version.json"))
+        { using var w = new StreamWriter(z.CreateEntry(f).Open()); w.Write(f == "version.json" ? $"{{\"sha\":\"{v}\"}}" : $"{f} {v}"); }
+    m.Position = 0; return m;
 }
+string Hay(string dir) => string.Join(" ", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(dir, f).Replace('\\', '/')).Order(StringComparer.Ordinal));
+// el widget de antes: su actualizador ya había escrito la versión nueva, pero dejó el cerebro viejo (y uno anidado)
+string app = P("Cortex"); Directory.CreateDirectory(P("Cortex", "brain", "brain"));
+foreach (var (f, t) in new[] { ("Cortex.exe", "exe"), ("version.json", "{\"sha\":\"v2\"}"), ("brain/hooks-retirado.sh", "v1"), ("brain/install-brain.ps1", "v1"), ("brain/brain/install-brain.ps1", "v2") }) File.WriteAllText(Path.Combine(app, f), t);
+using (var v2 = Zip("v2", "brain/install-brain.ps1", "brain/skills/a/SKILL.md", "bin/jq.exe", "uninstall.ps1"))
+{
+    Es("un widget anterior con version.json nueva no está al día", Paquete.AlDia(app, v2).ToString(), "False");
+    Paquete.Desempacar(v2, app);
+    Es("queda exactamente lo del paquete, sin las piezas viejas", Hay(app), "Cortex.exe bin/jq.exe brain/install-brain.ps1 brain/skills/a/SKILL.md paquete.json uninstall.ps1 version.json");
+    Es("con el contenido nuevo", File.ReadAllText(Path.Combine(app, "brain", "install-brain.ps1")), "brain/install-brain.ps1 v2");
+    Es("y ya está al día", Paquete.AlDia(app, v2).ToString(), "True");
+}
+using (var v3 = Zip("v3", "brain/install-brain.ps1")) Es("un exe más nuevo vuelve a desempacar", Paquete.AlDia(app, v3).ToString(), "False");
+
+// El botón ⬆: corre el guion REAL con pwsh contra una descarga local. Get-Process, Stop-Process y Start-Process van
+// sustituidos (en una Mac, Get-Process Cortex es el widget de quien corre la prueba).
 string pwsh = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(d => Path.Combine(d, "pwsh")).FirstOrDefault(File.Exists) ?? "";
 if (OperatingSystem.IsWindows() || pwsh == "") Console.WriteLine("SKIP botón de actualizar: necesita pwsh fuera de Windows");
 else
 {
-    void Git(string dir, params string[] a) => Corre("git", dir, null, ["-c", "user.name=t", "-c", "user.email=t@t", .. a]);
-    string Lee(string f) => File.Exists(f) ? File.ReadAllText(f).Trim().ReplaceLineEndings("|") : "";
-    // Origen con dos versiones: el instalador del cerebro y el del widget anotan cuál son
-    void Version(string d, string v)
-    {
-        foreach (var s in new[] { "brain", "windows" }) Directory.CreateDirectory(Path.Combine(d, s));
-        File.WriteAllText(Path.Combine(d, "brain", "install-brain.ps1"), $"Add-Content $env:ANOTA 'cerebro {v}'\n");
-        File.WriteAllText(Path.Combine(d, "windows", "install.ps1"), $"Add-Content $env:ANOTA \"widget {v} en $(Split-Path (Split-Path $PSScriptRoot) -Leaf)\"\n");
-        Git(d, "add", "-A"); Git(d, "commit", "-qm", v);
-    }
-    string origen = P("origen"); Directory.CreateDirectory(origen);
-    Git(origen, "init", "-q", "-b", "main"); Version(origen, "v1");
-
     using var http = new System.Net.HttpListener();
     int puerto; using (var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0)) { l.Start(); puerto = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; }
     http.Prefixes.Add($"http://127.0.0.1:{puerto}/"); http.Start();
@@ -129,51 +129,23 @@ else
             await c.Response.OutputStream.WriteAsync(cuerpo); c.Response.Close();
         }
     });
-
-    // Una máquina en v1: LOCALAPPDATA propio, el clon con un archivo tocado a mano y el widget ya instalado
-    (string local, string clon, string app, string anota) Maquina(string nombre, string carpetaClon)
+    string Pulsa(string ruta)   // → "<versión del exe> <lo que hizo con los procesos>"
     {
-        string local = P(nombre), clon = Path.Combine(local, carpetaClon), app = Path.Combine(local, "Programs", "Cortex");
-        Directory.CreateDirectory(Path.Combine(app, "brain"));
-        Corre("git", raiz, null, "clone", "-q", origen, clon);
-        File.AppendAllText(Path.Combine(clon, "brain", "install-brain.ps1"), "# tocado a mano\n");
-        File.Copy(Path.Combine(origen, "brain", "install-brain.ps1"), Path.Combine(app, "brain", "install-brain.ps1"));
-        File.WriteAllBytes(Path.Combine(app, "Cortex.exe"), [1]);
-        return (local, clon, app, Path.Combine(local, "anota"));
+        string casa = Directory.CreateDirectory(P(ruta + " de Ñoño")).FullName, exe = Path.Combine(casa, "Cortex.exe"), anota = Path.Combine(casa, "anota");
+        File.WriteAllBytes(exe, [1]); File.WriteAllText(anota, "");
+        File.WriteAllText(Path.Combine(casa, "guion.ps1"), GuionActualizar.DesdeRelease($"http://127.0.0.1:{puerto}/{ruta}", exe));
+        File.WriteAllText(Path.Combine(casa, "pre.ps1"), "function global:Get-Process { [pscustomobject]@{Name='Cortex';Path=$env:EXE}; [pscustomobject]@{Name='Cortex';Path='/otro/Cortex'} }\nfunction global:Stop-Process { process { Add-Content $env:ANOTA \"cierra $(Split-Path $_.Path -Leaf) $($_.Path -eq $env:EXE)\" } }\nfunction global:Start-Process { Add-Content $env:ANOTA 'abre' }\n");
+        var psi = new System.Diagnostics.ProcessStartInfo(pwsh) { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in new[] { "-NoProfile", "-Command", $". '{casa}/pre.ps1'; & '{casa}/guion.ps1'" }) psi.ArgumentList.Add(a);
+        psi.Environment["TEMP"] = casa; psi.Environment["EXE"] = exe; psi.Environment["ANOTA"] = anota;
+        using var p = System.Diagnostics.Process.Start(psi)!; p.WaitForExit();
+        return $"{File.ReadAllBytes(exe)[0]} {File.ReadAllText(anota).Trim().ReplaceLineEndings("|")}".Trim();
     }
-    void Pulsa(string guion, (string local, string clon, string app, string anota) m)
-    {
-        string f = Path.Combine(m.local, "guion.ps1"), pre = Path.Combine(m.local, "pre.ps1");
-        File.WriteAllText(f, guion);
-        File.WriteAllText(pre, "function global:Get-Process { [pscustomobject]@{Name='Cortex'} }\nfunction global:Stop-Process { process { Add-Content $env:ANOTA 'cierra' } }\nfunction global:Start-Process { Add-Content $env:ANOTA 'abre' }\n");
-        Corre(pwsh, m.local, new Dictionary<string, string> { ["LOCALAPPDATA"] = m.local, ["TEMP"] = m.local, ["ANOTA"] = m.anota }, "-NoProfile", "-Command", $". '{pre}'; & '{f}'");
-    }
-    byte Exe((string local, string clon, string app, string anota) m) => File.ReadAllBytes(Path.Combine(m.app, "Cortex.exe"))[0];
-
-    var bien = Maquina("descarga", "cortex-repo"); var mala = Maquina("descarga-mala", "cortex-repo");
-    var viejo = Maquina("clon-viejo", "claude-brain-repo"); var propio = Maquina("clon-propio", "mis cosas"); var sinred = Maquina("sin-red", "cortex-repo");
-    Version(origen, "v2");
-
-    Pulsa(GuionActualizar.DesdeRelease($"http://127.0.0.1:{puerto}/bueno", Path.Combine(bien.app, "Cortex.exe"), bien.clon, "abc1234"), bien);
-    Es("descarga: cambia el exe, instala el cerebro NUEVO y abre el widget", $"{Exe(bien)} {Lee(bien.anota)}", "2 cierra|cerebro v2|abre");
-    File.Delete(bien.anota);
-    Corre(pwsh, bien.local, new Dictionary<string, string> { ["ANOTA"] = bien.anota }, "-NoProfile", "-File", Path.Combine(bien.app, "brain", "install-brain.ps1"));
-    Es("después, el botón 🩹 cura con el cerebro nuevo", Lee(bien.anota), "cerebro v2");
-
-    Pulsa(GuionActualizar.DesdeRelease($"http://127.0.0.1:{puerto}/cortado", Path.Combine(mala.app, "Cortex.exe"), mala.clon, "abc1234"), mala);
-    Es("descarga incompleta: el widget sigue como estaba", $"{Exe(mala)} [{Lee(mala.anota)}]", "1 []");
-
-    Pulsa(GuionActualizar.DesdeClon(viejo.clon), viejo);
-    Es("clon con el nombre viejo: se muda y se instala lo último", $"{Lee(viejo.anota)} viejo={Directory.Exists(viejo.clon)}", "widget v2 en cortex-repo viejo=False");
-    Es("lo tocado a mano queda en un stash", Corre("git", Path.Combine(viejo.local, "cortex-repo"), null, "stash", "show", "-p").Contains("+# tocado a mano").ToString(), "True");
-    Pulsa(GuionActualizar.DesdeClon(propio.clon), propio);
-    Es("un clon propio se actualiza en su sitio", $"{Lee(propio.anota)} otro={Directory.Exists(Path.Combine(propio.local, "cortex-repo"))}", "widget v2 en mis cosas otro=False");
-    Git(sinred.clon, "remote", "set-url", "origin", P("no-existe"));
-    Pulsa(GuionActualizar.DesdeClon(sinred.clon), sinred);
-    Es("sin red no instala nada", Lee(sinred.anota), "");
+    Es("actualizar: cambia el exe, cierra SOLO este widget y abre el nuevo", Pulsa("bueno"), "2 cierra Cortex.exe True|abre");
+    Es("descarga incompleta: el widget sigue como estaba", Pulsa("cortado"), "1");
     http.Stop();
-    Directory.Delete(raiz, true);
 }
+Directory.Delete(raiz, true);
 
 Console.WriteLine($"PASS={pass} FAIL={fail}");
 return fail == 0 ? 0 : 1;

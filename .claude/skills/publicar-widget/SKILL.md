@@ -45,7 +45,7 @@ Verifica el superset con `git diff <ramita>..origin/develop --stat` (debe ser el
 
 ## Autoupdate (version.json) — por qué importa al publicar
 Las 3 GUIs embeben `version.json` (sha+fecha+repo) al buildear/instalar (`macos/make-app.sh`,
-`install.sh` en el empaquetado del plasmoid, `windows/install.ps1`). El widget consulta `commits/main`
+`install.sh` en el empaquetado del plasmoid, `windows/src/Cortex/Paquete.targets`). El widget consulta `commits/main`
 y ofrece un banner "Actualizar widget" que hace **ff a origin/main + reinstala**. Por eso el
 **self-update solo es real desde un release a main** (el clon del usuario debe estar limpio en main):
 un build de dev (ramita, árbol sucio) muestra el banner pero el ff aborta a salvo. Suelta releases a

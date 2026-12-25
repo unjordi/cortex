@@ -181,7 +181,7 @@ Qué deja puesto:
 |---|---|
 | **Linux** (`./install.sh`) | instala. Si falta un prerrequisito, **aborta ruidoso en el paso 0**. |
 | **macOS** (`macos/install.sh`) | **avisa y sigue**: imprime que es Linux-only e instala el resto de cortex. No aborta — la bandera llega ahí por el pass-through de `bootstrap.sh`, y tumbar la instalación entera por una bandera inaplicable sería peor. |
-| **Windows** (`bootstrap.ps1`) | **la bandera no llega nunca.** `bootstrap.ps1` se corre con `irm … \| iex`, que no admite argumentos, y llama a `windows\install.ps1` sin ninguno. Invocando el script directo, `windows\install.ps1 -ConTermBroker` **avisa** que es Linux-only en vez de morir con "a parameter cannot be found". |
+| **Windows** (`bootstrap.ps1`) | **no aplica.** El broker es solo de Linux; en Windows el exe se instala solo y no tiene esa bandera. |
 
 ## Compartir el token con el cliente
 

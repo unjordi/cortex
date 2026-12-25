@@ -39,8 +39,9 @@ curl -fsSL https://raw.githubusercontent.com/unjordi/cortex/main/bootstrap.sh | 
 irm https://raw.githubusercontent.com/unjordi/cortex/main/bootstrap.ps1 | iex
 ```
 
-El bootstrap instala los prereqs que falten (git, `jq`, Node; + **.NET 10 SDK** en Windows), clona el
-repo y corre el instalador maestro (**cerebro + daemon + widget**). Idempotente. Flags:
+En Linux y macOS el bootstrap instala los prereqs que falten (git, `jq`, Node), clona el repo y corre el instalador
+maestro (**cerebro + daemon + widget**). En Windows baja **un solo `.exe`** que trae todo adentro y se instala solo, sin
+clonar ni compilar. Idempotente. Flags (Linux/macOS):
 `curl -fsSL …/bootstrap.sh | bash -s -- --no-gui` (o `--no-brain`, `--no-claude-code`).
 
 > **El widget mide tu uso de Claude Code (el CLI `claude`), no la app de escritorio.** El instalador
@@ -59,7 +60,7 @@ git clone https://github.com/unjordi/cortex && cd cortex
 ./install.sh                 # todo  ·  --no-gui (sin widget)  ·  --no-brain (sin cerebro)
 ```
 Puerta por OS: **Linux (KDE o GNOME)** → `./install.sh` · **macOS** → [`macos/`](macos/) · **Windows** →
-[`windows/`](windows/) (`pwsh -File install.ps1`). **Prereq de los guardias: [`jq`](https://jqlang.github.io/jq/)**
+[`windows/`](windows/) (`pwsh -File windows\install.ps1`, con el SDK de .NET). **Prereq de los guardias: [`jq`](https://jqlang.github.io/jq/)**
 (sin él los hooks **fallan abierto** y no se cablea `settings.json`).
 
 ## La jerarquía — de lo más duro a la sugerencia leve

@@ -547,7 +547,10 @@ else
   fi
 fi
 
-if [ -n "$GIT_SRC" ] && [ -f "$SCRIPT_DIR/VERSION" ]; then
+if [ -f "$SCRIPT_DIR/.version-completa" ]; then   # cerebro empaquetado: trae su versión, no hay clon que consultar
+  { head -1 "$SCRIPT_DIR/.version-completa"; date +%Y-%m-%d; } > "$CLAUDE_DIR/.brain-version"
+  echo "ok: versión del cerebro estampada en $CLAUDE_DIR/.brain-version (v$(head -1 "$SCRIPT_DIR/.version-completa"))"
+elif [ -n "$GIT_SRC" ] && [ -f "$SCRIPT_DIR/VERSION" ]; then
   PREFIJO="$(head -1 "$SCRIPT_DIR/VERSION" | tr -d '[:space:]')"
   COUNT="$(git -C "$GIT_SRC" rev-list --count HEAD 2>/dev/null || echo 0)"
   { echo "$PREFIJO.$COUNT"; date +%Y-%m-%d; } > "$CLAUDE_DIR/.brain-version"
