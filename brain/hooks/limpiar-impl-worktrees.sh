@@ -16,8 +16,8 @@
 #   protegidas: usa `bz_protegida` (mini-develop y `keep/*` nunca son zombie),
 #        LA MISMA que limpiar-ramas.sh (una sola definición, sin divergencia).
 #   sin --force: el veredicto de zombie es SOLO sobre la rama, nunca sobre el estado del árbol. Se intenta
-#        SIN --force primero; si git rehúsa por árbol sucio, se REPORTA y se CONSERVA — nunca se fuerza,
-#        salvo con el flag explícito --purgar-sucios.
+#        SIN --force primero; si hay algo sin commitear se REPORTA y se CONSERVA, salvo con el flag explícito
+#        --purgar-sucios. Con submódulos git exige --force: se usa solo tras comprobar que no hay nada que perder.
 #   opciones: un typo en la única opción reconocida (`--dry-run`) caía a modo destructivo con rc=0. Cualquier
 #        opción desconocida aborta con rc=2 (igual que limpiar-ramas.sh).
 #   M-4: un worktree `prunable` (su directorio ya no existe) se reportaba "vivo" y retenía su rama para
@@ -113,27 +113,61 @@ _worktree_en_uso() {
   EN_USO="el proceso $pid está trabajando adentro"
 }
 
-# _intentar_borrar WT — C-3: SIN --force primero (git rehúsa solo si hay cambios sin commitear/untracked).
-# Si rehúsa, NO se fuerza por defecto: se reporta sucio y se conserva. Con --purgar-sucios, se fuerza (opt-in
-# explícito) y se avisa igual. Devuelve 0 si quedó borrado, 1 si se conservó (sucio o error).
-# además deja en $SUCIO_N cuántos archivos lo ensucian, para
-# que el caller pueda anotar el PENDIENTE. Antes el árbol sucio se conservaba (correcto, C-3) pero NO
-# generaba entrada de bitácora: solo la rama `DEJADO (vivo)` la generaba. Resultado: worktree retenido →
-# rama "retenida por worktree" → nunca barrida, y SIN registro en ningún lado. Un solo archivo untracked
-# congelaba la rama indefinidamente, sin envejecimiento ni escalación. Conservar el árbol sucio sigue
-# siendo lo correcto; lo que faltaba era el AVISO.
-SUCIO_N=""
+# QUÉ SE PERDERÍA al quitar un worktree. El dry-run y la corrida deciden con las mismas dos funciones.
+#
+# _submodulos_traen_trabajo WT → 0 si hay que conservarlo; el motivo queda en $SUB_POR. El repositorio de cada
+# submódulo de un worktree vive en su propio git-dir (.git/worktrees/<wt>/modules) y se borra con él: sus commits
+# sin subir y sus stashes no salen en `git status` y no están en ningún otro lado. Lo que no se pueda leer, conserva.
+SUB_POR=""
+_submodulos_traen_trabajo() {
+  local gd rep n
+  SUB_POR=""
+  gd="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)" || { SUB_POR="no pude leer su repositorio"; return 0; }
+  while IFS= read -r rep; do
+    [ -n "$rep" ] || continue
+    n="$(git --git-dir="$rep" rev-list --count --branches --tags HEAD --not --remotes 2>/dev/null)" \
+      || { SUB_POR="no pude leer el submódulo ${rep##*/modules/}"; return 0; }
+    [ "$n" = 0 ] || { SUB_POR="$n commit(s) sin subir en el submódulo ${rep##*/modules/}"; return 0; }
+    git --git-dir="$rep" rev-parse -q --verify refs/stash >/dev/null 2>&1 \
+      && { SUB_POR="un stash en el submódulo ${rep##*/modules/}"; return 0; }
+  done <<EOF_SUB
+$({ [ -d "$gd/modules" ] && find "$gd/modules" -type d -name objects -prune 2>/dev/null | sed 's#/objects$##'
+    git -C "$1" submodule --quiet foreach --recursive 'git rev-parse --absolute-git-dir' 2>/dev/null; } | sort -u)
+EOF_SUB
+  return 1
+}
+# _arbol_sucio WT → 0 si el árbol (o el de un submódulo) tiene algo sin commitear, o si está bloqueado con
+# `git worktree lock`; el motivo queda en $SUCIO_POR. --ignore-submodules=none: un `ignore = all` en .gitmodules
+# escondería los cambios.
+SUCIO_POR=""
+_arbol_sucio() {
+  local st gd
+  SUCIO_POR=""
+  st="$(git -C "$1" status --porcelain --ignore-submodules=none 2>/dev/null)" || { SUCIO_POR="no pude leer su estado"; return 0; }
+  [ -z "$st" ] || { SUCIO_POR="$(printf '%s\n' "$st" | wc -l | tr -d ' ') archivo(s) sin commitear/untracked"; return 0; }
+  gd="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)"
+  [ ! -f "$gd/locked" ] || { SUCIO_POR="git worktree lock"; return 0; }
+  return 1
+}
+
+# _intentar_borrar WT → 0 si quedó borrado; 1 si se conservó, con el motivo en $SUCIO_POR. Un worktree con
+# submódulos solo se puede quitar con --force; se usa cuando ya se comprobó que no hay nada que perder.
+# --purgar-sucios (opt-in explícito) se lleva los archivos sin commitear, nunca el trabajo de un submódulo.
 _intentar_borrar() {
-  local wt="$1"
-  SUCIO_N=""
-  if git -C "$ROOT" worktree remove "$wt" 2>/dev/null; then return 0; fi
-  local n
-  n=$(git -C "$wt" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
-  if [ "$PURGAR_SUCIOS" = 1 ]; then
-    git -C "$ROOT" worktree remove --force "$wt" 2>/dev/null && { echo "  (purgado con --purgar-sucios pese a $n archivo(s) sin commitear)"; return 0; }
+  local wt="$1" err
+  if _submodulos_traen_trabajo "$wt"; then SUCIO_POR="$SUB_POR"
+  elif _arbol_sucio "$wt"; then
+    if [ "$PURGAR_SUCIOS" = 1 ] && git -C "$ROOT" worktree remove --force "$wt" 2>/dev/null; then
+      echo "  (purgado con --purgar-sucios pese a $SUCIO_POR)"; return 0
+    fi
+  else
+    git -C "$ROOT" worktree remove "$wt" 2>/dev/null && return 0
+    if git -C "$wt" ls-files -s 2>/dev/null | grep -q '^160000 '; then
+      err="$(git -C "$ROOT" worktree remove --force "$wt" 2>&1)" && return 0
+    else err="$(git -C "$ROOT" worktree remove "$wt" 2>&1)" && return 0; fi
+    SUCIO_POR="git no lo pudo quitar: $(printf '%s' "$err" | head -1)"
   fi
-  SUCIO_N="${n:-?}"
-  echo "  SUCIO (no se toca): $wt — ${n:-?} archivo(s) sin commitear/untracked"
+  echo "  SUCIO (no se toca): $wt — $SUCIO_POR"
   return 1
 }
 
@@ -162,11 +196,8 @@ while IFS= read -r line; do
           continue
         fi
         if [ "$DRY" = 1 ]; then
-          # dry-run: cuenta IGUAL que el modo real para que el RESUMEN cuadre. Un zombie con árbol SUCIO git
-          # rehusaría borrarlo (el real lo cuenta como 'sucio conservado', no 'zombie'); antes el dry-run lo
-          # sumaba a 'borrados' y el resumen mentía ("N zombie(s)" donde el real decía "N sucio(s)").
-          n=$(git -C "$wt" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
-          if [ "${n:-0}" != 0 ]; then echo "  [dry] SUCIO (no se tocaría): $wt ($br) — $n archivo(s) sin commitear/untracked"; sucios=$((sucios+1))
+          if _submodulos_traen_trabajo "$wt"; then SUCIO_POR="$SUB_POR"; else _arbol_sucio "$wt"; fi
+          if [ -n "$SUCIO_POR" ]; then echo "  [dry] SUCIO (no se tocaría): $wt ($br) — $SUCIO_POR"; sucios=$((sucios+1))
           else echo "  [dry] zombie: $wt ($br)"; borrados=$((borrados+1)); fi
         else
           if _intentar_borrar "$wt"; then borrados=$((borrados+1)); echo "  borrado zombie: $wt ($br)"
@@ -175,7 +206,7 @@ while IFS= read -r line; do
             # — si no, la rama que retiene queda congelada para siempre sin dejar rastro en ningún lado.
             sucios=$((sucios+1))
             pend="$pend
-  - worktree \`${wt##*/}\` (rama \`$br\`, YA integrada a $base) retenido por $SUCIO_N archivo(s) sin commitear/untracked — revisar y limpiar; mientras siga sucio CONGELA esa rama y nadie la barrerá."
+  - worktree \`${wt##*/}\` (rama \`$br\`, YA integrada a $base) retenido por $SUCIO_POR — revisar y limpiar; mientras siga sucio CONGELA esa rama y nadie la barrerá."
           fi
         fi
       else

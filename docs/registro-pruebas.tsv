@@ -1023,3 +1023,12 @@ HUECO	13	En Linux el freno del checkpoint frenaba con el checkpoint ya hecho: mi
 HUECO	13	fondo-por-tiempo no hacía nada con jq 1.6: $def es palabra reservada	arreglado	fpt (1): no bajó el timeout	2026-12-24
 HUECO	13	cerrar-slice tomaba una caída de glab como "sin CI" con jq 1.6	arreglado	al consultar el CI: no se detuvo por eso	2026-12-24
 HUECO	13	Con el awk de Debian y Ubuntu las pestañas Resumen y Proyectos salían vacías	arreglado	cortex-fetch FALLÓ	2026-12-24
+24a0d14ac4aeffa15193c52a0c2086a4be87a81d8710877b6eb1bd60a102128f	b3-submod(teeth): escenario mal armado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e69ac8bb0aaed33f2d3bc45df1f9860c90d51f3ccedd70d64661026bdad7ca72	b3-submod: no barrió el worktree con submódulo limpio; got: $smout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+eea32b5026ca5d33bdaee45466f35d53675a5e093c2d3d7efe42d6e519dfa868	b3-submod: BORRÓ cambios sin commitear de un submódulo; got: $smout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6ec71aa7c079761bc510a490b76e06a24d856a66078bf4b0a5f1b1ffb79c4e58	b3-submod: BORRÓ commits o stashes de un submódulo; got: $smout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bae2f7cc26e26a2d730fe30dc40b467fcd2e37b4625527a655e5951889acf260	b3-submod: no dice el motivo real; got: $smout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+cd06071204f5ee3899fcb6eaa937ac2b985a4f7902aeb872dc559695e9be6b29	b3-submod: el dry-run no cuadra con la corrida; dry: $smdry	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+79514c362c75306902c28cfe1cf62e85f3e1115c1a9551b884208c84e5c70480	b3-submod: --purgar-sucios se llevó trabajo del submódulo o no purgó; got: $smout	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+HUECO	14	El barrido no quitaba nunca un worktree con submódulo y decía "0 archivos"	arreglado	b3-submod: no barrió el worktree con submódulo limpio	2026-12-24
+HUECO	14	--purgar-sucios se llevaba commits sin subir y stashes del submódulo	arreglado	b3-submod: --purgar-sucios se llevó	2026-12-24
