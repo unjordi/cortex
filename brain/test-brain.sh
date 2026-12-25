@@ -8155,6 +8155,13 @@ if command -v dotnet >/dev/null 2>&1; then
     || bad "widget Windows FALLÓ en su lógica: $(printf '%s' "$WL_OUT" | grep -E '✗|error|FAIL=' | tr '\n' ' ' | cut -c1-300)"
 else echo "  SKIP widget Windows: sin el SDK de .NET"; fi
 
+# control-gui-remota-por-ssh en Windows: lo que despacha a la sesión del usuario no le abre una terminal encima
+if command -v pwsh >/dev/null 2>&1; then
+  WS_OUT="$(pwsh -NoProfile -NonInteractive -File "$SCRIPT_DIR/tests/win-ssh/sin-ventana.ps1" -Kit "$SCRIPT_DIR/skills/control-gui-remota-por-ssh/win" </dev/null 2>&1)" \
+    && ok "win-ssh: ningún script del kit abre una terminal en la pantalla que va a capturar o manejar" \
+    || bad "win-ssh FALLÓ: un script del kit abriría una terminal encima: $(printf '%s' "$WS_OUT" | grep -E 'FALLA|despachan' | tr '\n' ' ' | cut -c1-300)"
+else echo "  SKIP win-ssh sin ventana: sin pwsh"; fi
+
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
 echo "== (vj) install.sh SIEMPRE deja contents/version.json en el paquete YA instalado =="
