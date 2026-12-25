@@ -20,13 +20,14 @@ ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en
 # (rc 0, sin inyección).
 git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 MEM="$ROOT/.claude/memory"
-branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+# symbolic-ref también nombra la rama de un repo SIN commits (rev-parse ahí imprime "HEAD" y falla)
+branch=$(git -C "$ROOT" symbolic-ref -q --short HEAD 2>/dev/null || echo "HEAD (sin rama)")
 
 lines=()
 lines+=("🧠 CEREBRO DEL REPO — léelo ANTES de tocar código o declarar algo terminado.")
 lines+=("Rama actual: ${branch}.")
 lines+=("Ojo: lo que ves/muestras es de ESTA rama; en otra rama puede diferir. Si algo «desaparece» al cambiar de rama (p. ej. el backlog o un archivo), NO es pérdida — es el working tree rotando; avísalo, no lo trates como borrado.")
-case "$branch" in
+git -C "$ROOT" rev-parse -q --verify HEAD >/dev/null 2>&1 && case "$branch" in   # sembrar un repo vacío sí va directo
   develop|main) lines+=("⚠️ Estás en una rama PROTEGIDA: no se commitea ni pushea aquí. Saca una ramita feat/… desde develop.");;
 esac
 lines+=("")
