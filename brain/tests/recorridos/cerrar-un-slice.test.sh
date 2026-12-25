@@ -29,8 +29,8 @@ case "$2" in
   view) read -r r b < "$FORO/pr-$3" || exit 1; case "$*" in *"--json comments"*) for f in "$FORO"/nota-*-pr"$3"; do [ -f "$f" ] && { n="${f##*/nota-}"; jq -Rs --arg u "https://github.com/ana/app/pull/$3#nota-${n%%-*}" '{body: ., url: $u}' "$f"; }; done | jq -s '{comments: .}' ;; *baseRefName*) echo "$b" ;; *headRefName*) echo "$r" ;; *) exit 1 ;; esac ;;
   checks) echo "[{\"bucket\":\"$(ci)\"}]" ;;
   merge) read -r r b < "$FORO/pr-$3" || exit 1; [ "$(head -1 "$FORO/ci")" = pass ] || { echo "el foro no integra con el CI así" >&2; exit 1; }
-     w="$(mktemp -d)"; git clone -q "$FORO/ana/app.git" -b "$b" "$w" && cd "$w" && git merge -q --squash "origin/$r" >/dev/null \
-       && git commit -q -m "$(arg --subject "$@") (#$3)" -m "$(arg --body "$@")" && git push -q origin "$b" || exit 1
+     w="$(mktemp -d)"; m=(-m "$(arg --subject "$@") (#$3)" -m "$(arg --body "$@")"); git clone -q "$FORO/ana/app.git" -b "$b" "$w" && cd "$w" || exit 1
+     case " $* " in *" --squash "*) git merge -q --squash "origin/$r" >/dev/null && git commit -q "${m[@]}" ;; *) git merge -q --no-ff "${m[@]}" "origin/$r" ;; esac && git push -q origin "$b" || exit 1
      case "$*" in *--delete-branch*) git push -q origin ":$r" ;; esac; rm -rf "$w" ;;
   *) exit 1 ;;
 esac
