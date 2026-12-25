@@ -30,12 +30,19 @@ mc_punto_compact() {
   printf '%s' "$c"
 }
 
-# mc_corte_medido <transcript> → tokens del ÚLTIMO compact automático que registró esta sesión; vacío si no hay.
-# Recorre el transcript entero: llamarla solo al emitir un aviso, no en cada medición.
+# mc_corte_medido <transcript> → tokens donde cortó la ÚLTIMA compactación de esta sesión, si fue automática; vacío si fue
+# manual o no hay (un corte automático anterior a ella habla de otra configuración).
+# Busca desde el final (1 MB, ×5) y se para en la primera que encuentra. Llamarla al emitir un aviso, no en cada medición.
 mc_corte_medido() {
-  grep -F '"compactMetadata"' "$1" 2>/dev/null | grep -F '"trigger":"auto"' | tail -n 5 \
-    | jq -rR 'fromjson? | select(.compactMetadata.trigger == "auto") | .compactMetadata.preTokens // empty' 2>/dev/null \
-    | tail -n 1 | tr -cd '0-9'
+  local b=1000000 tam r
+  tam=$(stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null); case "$tam" in ''|*[!0-9]*) return ;; esac
+  while :; do
+    r=$(tail -c "$b" "$1" 2>/dev/null | grep -F '"compactMetadata"' \
+      | jq -rR 'fromjson? | .compactMetadata // empty | "\(.trigger) \(.preTokens // "")"' 2>/dev/null | tail -n 1)
+    { [ -n "$r" ] || [ "$b" -ge "$tam" ]; } && break
+    b=$((b * 5))
+  done
+  case "$r" in 'auto '*) printf '%s' "${r#auto }" | tr -cd '0-9' ;; esac
 }
 
 mc_medir() {

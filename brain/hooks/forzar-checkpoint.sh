@@ -67,12 +67,18 @@ if [ -n "$sid" ] && mkdir -p "$FCKC_D" 2>/dev/null; then
 fi
 now_epoch=$(date +%s 2>/dev/null); case "$now_epoch" in ''|*[!0-9]*) now_epoch=0 ;; esac
 
-# El jq devuelve 3 campos: <hay_/compact> <hubo_checkpoint_reciente> <epoch_del_checkpoint_reciente_mas_nuevo>.
+# Se lee DESDE EL FINAL y se para en cuanto hay respuesta: el registro de una sesión larga pesa cientos de MB y este hook corre
+# en cada fin de turno. Empieza con 400 renglones; si el último mensaje no trae /compact, ahí acaba. Si lo trae, retrocede
+# (×5) hasta dar con lo primero de: un checkpoint, la última compactación (lo de antes no cubre lo hecho después), 5 turnos
+# y 5 min sin ninguno, o el principio del archivo.
+# Devuelve 3 campos, <hay_/compact> <hubo_checkpoint_reciente> <epoch_del_checkpoint>, o "mas" si hay que retroceder.
 # is_real_user cuenta solo los TURNOS REALES de usuario, para que la ventana de "5 turnos" NO se gaste en el
 # tráfico de máquina: un tool_result, una <task-notification>, un <command-name>/<local-command-*> o un
 # <system-reminder> también llegan como líneas type:"user" y NO son turnos (excluye isMeta, el content que es
-# solo tool_result, y el texto que es un envoltorio del harness). El epoch del checkpoint reciente lo usa el gate del hilo.
-read -r _hc _hasc _ckts < <(jq -rs --argjson now "$now_epoch" --argjson maxturns 5 --argjson winsec 300 '
+# solo tool_result, y el texto que es un envoltorio del harness). El epoch del checkpoint lo usa el gate del hilo.
+_n=400
+while :; do
+  _r=$(tail -n "$_n" "$tp" 2>/dev/null | jq -rRn --argjson now "$now_epoch" --argjson maxturns 5 --argjson winsec 300 --argjson n "$_n" '
   def ts: (.timestamp // "") as $t
     | if $t == "" then null else ($t | sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null) end;
   def is_real_user: .type == "user" and (.isMeta != true)
@@ -86,18 +92,29 @@ read -r _hc _hasc _ckts < <(jq -rs --argjson now "$now_epoch" --argjson maxturns
     or (.type == "user"
         and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
               | test("<command-name>/checkpoint</command-name>")));
-  (map(select(.type == "assistant")) | last) as $la
+  [inputs] as $l | (($l | length) < $n) as $entero | [$l[] | fromjson?]
+  | (map(select(.type == "assistant")) | last) as $la
   | (if $la == null then false
      else ([$la.message.content[]? | select(.type == "text") | .text] | join("\n")
             | split("\n") | any(test("^[[:space:]]*/compact"))) end) as $hc
   | if ($hc | not) then "0 0 0"
     else
-      ([range(0; length) as $i | select(.[$i] | is_real_user) | $i]) as $u
-      | (if ($u | length) >= $maxturns then $u[-$maxturns] else 0 end) as $cut
-      | ([ range(0; length) as $i | .[$i]
-           | select(is_ckpt and ($i >= $cut or ((ts) != null and ($now - ts) <= $winsec))) ]) as $recent
-      | "1 \(if ($recent | length) > 0 then 1 else 0 end) \((($recent | map(ts // 0) | max) // 0))"
-    end' "$tp" 2>/dev/null)
+      ([range(0; length) as $i | select(.[$i].isCompactSummary == true) | $i] | last) as $corte
+      | .[(($corte // -1) + 1):]
+      | ([range(0; length) as $i | select(.[$i] | is_ckpt) | $i] | last) as $k
+      | [range(0; length) as $i | select(.[$i] | is_real_user) | $i] as $u
+      | if $k != null then (.[$k] | ts) as $t
+          | "1 \(if ([$u[] | select(. > $k)] | length) < $maxturns or ($t != null and $now - $t <= $winsec) then 1 else 0 end) \($t // 0)"
+        elif $corte != null or $entero then "1 0 0"
+        elif ($u | length) >= $maxturns and ([.[] | ts | values] | first // $now) < $now - $winsec then "1 0 0"
+        else "mas" end
+    end' 2>/dev/null)
+  [ "$_r" = mas ] || break
+  _n=$((_n * 5))
+done
+read -r _hc _hasc _ckts <<EOF
+$_r
+EOF
 case "${_hc:-0}"   in ''|*[!0-9]*) _hc=0 ;;   esac
 case "${_hasc:-0}" in ''|*[!0-9]*) _hasc=0 ;; esac
 case "${_ckts:-0}" in ''|*[!0-9]*) _ckts=0 ;; esac
@@ -157,13 +174,13 @@ band=0; umbral="$HIGH_PCT"
 [ "$pctw" -ge "$CRIT_PCT" ] && band=2 && umbral="$CRIT_PCT"
 [ "$band" = 2 ] && [ "$pctw" -ge "$TOPE_PCT" ] && band=3 && umbral="$TOPE_PCT"
 
-# Estado por sesión: «banda frenos línea» (línea = largo del transcript en el primer freno de este cruce;
-# frenos = cuántos van; frenos=0 con banda > 0 = cruce ya atendido).
-last_band=0; frenos=0; linea=0
-[ -f "$FCK_F" ] && read -r last_band frenos linea < "$FCK_F" 2>/dev/null
+# Estado por sesión: "banda frenos desde" (desde = tamaño en bytes del transcript en el primer freno de este cruce;
+# frenos = cuántos van; frenos=0 con banda > 0 = cruce ya atendido). Con bytes, tail salta directo a esa posición; con renglones lo recorrería entero.
+last_band=0; frenos=0; desde=0
+[ -f "$FCK_F" ] && read -r last_band frenos desde < "$FCK_F" 2>/dev/null
 case "${last_band:-}" in ''|*[!0-9]*) last_band=0 ;; esac
 case "${frenos:-}" in ''|*[!0-9]*) frenos=0 ;; esac
-case "${linea:-}" in ''|*[!0-9]*) linea=0 ;; esac
+case "${desde:-}" in ''|*[!0-9]*) desde=0 ;; esac
 
 if [ "$band" = 0 ]; then printf '0 0 0\n' > "$FCK_F" 2>/dev/null; exit 0; fi
 
@@ -172,13 +189,14 @@ if [ "$band" = 0 ]; then printf '0 0 0\n' > "$FCK_F" 2>/dev/null; exit 0; fi
 if [ "$last_band" = "$band" ]; then
   [ "$frenos" -gt 0 ] || exit 0                    # este cruce ya quedó atendido
   # Desde el primer freno: ¿hubo un /compact, o la skill checkpoint (y, en el 97%, también una pregunta al usuario)?
-  if tail -n +"$((linea + 1))" "$tp" 2>/dev/null | jq -e -s --argjson band "$band" '
+  if tail -c +"$((desde + 1))" "$tp" 2>/dev/null | jq -e -Rn --argjson band "$band" '
        def usa(n): .type == "assistant" and any(.message.content[]?; .type == "tool_use" and .name == n);
        def ckpt: (usa("Skill") and any(.message.content[]?; .name == "Skill"
                     and ((.input.skill // "") | . == "checkpoint" or endswith(":checkpoint"))))
          or (.type == "user" and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
                | test("<command-name>/checkpoint</command-name>")));
-       any(.[]; .isCompactSummary == true)
+       [inputs | fromjson?]   # un renglón a medio escribir no tira la lectura
+       | any(.[]; .isCompactSummary == true)
        or (any(.[]; ckpt) and ($band < 3 or any(.[]; usa("AskUserQuestion"))))' >/dev/null 2>&1; then
     printf '%s 0 0\n' "$band" > "$FCK_F" 2>/dev/null; exit 0
   fi
@@ -192,9 +210,9 @@ if [ "$last_band" = "$band" ]; then
   frenos=$((frenos + 1))
 else
   frenos=1
-  linea=$(wc -l < "$tp" 2>/dev/null | tr -d ' '); case "$linea" in ''|*[!0-9]*) linea=0 ;; esac
+  desde=$(stat -c %s "$tp" 2>/dev/null || stat -f %z "$tp" 2>/dev/null); case "$desde" in ''|*[!0-9]*) desde=0 ;; esac
 fi
-printf '%s %s %s\n' "$band" "$frenos" "$linea" > "$FCK_F" 2>/dev/null || true
+printf '%s %s %s\n' "$band" "$frenos" "$desde" > "$FCK_F" 2>/dev/null || true
 
 govk=$(( mc_gov / 1000 ))
 _de="${govk}K"; [ "$mc_govsrc" = corte ] && _de="tu punto de compact, ${govk}K"
