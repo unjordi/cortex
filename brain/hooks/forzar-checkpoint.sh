@@ -40,8 +40,10 @@ mkdir -p "$STATE" 2>/dev/null || true
 
 # Stamp de debounce POR SESIÓN (poda >14d). Fallback retro-compat sin session_id.
 sid=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null | tr -c 'A-Za-z0-9_-' '_')
-FCK_F="$STATE/.forzar-checkpoint"
-FCK_D="$STATE/.forzar-checkpoint.d"
+# El nombre cambia cuando cambia lo que guarda: un estado de otra versión se ignora, no se lee mal.
+FCK_F="$STATE/.forzar-checkpoint-bytes"
+FCK_D="$STATE/.forzar-checkpoint-bytes.d"
+rm -rf "$STATE/.forzar-checkpoint" "$STATE/.forzar-checkpoint.d" 2>/dev/null || true   # el de la versión que contaba renglones
 if [ -n "$sid" ] && mkdir -p "$FCK_D" 2>/dev/null; then
   find "$FCK_D" -type f -mtime +14 -delete 2>/dev/null || true
   FCK_F="$FCK_D/$sid"
