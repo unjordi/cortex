@@ -366,7 +366,7 @@ metadata:
 
 ### 🧭 PLAN VIGENTE de cortex-master (2026-12-24)
 1. ✅ **Barrido que borraba worktrees en uso** (notas 2026-11-14 y 2026-11-15) y **`cerrar-slice.sh` consulta el CI siempre**, con pruebas de los dos. [user 2026-12-24: "aplica el parche de cerrar-slice y las pruebas del barrido"] PR #540, `5fcc21da`. Probado en macOS y en Debian.
-2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro`: 501 de 1,111 auditadas (2026-12-24). ✅ Lotes 3 (barrido, worktrees, `cerrar-slice.sh`), 4 (lib de git, `proteger-arbol`, `rehidratar-hilo`, `--limpiar-repo`, drift, `sembrar-mini`) y 5 (`barrer-ramas`, espejo del TaskList, `verificar-cerebro`, `aviso-contexto`). Sigue el lote 6 = `forzar-checkpoint`, despertar tras compactar, `fondo-por-tiempo` y `checkpoint-mecanico`; al final, los recorridos sin prueba.
+2. ⬜ Auditoría del registro de pruebas, rama `feat/cortex-adopta-registro`: 579 de 1108 auditadas (2026-12-24). ✅ Lotes 1 a 6. Sigue el lote 7 = instalador (idempotencia, `CLAUDE_CONFIG_DIR`, refresco de normas) y drift-checks (c a e7c), tras el lazo del andamio y `detectar-shells`; al final, los recorridos sin prueba.
 3. ✅ Poda de `analizar-comando-git.sh` (2026-12-24): quedan las 16 funciones con uso real (1203 → 364 líneas) y salen los bancos del corpus de `dod-verificar` y `git-branch-guard`.
    - ❓ Pregunta para unjordi: `proteger-fuente-cerebro.sh` todavía vigila variables del juez retirado (`CLAUDE_*JUEZ*`, `AXON_OLLAMA_URL`, `CLAUDE_GIT_GUARD_*`). Quitarlas cambia un control de supervisión: solo con su OK expreso.
    - ❓ `corpus-fp/correr-misc.sh` marca 2 controles sin efecto (`aviso-drift` y los hooks tier both): prueban un comportamiento retirado con el cerebro por-repo. Falta quitarlos.

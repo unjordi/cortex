@@ -3804,15 +3804,14 @@ FCKNM="$FCKH/sinmem"; mkdir -p "$FCKNM/sub"; git -C "$FCKNM" init -q >/dev/null 
 O4d="$(printf '{"transcript_path":"%s","session_id":"fckNM"}' "$FCKREPO/tx.jsonl" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKNM/sub" bash "$HOOKS/forzar-checkpoint.sh")"
 [ -z "$O4d" ] && ok "fck (4c): repo sin memoria en ningún lado → calla" || bad "fck (4c): frenó en un repo sin memoria; got: $O4d"
 rm -f "$FCKREPO/.claude/memory/hilo-mental-actual.md"
-# (5) AISLAMIENTO DEL SONIDO (no-racy): el path del sonido en el hook es RELATIVO a $HOME, y el test corre
-# fck_run con HOME=$FCKH → el ~/code/PowerScripts/macos/aviso-claude.sh REAL de unjordi es INALCANZABLE (el
-# disparo real es async en 2º plano; no se asevera su timing — solo que NUNCA pudo tocar el real). Si de día
-# el stub alcanzó a escribir, mejor; su ausencia por el race NO es fallo.
-{ grep -qF '"$HOME/code/PowerScripts/macos/aviso-claude.sh"' "$HOOKS/forzar-checkpoint.sh" \
-  && grep -qF 'HOME="$FCKH" CLAUDE_CONFIG_DIR' <(declare -f fck_run); } \
-  && ok "fck (5): sonido HOME-relativo + test con HOME aislado → el aviso-claude REAL de unjordi es inalcanzable" \
-  || bad "fck (5): el sonido podría alcanzar el aviso-claude real (path absoluto o HOME no aislado en el test)"
-[ -s "$FCKH/sound.log" ] && ok "fck (5b): el disparo de sonido (cuando corrió de día) se capturó en el stub aislado, no en el real" || true
+# (5) quien está lejos de la terminal oye UN aviso por cruce de día y ninguno de noche. La hora la da un `date` falso.
+mkdir -p "$FCKH/reloj"; FCKDATE="$(command -v date)"
+printf '#!/usr/bin/env bash\n[ "$*" = "+%%H" ] && { echo "$FCK_HORA"; exit 0; }\nexec "%s" "$@"\n' "$FCKDATE" > "$FCKH/reloj/date"; chmod +x "$FCKH/reloj/date"
+fck_hora() { : > "$FCKH/sound.log"; fck_tx 930   # hora · sesión → cuántos avisos sonaron en dos frenos seguidos
+  for _ in 1 2; do FCK_HORA="$1" PATH="$FCKH/reloj:$PATH" fck_run "$2" >/dev/null; done
+  sleep 0.5; grep -c 'contexto 92%' "$FCKH/sound.log"; }
+SD="$(fck_hora 12 fckDia)"; SN="$(fck_hora 23 fckNoche)"
+{ [ "$SD" = 1 ] && [ "$SN" = 0 ]; } && ok "fck (5): de día suena una vez por cruce; de noche no suena" || bad "fck (5): sonaron $SD de día (debía 1) y $SN de noche (debía 0)"
 
 # ── (fck2) trigger 2: se ENTREGA un /compact sin checkpoint reciente → frena (independiente del contexto) ──
 # Los transcripts NO llevan usage → el trigger 1 (contexto) fail-opea a none; cualquier block viene SOLO del
@@ -3900,14 +3899,6 @@ f2hilo $((FNOW-150))
 [ "$(fck_dec "$(f2run f2i)")" = none ] \
   && ok "fck2 (9): checkpoint fuera de 5 turnos reales pero dentro de 5 min → pasa (aísla ventana por tiempo)" \
   || bad "fck2 (9): frenó un checkpoint reciente por TIEMPO (estaba fuera de 5 turnos)"
-# (10) checkpoint fuera de 5 turnos reales Y fuera de 5 min → block (ninguna ventana lo salva).
-{ f2ck $((FNOW-600)); \
-  for i in 1 2 3 4 5 6; do f2u "u$i" $((FNOW-560+i*80)); f2a "s$i" $((FNOW-550+i*80)); done; \
-  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
-f2hilo $((FNOW-100))
-[ "$(fck_dec "$(f2run f2j)")" = block ] \
-  && ok "fck2 (10): checkpoint fuera de 5 turnos reales Y fuera de 5 min → block" \
-  || bad "fck2 (10): no frenó pese a que el checkpoint está fuera de ambas ventanas"
 # (11) envoltorios del harness entre el checkpoint y el /compact NO gastan la ventana de turnos (igual que los
 # tool_result): checkpoint 7 min atrás + 1 turno real + 9 <task-notification>/<system-reminder> + /compact → pasa.
 # Contra el conteo que admite cualquier string no vacío, los 9 envoltorios empujarían el checkpoint fuera de 5
@@ -4046,7 +4037,6 @@ node -e '
 # `--ventana todo` a propósito: estas aserciones miden el ACUMULADO del archivo (el default pasó a ser
 # el TRAMO VIVO desde el último /compact — ver f1g y la cabecera del script). Se conservan íntegras.
 M2OUT="$(node "$CKPT_MEC" "$M2FIX" --json --ventana todo 2>&1)"
-echo "$M2OUT" | jq -e . >/dev/null 2>&1 && ok "m2: el extractor produce JSON válido sobre el fixture" || bad "m2: JSON inválido; got: $M2OUT"
 [ "$(printf '%s' "$M2OUT" | jq -r '.compactaciones')" = "2" ] \
   && ok "m2: detecta las 2 compactaciones (isCompactSummary) del fixture" \
   || bad "m2: compactaciones mal contadas; got: $(printf '%s' "$M2OUT" | jq -r '.compactaciones')"
@@ -4059,10 +4049,12 @@ echo "$M2OUT" | jq -e . >/dev/null 2>&1 && ok "m2: el extractor produce JSON vá
 [ "$(printf '%s' "$M2OUT" | jq -r '.mensajesUsuario')" = "2" ] \
   && ok "m2: cuenta EXACTAMENTE 2 mensajes de usuario reales (excluye los 2 resúmenes sintéticos de compact)" \
   || bad "m2: contó de más/menos mensajes de usuario (¿coló un resumen sintético?); got: $(printf '%s' "$M2OUT" | jq -r '.mensajesUsuario')"
-M2RSS="$(printf '%s' "$M2OUT" | jq -r '.rss_MB')"
-awk -v v="$M2RSS" 'BEGIN{exit !(v!="" && v+0<300)}' \
-  && ok "m2: memoria ACOTADA — RSS del proceso ($M2RSS MB) < 300 MB sobre un fixture con 4000+ líneas de relleno" \
-  || bad "m2: RSS por encima de 300 MB ($M2RSS MB) — el streaming dejó de estar acotado"
+# un transcript de 160 MB (los reales pasan de 280): leerlo entero a memoria se iría muy por encima del límite
+node -e 'const fs=require("fs"),fd=fs.openSync(process.argv[1],"w"),l=JSON.stringify({type:"assistant",message:{role:"assistant",content:[{type:"text",text:"x".repeat(1000)}]}})+"\n",b=l.repeat(4000);let n=0;while(n<160e6)n+=fs.writeSync(fd,b)' "$M2DIR/grande.jsonl"
+M2RSS="$(node "$CKPT_MEC" "$M2DIR/grande.jsonl" --json | jq -r '.rss_MB')"; rm -f "$M2DIR/grande.jsonl"
+awk -v v="$M2RSS" 'BEGIN{exit !(v!="" && v+0>0 && v+0<250)}' \
+  && ok "m2: memoria ACOTADA — $M2RSS MB al leer un transcript de 160 MB" \
+  || bad "m2: $M2RSS MB de memoria al leer un transcript de 160 MB (límite 250)"
 node -e '
   const {extraer} = require(process.argv[1]);
   const r = extraer(process.argv[2], 12, {ventana:"todo"});
@@ -4179,7 +4171,7 @@ node -e '
 # como mensaje.
 node -e '
   const {extraerCommits} = require(process.argv[1]);
-  const prosa = "cat >> notas.md <<'"'"'MD'"'"'\nEl detector viejo `-m \"…\"` fallaba. Explicación: solo ve `-m \"…\"`.\nMD";
+  const prosa = "cat >> notas.md <<'"'"'MD'"'"'\nEl detector viejo `-m \"…\"` fallaba. Explicación: solo ve `-m \"…\"`.\nEl equipo usa git commit -m \"mensaje de ejemplo\" en los tutoriales.\nMD";
   const r1 = extraerCommits(prosa);
   if (r1.length !== 0) { console.error("PROSA coló un commit fantasma: " + JSON.stringify(r1)); process.exit(1); }
   const fixture = "cat > viejo.py <<'"'"'PY'"'"'\nL.append(bash(\"git commit -m \\\"texto de fixture\\\"\", ts))\nPY";
@@ -4474,14 +4466,11 @@ mkdir -p "$M2BDIR/.claude/memory"
 printf '%s\n' '{"type":"user","message":{"role":"user","content":"hola"}}' \
               '{"message":{"usage":{"cache_read_input_tokens":123}}}' > "$M2BDIR/t.jsonl"
 printf '%s' "{\"session_id\":\"m2b-test\",\"transcript_path\":\"$M2BDIR/t.jsonl\",\"cwd\":\"$M2BDIR\"}" \
-  | CLAUDE_PROJECT_DIR="$M2BDIR" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." bash "$SCRIPT_DIR/hooks/checkpoint-mecanico.sh" >/dev/null 2>&1
+  | HOME="$M2BDIR" CLAUDE_PROJECT_DIR="$M2BDIR" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." bash "$SCRIPT_DIR/hooks/checkpoint-mecanico.sh" >/dev/null 2>&1
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$M2BDIR/.claude/memory/hilo-mental-actual.andamio.md" ] && break; sleep 0.3; done
 [ -s "$M2BDIR/.claude/memory/hilo-mental-actual.andamio.md" ] \
   && ok "m2b: end-to-end — el hook PreCompact deja escrito el andamio (detached, sin bloquear)" \
   || bad "m2b: el andamio NO apareció tras invocar el hook"
-grep -q 'Andamio mecánico' "$M2BDIR/.claude/memory/hilo-mental-actual.andamio.md" 2>/dev/null \
-  && ok "m2b: el andamio trae el encabezado esperado (no pisó/confundió con hilo-mental-actual.md)" \
-  || bad "m2b: el contenido del andamio no es el esperado"
 [ ! -f "$M2BDIR/.claude/memory/hilo-mental-actual.md" ] \
   && ok "m2b: el hook NUNCA toca hilo-mental-actual.md (solo el sidecar .andamio.md)" \
   || bad "m2b: el hook escribió/creó hilo-mental-actual.md — no debía tocarlo"

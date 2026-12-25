@@ -507,3 +507,81 @@ c4041d80d5ad2f2040e4053721a474070a75a8186bc6d97f4db6d091c66f3f34	b6-cuota (d.2):
 fd3c69102847dc04d91d68a1665463685ce92c15966c327bdf9973d4e11c161d	b6-cuota (d.2): avisó «sin datos» en una máquina sin widget	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 9444a18f47162e0f54ad8c683d575207121ea9d514a326f71ce8b98a3fde3fd1	b6-cuota (apagado): relanzó el fetch con el widget apagado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
 a094927ca335a42b7c0221bd55b8fd822e71d86db617eecce52e1ff9262f311d	b6-cuota (apagado): avisó «sin datos» con el widget apagado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+48f5b21ae3e8dd39ba61437c7ad4be1523079a14d5c3982074e3202231902065	fck (1): no bloqueó al cruzar el 92%; got: $O1	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dc1e259963c7c7737d48e92a980315725e1bfbb36eefdb035bbf6fd5b1577ef0	fck (2): bloqueó debajo del umbral; got: $O2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ccefc937e20981e8787993b613f444b74b5c91b7a1c760a97cfb14364ca7d7e1	fck (2a): al 80% no frenó; got: $O2a	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4b3277b95cbb04cfde8b87aa8d835f788bda6b10bebb5e8e30f63a891a81f89f	fck (2a): got: $O2a2 | $O2a3	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3cb893c476eeccecbbd58b269865fc2d0cc4242061a58bc0302ef4849875dd40	fck (3): dejó pasar el cruce sin que se invocara la skill; got: $O3	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4dd530993c4126db569aebc36c5dcc4f4c35036f776eda6ea572a00afb4e3cc8	fck (2b): override 95 a 815K no frenó; got: $O2b	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d3a4b6120eae9365c12704e61f3cfc4f7d30147164afbd82f5d314f4d6fb5706	fck (2b): frenó a 700K; got: $O2c	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3cfbe4f5f0b223aee6562349db8e3de1516d073ede1e6c338b6b61f1dd50795d	fck (3b): una edición suelta del hilo satisfizo el freno; got: $O3b	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5df1495355ed64ec7e60777f086b5e123f0e15a278948fe9e99151bd9a2863ce	fck (3c): siguió frenando con la skill invocada; got: $O3c / $O3c2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5d6cea12a207c80abbc79d3b81dcb32ea8374dc9a31fb3e3380b7f4791235823	fck (3d): contó una invocación previa al freno; got: $O3d	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+567188efdd63097feec7165e3efe90d20cfcbbd3e1a21243e5e3420c24f8bdf2	fck (3e): no reconoció /checkpoint tecleado o el compact; got: $O3e / $O3f	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+baeebf190677ab3697dc52251e531e9e030a94a450ce6948914aaaca5280985e	fck (3f): el tope no funcionó; got: $G1 | $G2 | $G3 | $G4	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+de6674e8fda758d924dcf8f522e140c9e5453cafb08bde89d14259534be5de3f	fck (4): no re-detonó tras el re-arm; got: $O4	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a5bdcd8ccf4af9eeed1ebb5b5935317241b8c8b83ce8b144c5a8280d54bf4117	fck (4b): no volvió a frenar al 97%; got: $T0 | $T1	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+33d1b991bae3baddb84435cd9fc7a2c9b4a5bc40e4f6a72c5a3faeb5f03bbe91	fck (4b): el 97% no exigió las dos cosas; got: $T2 | $T3 | $T4	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dbcd690ed5fc16e3c8656d13c5636b7bd535e928dbad4014dec3d28c153c4b2d	fck (4b): aceptó la pregunta sin checkpoint; got: $T5	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+93e906a93e0120ccb617867537ea106cb67d1a217abad805e5818ac1db9eea33	fck (4b): el compact no atendió o no re-armó; got: $T6 | $T7	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a09bdb9d874de8d886d21480b75def33b975a2918d6bf5b42fd26e7328ae099f	fck (4c): el freno calló desde una subcarpeta; got: $O4c	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a00447b87c3e6f6add4b524aae6e301a67170b03b674f1d07f4726c7ee3a9ea6	fck (4c): el aviso calló desde una subcarpeta	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e9c806a333daa8cbb98834cc3e7f097458c2367106108aec1132950808d0ec34	fck (4c): no reinyectó el hilo de la raíz desde una subcarpeta	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+768da4de9cc1cafadf51e2d640d875268828f933adfd37370adb0aeb10ec84a3	fck (4c): sembraron un .claude en la subcarpeta	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+534b26e410f092b16cbbcf62d865239cc247bfe082c4de261c3d103588654be6	fck (4c): frenó en un repo sin memoria; got: $O4d	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7e77e171a0c944086aec84743b790dbabccc94c5f4279bbca0ce5d224b21c9d7	fck (5): sonaron $SD de día (debía 1) y $SN de noche (debía 0)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+7e5e4fddbfab5defa0e93d58b2241a4a4ffebcd619bf67e34768eb539952f009	fck2 (1): no frenó el /compact sin checkpoint; got: $O21	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+043284d9f147d4a589b3353dda6491ce944bec56e2f689e6facbc02855b60942	fck2 (1b): frenó sin una línea /compact — el block no está aislado al trigger 2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+98c262b70b3d7a4062e733f0b9f7922407ba9d8d11f59890cdf21dfd1b3d0b75	fck2 (2): frenó un checkpoint reciente por turnos (lo taparon los tool_result)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+04b151512a603e3ce236f9e9279b70d4a8156295a798c6e932f4c998ffa5736d	fck2 (3): disparó por una mención de /compact en medio de una frase	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b30790143b967099fa943d48c2870e27dccb67e1edbff69162fb17318b901bcb	fck2 (4): contó un checkpoint fuera de la ventana de 5 turnos/5min	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+17121914c256b6468cb68477ccdc3fed0784839bd4c39ca25ab73fc547cfefe2	fck2 (5): pasó con el hilo stale pese al gate de frescura	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7f137608cde5fbd7fda9ba3f3b5c7be3e74f7489b31c3d3d9bdc3c8c9160cd35	fck2 (6): no reconoció el /checkpoint tecleado reciente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f12281755be19877c67b16933ffda7214a4740abf95078f97a04936cfd322b9a	fck2 (8): frenó un checkpoint reciente por TURNOS (estaba fuera de tiempo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a95179b8c641f9abcb89887549008dd2d35f71d85d785fc394b599342e480433	fck2 (9): frenó un checkpoint reciente por TIEMPO (estaba fuera de 5 turnos)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b2ececccd8ef244998e9d9135ec24c2280137861b76b0228160ba656b4f71fc3	fck2 (11): los envoltorios del harness gastaron la ventana de turnos (como los tool_result)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+07983779bcbd1534780e645fd0d2b34bee774e5e039faa799fddc83759ed72a4	fck2 (7): el tope del trigger 2 no funcionó; got: $P1 | $P2 | $P3	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+33094415a3f768596e90f999c7213795363b7da5ccac0b2dd2e9bdd19bb6bdef	aw (1): no despertó al tocarse el marcador; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+103b6b572a2b73006ee9d6c88ec9bfdc26a54997aff2c226ad590e1cf36a4ad9	aw (2): fingió un compact o no ordenó terminar el turno; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bc1f21315c1fcdc8dcbf52e183125327ec4536f82a3a8d56808ad0246c69e9fa	aw (3): un compact de otra sesión despertó a ésta; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ae9f871332297d84c6531eda4f6edc51fbfb27d39cec2f6af2aab819fd383698	aw (4): no cayó en el fail-safe sin sid; got: $AWO	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6f602ddb3d8a486dbe4d6f12f003770da39f6af2825a6182665f9b15754cd8c8	aw (5): el touch del marcador no está atado a source=compact; startup=$AWS1 compact=$AWS2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f275d77a6d544e2172cc9a6598e9915ff094f94725ac86a562210e10fc043366	aw (6): no despertó con ROOT distinto entre esperador y hook (regresión del bug del worktree); got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+757bb40e0e4d73ef94b67eafa7211d978511138e54091488d1946ebfd2a0df46	fpt (1): no bajó el timeout o perdió campos; got: $F1	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6fd3114cee048e07f7372b169ac5854a59bd9577875b4fb067e39f542aa86c50	fpt (2): got: $F2	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9f7a019aaf63feda81225b8d2e69736a4284917c242d5194f797be63fe5a2c1f	fpt (3): tocó una llamada en fondo; got: $F3	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+fbe56c3fecbc7a2b614a5fde6f871a716657ee1ec6c8e1d2f5f7c1c3b59abf2a	fpt (4): got: $F4	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+bb9eb8f6b6fd3d814ad9d626dce53f60d0a3419b096ff9bacb0b76b96e043984	fpt (5): got: $F5 / $F6	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a59f62fbec8811c8ee174560cdce95c9a3d9d38536f88a1d1c6c2f638bf2dc75	fpt (6): got: [$F7] / $F8 / $F9 / $F10	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a6db1704be89e1770499e6de4528cf1d23f5a608b23acdf2aeaf04403c36f56a	m2: compactaciones mal contadas; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+af283e87acd6ef74bb354d899b35bdfe4b6287be382a225e0b20f6c33e7ecf3f	m2: ctxTokens NO se reseteó tras el último boundary; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+980101149c2e8adec031dcbf60e782e8cf343a903b0b44167dc4fa7cbda7a31e	m2: no extrajo el commit esperado; got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a470627b50f51c77e1e2decfb059db5fb382c87aca4e50d9572e4b8c1d0833bd	m2: contó de más/menos mensajes de usuario (¿coló un resumen sintético?); got: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+614f0b9b4235b32d590251f976e2ed41d1510805bce859cbe5210ad49a07d79a	m2: $M2RSS MB de memoria al leer un transcript de 160 MB (límite 250)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+23b1cad51e2b349ad796feb85a4c2e691366743fcb85f1ea27c4e92ec1df15e4	m2: los mensajes de usuario NO coinciden byte a byte con el fixture	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9456c247eff4d11af4075f5cc2c740f25a6188355feaab33b19a027b9787cf7d	m2p: --ventana previa no aisló el tramo previo (o contaminó el vivo)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2d6b2238d33bcee4f2df52e5cfe56b1a3ef0fa2cdee912dc5e6407ef86540f39	m2pa: --ventana previa no trae (o contamina) las respuestas del asistente	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d958e9121a29d7d8bc62af0296885cfbd7c781251eab68a4f033eac7a15f0b04	m2pa: el render no muestra las respuestas del asistente en previa (o las mete en viva)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e1137c3d46b34874bb17949e73c7e8a03752385ba1426e11c6d1a8f094494bc5	m2p: coló ruido del harness (task-notification/isMeta) como mensaje de usuario	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3e04f6827e65cb7206976189becea0005a5c5036b1ea57cd1a74107008f0b983	m2c CONTRA LA FALLA (A-1): el detector de commits no cubre -F -/-F archivo, o rompió -m	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+56f4f1effe3cc407bd4998c493ad5c1e02cc09d6d55b3179bd1a44a6d6308e1a	m2c CONTRA LA FALLA (A-1b): no detecta la integración por squash del foro	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+13df440839b2286a5fec7d5cefc998752e00a4cc46b78f68c31b88c1e26efd74	m2c CONTRA LA FALLA (A-1 regresión): coló un commit fantasma desde prosa o una fixture embebida	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+a32c0455f23faaa3e82ca7a33ecac79f62d84690b3e1105b1deadda4334f48c6	m2c CONTRA LA FALLA (A-2): coló plomería del harness como cita del usuario, o mató una cita real	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+57b61bc6974e40f751e3a1848bd88fa7ab952d7df2c17ea5b7adb19f7c2823fa	m2c CONTRA LA FALLA (A-4): la navegación sigue monopolizando (o desapareciendo del) el top de comandos	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5d6bcfedd2161702b1644768be73be631a66beca583690f9af0cc2a8f5ad3d1f	m2c CONTRA LA FALLA (A-5): /tmp sigue desplazando al repo en las escrituras por bash	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5bc4c21a774dc8f8f80674146d2d9026f719e6a5dba80a140a53c8105e7ba07d	m2c CONTRA LA FALLA (A-6): una ruta con \$VAR sin expandir se coló en las escrituras por bash	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ae1c3d76ca79beaa0b68af8b0aec2565dce90ddfb30cf2da2510f8c4fa1e4ee5	m2d CONTRA LA FALLA (B-1a): la cita de una etiqueta \`<...>\` se coló como destino de escritura	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8808593cff179f7cdfee51c666b250b56a13e90efc8438efb560dd8377bfc40b	m2d CONTRA LA FALLA (B-1b): el destino sigue saliendo con la puntuación de la sintaxis ajena pegada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+654eb8f1ad87a942ecb51ac4724e67b3993cecbe592fab860777d07e992b71de	m2d CONTRA LA FALLA (B-1 dedupe): el mismo archivo sigue apareciendo dos veces con el conteo partido	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c786d03f953d1be38502d22726bc1f4dcb544bf3b044fd093b8a4ded506ba509	m2d CONTRA LA FALLA (B-2): el top de comandos sigue mezclando ruido/asignaciones con la señal real, o sale desordenado por frecuencia	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c1b16e469e99c1ed98fa740be2ed811f41155c23c652172fa7984e909d1d6637	m2f CONTRA LA FALLA (C-1a): el \`cd\` inicial sigue escondiendo el comando real, o dejó de excluir la navegación pura	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3a702a2ea3877a56b36d9a6d5d48796b4f98916f8fa7f94e06d72953c4bc0684	m2f CONTRA LA FALLA (C-1b): un envoltorio (timeout/sudo) se coló como si fuera el comando real	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4e5008e400f22000b742af095143fccd4efcfe6dcbb179281eef3214bb2f92fc	m2f CONTRA LA FALLA (C-1c): distintos subcomandos de \`gh pr\` se siguen mezclando en una sola clave	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c45e3327d64a106b837e12ec2150f5e7d88ad252b461956c6be0f24a6b3ada14	m2f CONTRA LA FALLA (C-1 end-to-end): el top de comandos sigue sin decir qué se hizo sobre un tramo fiel al real	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+87507ce4adb9f68dacf59a50aa76871b993fcca9673cdc772be4996f94e877a3	m2f (repro de apoyo C-2): topBashEscrituras dejó de recortar — el repro de C-2 ya no aplica	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+81685f585d6840cb58b525257313a384d97a0c687ef2e1a85e9f613b8f1fff50	m2f CONTRA LA FALLA (C-2): el encabezado sigue prometiendo más entradas de las que renderiza	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1cc94e0a47c15bf2974582c879ec9b92a7fd2ad166d5387f20d2bfc7d00be41f	m2b: el andamio NO apareció tras invocar el hook	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+99c25e808fbf54aa525978ac5922f62c1be7c4b0528fb91e0576f7e19ae92a79	m2b: el hook escribió/creó hilo-mental-actual.md — no debía tocarlo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+71ac6db29dbff80907834ebe22a5d0b38fa36a2f22613ba8b96104b9410c77cc	m2b-log: no quedó rastro de 'lanzado' en el log; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2098e06a1b7205fcb7e7492f24eb3f4a968ffb35028f234b5558dd43ef252c33	m2b-log: node no registró su exit/andamio; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+ad91d2d532d4162a86692fdce73e9bea00540f520d4948b08d55ed2c2793478a	m2b-lock: el lock vivo no dejó 'omitido: lock' en el log; got: $(cat 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
