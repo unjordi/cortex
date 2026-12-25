@@ -873,3 +873,67 @@ HUECO	10	verificar-firma-canonica exigía indexar y prefijar archivos que el rep
 HUECO	10	verificar-firma-canonica daba por indexada una memoria porque otra empezaba con su nombre	arreglado	g5: dio por indexada una memoria	2026-12-24
 HUECO	10	session-move movía el transcript y abortaba después si el destino ya tenía sidecar	arreglado	g13 sidecar: el choque de sidecar	2026-12-24
 HUECO	10	session-import --force borraba renglones que solo tenía la copia local, con el timestamp empatado	arreglado	s2 freshness: --force borró el rename local	2026-12-24
+24e39ef50b88684350c3927b407839c0c880bae4529b809f669d9e3a35851e78	r2-1 timestamp: el timestamp anidado contamina la lectura de primer nivel	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f18d39972fae94d412a725bd52a51a566d07dbf93b92483cef44d931e730fa13	r2-1 timestamp: devolvió un timestamp que no era de primer nivel	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a91ac0f6e44b92dca592ffd904f4285f0d4b5ca9053eed509dd3b65b09bb493b	r2-1 timestamp: una línea truncada pierde su timestamp	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+18ed870c99249476d79246aa2f9da75cf730bb203a69649466ee95041db3da22	r2-1 findSession: eligió la copia MUERTA (un timestamp ajeno le ganó a la actividad real)	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2b8214a061a6f70be06e1a20d6788b919480d235a76b162c9b9b42ef75c64c54	r2-2 win: /c/ no traduce a la forma nativa	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b84e7c78d411a21736ca0b6635f23443021fe52b3c32016f39bd2f3a419b18f7	r2-2 win: /cygdrive/ no traduce	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+75eea27d9764414fd2c8084aa1b698d20eefa50a0019ed6dafa0be32412cd683	r2-2 win: /mnt/ (WSL) no traduce — el fix se perdió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+1a2e49312d061853e49a09bb683d890eb27d9e09089d4d5b27e0fcc5c046aefe	r2-2 win: mangeó una ruta POSIX que no debía tocar	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+60c06844fa88cb351d61a559fbab2b59228c7cf324345a2156ded6a0b856c7c2	r3-1 ancla-símbolo: el SKILL diverge del orden real de matches.sort() ($R3OUT)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+98ceb9d881ff6664ca1f1bb5bc29117b0c9b5d121ed51018152a7d34cf394c8f	(e2e) el script falló al generar: $(tail -3 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+99e5f1909894ff310c05a1d4aaa10f9aa138ce72678756f67011a86c4fe0c439	(e2e) M1: el default de T2_LOCAL no trae el hilo: [$t2a]	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+abd9719c4f8ab3e9aaa5e5005b36e84e9c9a55597333cf53bd4c15e3aa7aab57	(e2e) H4: --salida no funcionó	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+fb539a0e0734ff22d4b26353aeecb761cd6c2a85b08af9284c17ee16a274356f	(e2e) M2: --t2-local siguió reemplazando el default (footgun sin arreglar): [$t2b]	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+74c298fe10b5bec243031e9854fa665d4b86f8917c8ecc960a8887c23718dbd2	(e2e) --t2-local-solo no reemplazó el default: [$t2c]	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+521ffb2cf694dc089eb5ff8e373f59ae007eb00bb466fc123259482f8972b632	(e2e) 'verificar' RECHAZA un handoff que el propio script acaba de generar	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2a51d1ce45252bbf1fffd8fe08bb6a76753970840643996e05a3b825481e1099	(e2e) 'verificar' aceptó un handoff roto:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+568acba8356fcb12869a9d250377e1621fa135d316855a2f4381fd2b8131d881	(e2e) con un session-move.js SIN --git-branch no frenó por capacidad (rc=$rc): $(tail -2 	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+83d27db2d1cda8d0e77157e6255126ab881c5011dc84467cd5fb5ab0b159a2fa	(e2e) clasificar: no extrajo el description del frontmatter	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3923e3cd138607f9644e4c78b1c5f484a0788b4ca49e0e5a304a90c118c0a19e	(e2e) clasificar: no cayó al encabezado	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+8e805b0266508443b7e4ff82ac8045ace9dd31088368223864b606eab1f319b8	(e2e) clasificar: no mostró la primera línea útil	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+2e938780489e1c88bcc57e4fc0e163ac03799a2813eaebed7d63656f6faeb323	(e2e) clasificar: no marcó el .local como sensible	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4b90062d71d2317d105704efed642c1dd5d5bc5c55eaeee5fbaa80297b33b553	(e2e) clasificar: no marcó la que ya está en el destino	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e611eb5927a887721831e57ae0cd1a4f2f28c5d91f7a95ced0d28cf1d68cd655	(e2e) clasificar: no distingue el canal git/ign en el origen	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+c64b5335419a23d8054e05916b1277bd7eb336884b64f1bb9da52264748bd814	(e2e) paridad: bloqueó un destino PERSONAL correcto: $(grep -E 'FALTA' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+54f62ea97b391251c1e24dc4c0ca1af531eaa4ae26736002fc1b5b03601b7d37	(e2e) paridad: T4 pasó SIN install global — el master despertaría sin candados	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+50e63e928fd9b43c70fcb5d23f415e5e2979547b4343606d712b8f3c3391c447	(e2e) paridad: cuenta como FALTA un T2 que está en el bundle esperando a S5	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+91253da215c31e0ab1b64f6f1a8c20156e1bed5a8c2e84632927f035572fb823	(e2e) paridad: no frenó por un T1 ausente del destino (rc=$rc)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+63b74442b09ca3323aa593fce06a207c5d0700e3c489ababc88734a408f38da7	(e2e) paridad: --t2-local dejó de medir la identidad:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+7fb96cf5a78355f169ff50932f35817377edbc592000e88f8a2312bba1e5c13a	(e2e) paridad: no declara la rama del destino	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+28e6a8a8380996d1cc6c57180dcdc3c0daf2a08c005036442d8bfc665ec94cef	(e2e) el nombre final no sigue el patrón del exportador:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2e455a37df47faad5c5ece2f062e9f9ad678c9622408ff4bd873887bd44f3332	(e2e) sin --id no frenó por eso	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+1d5971d781759029d0e813eab43e1c0a0546d126904a3cf854544c32d3179360	(e2e) no frenó por un --id con '/'	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9d2361b2baf6896ad50c2613255a086c2ed0cfed59ac45725749826b8a6c632d	(e2e) el dry-run falló: $(tail -2 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+9672e79cf5e4261793e5bd5a1d44a26fbd33bfe45722131ad2f8a3604cbce456	(e2e) el dry mutó el transcript	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+10a03cd396784b2e9704f60bbc70dc1e5fb8aeedc029b3b834b3d17a75f6bc7b	(e2e) G-QUIESCE bloquea por una sesión que no puede tocar la mudanza: $(tail -2 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+43681c58a2d89d21067fa536883dbd94b60d295be77796274c45c36b0a967358	(e2e) REUBICAR_QUIESCE_ESTRICTO=1 no restauró el todo-o-nada	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+a9d49d05cbec37cdd4271ff28ed9f9bf17676d55d3b5a598e7c4c1dba626280f	(e2e) G-QUIESCE no bloqueó por la sesión viva del slug DESTINO (rc=$rc)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+237a933ad6a4657ebe6c5fc92c7f2a0e5654f1b7e05ed4dddb80fc6778d19b5e	(e2e) la fuga no se detectó a tiempo:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+64ee492c90a6aa839c3414db89c40cbcb95efda52a4aa9cdea72ce83fbff2d04	(e2e) no frenó por un archivo sensible trackeado:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+69a59538353f6d37a4bef864d9b128cc0e467ad8a6678017e287e66ec817742b	(e2e) el conflicto de identidad no frenó a tiempo:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+f6b3682328b99f49e84576153bb68c7d16bc3757f9fea21db5c19b08e56b47ab	(e2e) el symlink del destino no frenó a tiempo:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+9e96c28bb81db4c4ac40b17001366a799f0b61cb2577e389908f98eca36d2430	(e2e) los pasos destructivos fallaron: $(tail -4 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+8050f1fcb1a2ad71b78239dc862e1d0a0b06469dcbac15faca4f342695b4cbc1	(e2e) el transcript no quedó en el slug nuevo, o el viejo sobrevivió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+4765a555b2da6a39368e91b5d783e68f9882538504992c3066a7ef5b60d8b75c	(e2e) H1: el sidecar quedó huérfano o incompleto en la mudanza real	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+93e425dc4b31a6f5f74ec7b1041a12c13cc14fce7407a5eb1a1adbfbdb37502a	(e2e) F2: el hilo del destino fue sobrescrito por el del master	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f66a9245cd8dd6965517af14e90697ae99f099f206f6d39b4e9d91c01b8ab739	(e2e) F2 CONTRA LA FALLA: no hay hilo co-ubicado en el destino (¿abortó, o lo pisó?)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+6969725cdcdaec2c3197b9a6a8c6668afbfd79836526508dd0d83608239ee0b4	(e2e) F2: no se depositó conocimiento-propio.local.md	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+3d99a436858f89c9c6791de4164044d1fa4f741aa79213d554fe775e0d3e2ff4	(e2e) F2 CONTRA LA FALLA: un T2 de IDENTIDAD distinto en el destino NO abortó (la excepción del hilo se comió la regla)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e9d1ef16b8b48b938b5d34f0f8fad573225acc33b2636617462ac7b82325acfa	(e2e) F2: abortó, pero no por el conflicto de T2: $(tail -2 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+b2ecdd69d90e8f75b00c625739f0f92c5320ba26b9c014596b262c4ea8c29ab0	(e2e) F2: G-PARITY no reconoció el co-ubicado: $(grep -i hilo 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+19b421756240e3c98b4c148d23331ce8dcf7621231f0f43183c95751b3a080a4	(e2e) F2: G-PARITY bloqueó tras una mudanza correcta: $(grep -E 'FALTA|ROTA' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+953822c81987ef3b51e2b6e1f949821624ee73cac04d2dc51ff2cb5b6bb85419	(e2e) el roster local no refleja el renombre o sigue apuntando al repo viejo	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+2d8e10cde9b05dc3458d698862d47778b9d193b053f33a33cadf6579f4ce6c99	(e2e) no quedó en el Drive el respaldo previo a la mudanza, o lleva el nombre viejo	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+4d4d8ad98eb0c07b90dc7e8b3ab09625e9a53499a9f714a1846ff1579c42a48a	(e2e) reubicar TOCÓ el masters.json del Drive (Opción A lo prohíbe)	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+360b58117a8855cbab86b8bb17a55d568e14252e985261eb70cc25e53e1da6ed	(e2e) el alias no se actualizó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7d07664649d4836af5d2b74d933991018a6fd220112fa43a69f1ed00a1157504	(e2e) re-correr el full rompe o no detecta que ya se movió	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+59e21d0568bc3d3c34fda91f226c473250c65ff74b7f94b24a0046620d43f7a4	(e2e) el s7 falló: $(tail -2 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+e19355f3bb7daaabccf75ca89dedab70355c1065807bcda8decb13d54465f7cf	(e2e) G-SIDECAR CONTRA LA FALLA: con un sidecar huérfano en el slug viejo, s7 debía ABORTAR y no lo hizo	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+f6fe3a3c02c9b9cffd1d08abaa59b3e763c61d39e352582a4136ad1068b4f863	(e2e) s7 abortó, pero no por G-SIDECAR: $(tail -2 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dfe207e3702cfbae1ff63fcfaa6e438c72d124f612f6ad2be486067f84f47c93	(e2e) la mudanza corrió sin una cita humana:$r	Q1-Q5,R1-R11,E1-E12	ARREGLADA	corrido	2026-12-24
+HUECO	11	La mudanza de un master abortaba DESPUÉS de mover si el destino no ignoraba (o ya trackeaba) lo sensible, o si traía symlinks	arreglado	la fuga no se detectó a tiempo	2026-12-24
+HUECO	11	El dry de la mudanza decía que los gates pasan sin revisar conflictos de identidad ni fugas	arreglado	el conflicto de identidad no frenó a tiempo	2026-12-24
+HUECO	11	La mudanza rechazaba nombres <x>-master-<sufijo> que el exportador sí reconoce	arreglado	el nombre final no sigue el patrón del exportador	2026-12-24
+HUECO	11	paridad --t2-local reemplazaba la lista por omisión y dejaba de medir identidad y autorizaciones, en verde	arreglado	paridad: --t2-local dejó de medir la identidad	2026-12-24

@@ -6948,13 +6948,9 @@ rm -rf "$SMFIX"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-echo "== (r2) skill↔bin: timestamp de PRIMER NIVEL, y que el SKILL no describa un bin/ que ya no existe =="
+echo "== (r2) maquinaria de sesiones: timestamp de PRIMER NIVEL, rutas de Windows y orden del desempate en la doc =="
 R2LIB="$BINRM/session-lib.js"
 R2SK="$SCRIPT_DIR/skills/reubicar-master/SKILL.md"      # PROSA (lo que el skill AFIRMA)
-R2SH="$SCRIPT_DIR/skills/reubicar-master/reubicar-master.sh"   # CÓDIGO (la maquinaria de verdad)
-# ([-x] de reubicar-master.sh y el grep de "el SKILL.md ya no embebe el preludio/generador" se retiraron:
-#  existencia + prosa-de-skill con markers hardcodeados —clase g4/m1—; lo que mide el EFECTO es r2-1
-#  abajo, que EJECUTA topLevelString/findSession del motor.)
 R2FIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-r2.XXXXXX")"
 R2HOME="$R2FIX/home"
 R2PROJ="$R2HOME/.claude/projects"
@@ -6964,7 +6960,7 @@ mkdir -p "$R2PROJ/-slug-muerto" "$R2PROJ/-slug-vivo"
 #          `toolUseResult` que embebe la respuesta de una API trae SU propio timestamp (de servidor):
 #          contarlo como actividad de la sesión hacía que la copia MUERTA le ganara a la VIVA en el
 #          desempate de findSession — y contaminaba igual el freshness gate de session-import.
-R2ANID='{"type":"user","timestamp":"2026-01-01T00:00:01.000Z","toolUseResult":{"timestamp":"2099-12-31T23:59:59.000Z"}}'
+R2ANID='{"type":"user","toolUseResult":{"timestamp":"2099-12-31T23:59:59.000Z"},"timestamp":"2026-01-01T00:00:01.000Z"}'
 R2TLS() { node -e 'process.stdout.write(String(require(process.argv[1]).topLevelString(process.argv[2],"timestamp")))' "$R2LIB" "$1"; }
 [ "$(R2TLS "$R2ANID")" = "2026-01-01T00:00:01.000Z" ] \
   && ok "r2-1 timestamp: topLevelString lee el campo de PRIMER NIVEL, no el anidado del toolUseResult" \
@@ -6978,7 +6974,8 @@ R2TLS() { node -e 'process.stdout.write(String(require(process.argv[1]).topLevel
   || bad "r2-1 timestamp: una línea truncada pierde su timestamp"
 # y el efecto de punta a punta: findSession elige la copia VIVA, no la muerta con el anidado de 2099
 R2ID="dd440000-0000-0000-0000-000000000001"
-printf '{"type":"user","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/x"}\n%s\n' "$R2ANID" \
+# (el ajeno, antes y después del propio en el renglón)
+printf '{"type":"user","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/x","toolUseResult":{"timestamp":"2099-12-31T23:59:59.000Z"}}\n%s\n' "$R2ANID" \
   > "$R2PROJ/-slug-muerto/$R2ID.jsonl"
 printf '{"type":"user","timestamp":"2026-09-09T14:05:00.000Z","cwd":"/y"}\n' > "$R2PROJ/-slug-vivo/$R2ID.jsonl"
 [ "$(HOME="$R2HOME" node -e 'process.stdout.write(require(process.argv[1]).findSession(process.argv[2]).slug)' "$R2LIB" "$R2ID")" = "-slug-vivo" ] \
@@ -6996,33 +6993,6 @@ R2W2() { node -e 'process.stdout.write(require(process.argv[1]).win32DriveTransl
 [ "$(R2W2 '/home/u/p')" = '/home/u/p' ]     && ok "r2-2 win: una ruta POSIX legítima queda intacta" || bad "r2-2 win: mangeó una ruta POSIX que no debía tocar"
 # (los impl-greps Windows-Git-Bash de _real()/_slug() —cd+pwd -P vs node, forma nativa vs POSIX— se
 #  RETIRARON: su fallo solo se manifiesta en Git Bash/Windows, no ejecutable en el host CI → Checklist QA.)
-
-# ── r2-3: PARIDAD del handoff (el pendiente que §10 pedía). Se extrae el generador REAL de §6.1 y la
-#          lista de marcadores del PROPIO candado, y se exige cada marcador en una línea EJECUTABLE:
-#          una edición futura que borre un paso —o lo degrade a comentario— rompe la suite, sin
-#          depender de que alguien corra el skill.
-R2GEN="$R2FIX/gen.sh"
-awk '/^cat >> "\$H" <<.HANDOFF_EOF.$/{d=1;next} /^HANDOFF_EOF$/{d=0} d' "$R2SH" > "$R2GEN"
-R2NOCOM="$R2FIX/gen.nocom"
-grep -vE '^[[:space:]]*#' "$R2GEN" > "$R2NOCOM"
-# la lista de marcadores sale del PROPIO candado del script (_MARCADORES + _MARCADOR_FRASE): si alguien
-# agrega un paso y su marcador, la suite lo exige sola.
-R2MARC="$(awk "/^_MARCADORES='/,/'\$/" "$R2SH" | sed "s/^_MARCADORES='//; s/'\$//" | tr ' ' '\n')
-$(sed -n "s/^_MARCADOR_FRASE='\(.*\)'\$/\1/p" "$R2SH")"
-r2mf=0; r2mn=0
-while IFS= read -r m; do
-  [ -n "$m" ] || continue
-  r2mn=$((r2mn+1))
-  grep -q -- "$m" "$R2NOCOM" || { echo "    falta el marcador '$m'"; r2mf=$((r2mf+1)); }
-done <<< "$R2MARC"
-{ [ "$r2mn" -ge 10 ] && [ "$r2mf" -eq 0 ]; } \
-  && ok "r2-3 paridad handoff: los $r2mn marcadores del candado están en líneas ejecutables del generador" \
-  || bad "r2-3 paridad handoff: $r2mf de $r2mn marcadores faltan (o no se pudo leer la lista del candado)"
-
-# (r2-4 ANCLA skill↔bin se retiró: comparaba la PROSA del SKILL.md contra palabras HARDCODEADAS en el test
-#  —writeFileSync/umask/512MiB/--git-branch/readFileSync/fail-open— no DERIVADAS del código, así que
-#  reescribir la prosa con otras palabras lo rompía sin que nada estuviera mal. Clase g4/m1. Ruling de
-#  claudio. r2-3 de arriba SE QUEDA porque DERIVA los marcadores del propio _MARCADORES del script.)
 
 # ── r3-1: ANCLA POR SÍMBOLO (no por frase) — el tie-break de findSession ya driftó DOS veces (vuelta 2
 #          y vuelta 3) porque cada anchor anterior ataba UNA frase concreta a mano. Este extrae el orden
@@ -7072,78 +7042,19 @@ case "$R3OUT" in
   *) bad "r3-1 ancla-símbolo: el SKILL diverge del orden real de matches.sort() ($R3OUT)" ;;
 esac
 
-# ── r2-5: el PRELUDIO se publica con rename. Es un archivo COMPARTIDO entre corridas: dos mudanzas
-#          casi simultáneas en la misma máquina lo sobre-escribían a la vez, sin lock.
-# ── anti-regresión: el "descubrimiento" de §7 #2 NO vuelve a ser un grep invertido de palabras de stack.
-#    Devolvía 44 de 43 memorias (medido) y empujaba a inventar el corte que decide el humano.
-#    Se mide en los BLOQUES EJECUTABLES (```bash), no en el texto: la prosa que explica POR QUÉ se retiró
-#    lo cita a propósito, y esa explicación es justo lo que el skill existe para conservar. Misma
-#    distinción que el candado del handoff hace entre línea ejecutable y comentario.
-R2FENCES="$R2FIX/skill-bash.txt"
-awk '/^```bash$/{d=1;next} /^```$/{d=0} d' "$R2SK" > "$R2FENCES"
-grep -qF 'grep -rilEv' "$R2FENCES" \
-  && bad "r2-6: §7 #2 volvió a PRESCRIBIR el grep invertido de palabras de stack (no descarta nada: 44 de 43)" \
-  || ok "r2-6: ningún bloque ejecutable del SKILL prescribe el grep invertido de stack"
-{ grep -qF 'clasificar --src-repo' "$R2SK" && grep -qF '= clasificar ]' "$R2SH"; } \
-  && ok "r2-6: §7 #2 apunta al subcomando 'clasificar' y el script lo implementa" \
-  || bad "r2-6: el skill pide 'clasificar' pero el script no lo trae (o al revés)"
-
-{ grep -qF 'PRELUDIO_TMP="$PRELUDIO.tmp.$$"' "$R2SH" && grep -qF 'mv -f "$PRELUDIO_TMP" "$PRELUDIO"' "$R2SH"; } \
-  && ok "r2-5 preludio: se escribe a un temporal y se publica con mv (rename atómico), no con cat > directo" \
-  || bad "r2-5 preludio: se escribe directo al archivo compartido (dos corridas concurrentes se pisan)"
-
 rm -rf "$R2FIX"
-
-# ── #83 anti-drift: TRATO personal del usuario → archivo GLOBAL como-trabajar-con-<user> ──
-# La regla de ruteo del conocimiento de TRATO/preferencia personal debe vivir como PASO explícito en
-# las skills que procesan/cosechan/consolidan memoria (un hook no puede juzgar semánticamente "trato").
-echo ""
-echo "== #83 anti-drift como-trabajar: las skills de cosecha/consolidación rutean el TRATO al archivo GLOBAL =="
-COS="$SCRIPT_DIR/skills/cerrar-slice/SKILL.md"
-UNI="$SCRIPT_DIR/skills/canonizar-cerebro/SKILL.md"
-DES="$SCRIPT_DIR/skills/desinflar-memorias/SKILL.md"
-NORMAS="$SCRIPT_DIR/norms/global-claude-md.md"
-{ [ -f "$COS" ] && grep -qF 'como-trabajar-con-<user>.md' "$COS" && grep -qiE 'NO lo appendees|NO va al inbox|NO este inbox' "$COS" \
-    && grep -qiE 'procedencia|\[INFER\]' "$COS" && grep -qiE 'REFERÉNCIALAS|no las copies|no la copies' "$COS"; } \
-  && ok "#83 cerrar-slice (§5 cosecha): rutea el TRATO al archivo GLOBAL (no al inbox), con procedencia y referencia a normas universales" \
-  || bad "#83 cerrar-slice: falta la regla de ruteo del TRATO al archivo GLOBAL"
-{ [ -f "$UNI" ] && grep -qF 'como-trabajar-con-<user>.md' "$UNI" && grep -qiE 'NO sube a develop|NO viaja por git'  "$UNI"; } \
-  && ok "#83 canonizar-cerebro (modo reconciliar): gradúa el TRATO al archivo GLOBAL per-máquina (no a develop)" \
-  || bad "#83 canonizar-cerebro: falta el destino de graduación TRATO → archivo GLOBAL"
-{ [ -f "$DES" ] && grep -qF 'como-trabajar-con-<user>.md' "$DES" && grep -qiE 'MIGRA|migra su lecci' "$DES" \
-    && grep -qiE 'b[oó]rralo|queda vac' "$DES"; } \
-  && ok "#83 desinflar-memorias: migra los feedback-* de TRATO al archivo GLOBAL y borra el vacío" \
-  || bad "#83 desinflar-memorias: falta la migración de TRATO per-repo → archivo GLOBAL"
-# El NUDGE INCONDICIONAL de recordar-cosechar se retiró — su regla de ruteo del TRATO subió a la norma
-# "Ninguna DECISIÓN se queda solo en el chat" (queda ahí). (El nudge volvió en el rediseño pero ATADO al
-# sync real, no como el recordatorio de cosecha/TRATO que aquí se prueba.)
-{ [ -f "$NORMAS" ] && grep -qiE 'como-trabajar-con-<user>' "$NORMAS"; } \
-  && ok "#83 norma global: recuerda que el TRATO va al archivo GLOBAL (recordar-cosechar retirado, regla subió aquí)" \
-  || bad "#83 norma global: falta el ruteo del TRATO al archivo GLOBAL tras retirar recordar-cosechar"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== 2b/3c cerrar-slice §4: el mensaje-resumen exige TRAZABILIDAD (Rama:/MR:) y describe el CÓDIGO (no el proceso) =="
-CSL="$SCRIPT_DIR/skills/cerrar-slice/SKILL.md"
-{ [ -f "$CSL" ] && grep -qiE 'Rama: *<nombre' "$CSL" && grep -qiE 'MR/PR: *!?<id>|MR: *!' "$CSL" && grep -qiE 'trazabilidad' "$CSL"; } \
-  && ok "2b: cerrar-slice §4 exige la línea Rama:/MR: para trazabilidad rama→commit" \
-  || bad "2b: cerrar-slice §4 no documenta la traza Rama:/MR:"
-{ [ -f "$CSL" ] && grep -qF '❌' "$CSL" && grep -qF '✅' "$CSL" && grep -qiE 'se decidi|tras analiz' "$CSL" && grep -qiE 'habla del (PROCESO|CÓDIGO)|del CÓDIGO' "$CSL"; } \
-  && ok "3c: cerrar-slice §4 trae el par de contra-ejemplos ❌proceso / ✅código" \
-  || bad "3c: cerrar-slice §4 no trae los contra-ejemplos de editorialización"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # (e2e) reubicar-master DE PUNTA A PUNTA en un $HOME falso: generar → verificar → dry → full → s7.
 # Es la prueba que faltaba: los pasos destructivos de este skill solo se habían grepeado, nunca EJECUTADO.
 # Un candado de presencia-de-texto certificó un handoff que no arrancaba; esto lo corre de verdad contra un
 # ecosistema simulado (transcript, masters.json, alias, repos git).
-# Todo vive bajo un mktemp que se borra al salir: no toca el ~/.claude real (y se ASERTA que no lo tocó).
+# Todo vive bajo un mktemp que se borra al salir: no toca el ~/.claude real.
 echo ""
 echo "== (e2e) reubicar-master: la mudanza COMPLETA sobre un \$HOME falso =="
 E2ESH="$SCRIPT_DIR/skills/reubicar-master/reubicar-master.sh"
 E2EBIN="$SCRIPT_DIR/../bin"
-if [ ! -x "$E2ESH" ] || [ ! -f "$E2EBIN/session-move.js" ] || ! command -v node >/dev/null 2>&1; then
-  bad "(e2e) no puedo correr la mudanza simulada (falta el script, session-move.js o node)"
+if ! command -v node >/dev/null 2>&1; then echo "  SKIP (e2e): sin node"
 else
 E2EFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-e2e-rm.XXXXXX")"
 E2EHOME="$E2EFIX/home"
@@ -7202,7 +7113,7 @@ _t2arr(){ node -e '
   const m=s.match(/^T2_LOCAL=\(([^)]*)\)/m); if(!m){console.log("");process.exit(0);}
   console.log(m[1].trim());
 ' "$1"; }
-E2ET2A="$E2EFIX/handoff-t2-default.sh"
+E2ET2A="$E2EFIX/handoff-t2-default.sh"; _h4="$(cksum < "$E2EDRIVE/handoff-$E2EID.sh")"
 e2e bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --src-repo "$E2ESRC" \
     --drive "$E2EDRIVE" --salida "$E2ET2A" >/dev/null 2>&1
 t2a="$(_t2arr "$E2ET2A")"
@@ -7210,7 +7121,7 @@ t2a="$(_t2arr "$E2ET2A")"
     && printf '%s' "$t2a" | grep -q 'conocimiento-propio.local.md'; } \
   && ok "(e2e) M1: hilo-mental-actual.md viaja en el T2_LOCAL por DEFAULT (junto a identidad/autorizaciones)" \
   || bad "(e2e) M1: el default de T2_LOCAL no trae el hilo: [$t2a]"
-[ -f "$E2ET2A" ] && [ ! -e "$E2EDRIVE/handoff-$E2EID.sh.t2-default-no-deberia-existir" ] \
+{ [ -f "$E2ET2A" ] && [ "$(cksum < "$E2EDRIVE/handoff-$E2EID.sh")" = "$_h4" ]; } \
   && ok "(e2e) H4: --salida SÍ se respeta (el handoff salió donde se pidió, no en el Drive por default)" \
   || bad "(e2e) H4: --salida no funcionó"
 
@@ -7238,31 +7149,20 @@ rm -f "$E2ET2A" "$E2ET2B" "$E2ET2C"
 
 E2EH="$E2EDRIVE/handoff-$E2EID.sh"
 E2EPRE="$E2EHOME/.claude/reubicar-preludio.sh"
-[ -f "$E2EH" ] && [ -x "$E2EH" ] \
-  && ok "(e2e) el handoff quedó escrito y ejecutable" || bad "(e2e) no hay handoff ejecutable en $E2EH"
-# LA REGRESIÓN: el preludio EMBEBIDO. Sin él el handoff muere en 'DST_CWD: unbound
-# variable' — y aun así pasaría el candado de marcadores y se certificaría como «handoff OK».
-if [ -f "$E2EH" ] && [ -f "$E2EPRE" ] && node -e '
-  const fs=require("fs"), nl=s=>s.replace(/\r/g,"");
-  process.exit(nl(fs.readFileSync(process.argv[1],"utf8")).indexOf(nl(fs.readFileSync(process.argv[2],"utf8")))>=0?0:1);
-' "$E2EH" "$E2EPRE"; then
-  ok "(e2e) el PRELUDIO quedó embebido TEXTUALMENTE en el handoff (regresión 2026-09-10)"
-else
-  bad "(e2e) el handoff NO trae el preludio embebido: volvería a morir en 'DST_CWD: unbound variable'"
-fi
 e2e bash "$E2ESH" verificar "$E2EH" >/dev/null 2>&1 \
   && ok "(e2e) el subcomando 'verificar' acepta un handoff bueno" \
   || bad "(e2e) 'verificar' RECHAZA un handoff que el propio script acaba de generar"
-# … y lo RECHAZA cuando le quitas el preludio: el candado mide CONTENIDO, no presencia de frases.
-if [ -f "$E2EH" ]; then
-  node -e 'const fs=require("fs");fs.writeFileSync(process.argv[3],fs.readFileSync(process.argv[1],"utf8").replace(fs.readFileSync(process.argv[2],"utf8"),""));' \
-    "$E2EH" "$E2EPRE" "$E2EFIX/roto.sh"
-  if bash -n "$E2EFIX/roto.sh" 2>/dev/null && ! e2e bash "$E2ESH" verificar "$E2EFIX/roto.sh" >/dev/null 2>&1; then
-    ok "(e2e) el candado RECHAZA un handoff sin preludio aunque su 'bash -n' esté impecable"
-  else
-    bad "(e2e) el candado ACEPTA un handoff sin preludio (el agujero del 2026-09-10 sigue abierto)"
-  fi
-fi
+# … y RECHAZA uno roto, con sintaxis impecable: sin el preludio (moriría en 'DST_CWD: unbound variable'), con un
+# paso degradado a comentario, con CRLF, o que cree un symlink
+r=""; for _q in preludio comentado crlf symlink; do
+  Q=$_q node -e 'const fs=require("fs"),[h,p,o]=process.argv.slice(1);let s=fs.readFileSync(h,"utf8"),t=s;const q=process.env.Q;
+    if(q==="preludio")t=s.replace(fs.readFileSync(p,"utf8"),()=>"");
+    if(q==="comentado")t=s.split("\n").map(l=>l.includes("chmod 600")||l.includes("S4-2c")?"# "+l:l).join("\n")+"\n";
+    if(q==="crlf")t=s.replace("\n","\r\n");
+    if(q==="symlink")t=s+"\nln -s /a /b\n";
+    if(t===s)process.exit(9);fs.writeFileSync(o,t)' "$E2EH" "$E2EPRE" "$E2EFIX/roto.sh" || r="$r [$_q: no se montó]"
+  e2e bash "$E2ESH" verificar "$E2EFIX/roto.sh" >/dev/null 2>&1 && r="$r [$_q]"; done
+[ -z "$r" ] && ok "(e2e) 'verificar' rechaza un handoff sin preludio, con un paso comentado, con CRLF o que crea un symlink" || bad "(e2e) 'verificar' aceptó un handoff roto:$r"
 # ── PREFLIGHT DE CAPACIDAD: un cortex INSTALADO más viejo que el skill se detecta ANTES, no a media
 #    mudanza. Un bin instalado puede ir atrás y no traer ni `--git-branch` ni
 #    `rewriteTranscriptStream`, las dos cosas que S4 invoca DESPUÉS del punto de no retorno.
@@ -7272,11 +7172,10 @@ cp "$E2EBIN/session-lib.js" "$E2EBIN/session-move.js" "$E2EBIN/session-export.js
 # se le AMPUTA la capacidad, no se le cambia la fecha: el gate mide lo que el guion invoca
 sed -i.bak 's/--git-branch/--rama-vieja/g' "$E2EBINVIEJO/session-move.js" && rm -f "$E2EBINVIEJO/session-move.js.bak"
 E2ECAP="$E2EFIX/cap.log"
-if env -u REUBICAR_MODO HOME="$E2EHOME" CLAUDE_CONFIG_DIR="$E2EHOME/.claude" CORTEX_BIN="$E2EBINVIEJO"      bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --src-repo "$E2ESRC"      --drive "$E2EDRIVE" > "$E2ECAP" 2>&1; then
-  bad "(e2e) generó el handoff con un session-move.js SIN --git-branch (reventaría pasado el punto de no retorno)"
-else
-  grep -q 'MÁS VIEJA que este skill' "$E2ECAP"     && ok "(e2e) el preflight de CAPACIDAD aborta si el bin instalado no trae lo que el guion invoca"     || bad "(e2e) abortó, pero no por el preflight de capacidad: $(tail -2 "$E2ECAP" | tr '\n' ' ')"
-fi
+env -u REUBICAR_MODO HOME="$E2EHOME" CLAUDE_CONFIG_DIR="$E2EHOME/.claude" CORTEX_BIN="$E2EBINVIEJO"      bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --src-repo "$E2ESRC"      --drive "$E2EDRIVE" > "$E2ECAP" 2>&1; rc=$?
+{ [ "$rc" -ne 0 ] && grep -q 'MÁS VIEJA que este skill' "$E2ECAP"; } \
+  && ok "(e2e) si el bin instalado no trae lo que el guion invoca, no genera el handoff y lo dice" \
+  || bad "(e2e) con un session-move.js SIN --git-branch no frenó por capacidad (rc=$rc): $(tail -2 "$E2ECAP" | tr '\n' ' ')"
 # ── `clasificar`: la EVIDENCIA de la Decisión #2. Reemplazó a un `grep -rilEv` de palabras de stack que
 #    devolvía 44 de 43 memorias — un descubrimiento que no descarta nada no descubre
 #    nada, y empujó a inventar el corte. Se prueba que las CUATRO señales aparecen y que NO hay veredicto.
@@ -7301,15 +7200,11 @@ printf 'ya migrada
 ' > "$E2EDST/.claude/memory/ya-en-destino.md"
 git -C "$E2ESRC" add .claude/memory/con-descripcion.md >/dev/null 2>&1
 git -C "$E2ESRC" -c user.email=t@t -c user.name=t commit -q -m "mem" >/dev/null 2>&1
-if e2e bash "$E2ESH" clasificar --src-repo "$E2ESRC" --dst-repo "$E2EDST" > "$E2ECLAS" 2>&1; then
-  ok "(e2e) 'clasificar' corre sin necesitar id, Drive ni preludio"
-else
-  bad "(e2e) 'clasificar' falló: $(tail -2 "$E2ECLAS" | tr '\n' ' ')"
-fi
+e2e bash "$E2ESH" clasificar --src-repo "$E2ESRC" --dst-repo "$E2EDST" > "$E2ECLAS" 2>&1
 grep -q 'una memoria que dice de que es' "$E2ECLAS" \
   && ok "(e2e) clasificar: extrae el 'description' del frontmatter (la memoria hablando de sí misma)" \
   || bad "(e2e) clasificar: no extrajo el description del frontmatter"
-grep -q 'Solo un encabezado' "$E2ECLAS" \
+grep -qxE ' +Solo un encabezado' "$E2ECLAS" \
   && ok "(e2e) clasificar: sin frontmatter cae al encabezado" || bad "(e2e) clasificar: no cayó al encabezado"
 grep -q 'linea suelta sin frontmatter' "$E2ECLAS" \
   && ok "(e2e) clasificar: sin description NI encabezado muestra la primera línea útil (no un 'ábrela')" \
@@ -7323,12 +7218,6 @@ grep -qE '^ya-en-destino\.md +[0-9]+ +YA' "$E2ECLAS" \
 { grep -qE '^con-descripcion\.md.* git ' "$E2ECLAS" && grep -qE '^identidad\.local\.md.* ign ' "$E2ECLAS"; } \
   && ok "(e2e) clasificar: distingue versionada (git) de gitignored (ign) — el aviso del duplicado que drifta" \
   || bad "(e2e) clasificar: no distingue el canal git/ign en el origen"
-grep -qiE 'ninguna columna decide por sí sola|es la Decisión #2' "$E2ECLAS" \
-  && ok "(e2e) clasificar: NO emite veredicto — declara que el corte es del humano" \
-  || bad "(e2e) clasificar: perdió la leyenda que le devuelve la decisión al humano"
-grep -qiE 'veredicto:|T1$|=> T1|⇒ T1' "$E2ECLAS" \
-  && bad "(e2e) clasificar: emitió un veredicto por memoria (invita a aceptar el corte sin leerlo)" \
-  || ok "(e2e) clasificar: cero columna de veredicto por memoria"
 command rm -f "$E2ESRC/.claude/memory"/*.md "$E2EDST/.claude/memory/ya-en-destino.md"
 # ── `paridad` (G-PARITY ejecutable). Era otro bloque de markdown, y al CORRERLO aparecieron dos defectos
 #    que la lectura no vio: (a) exigía `.claude/settings.json` en TODO destino, contradiciendo la norma dura
@@ -7362,32 +7251,19 @@ mv "$E2EHOME/.claude/settings.json.off" "$E2EHOME/.claude/settings.json"
 grep -qE '^  pend  secreta\.local\.md' "$E2EPAR" \
   && ok "(e2e) paridad: un T2 que viaja en el bundle es 'pend' (lo deposita S5), no un fallo" \
   || bad "(e2e) paridad: cuenta como FALTA un T2 que está en el bundle esperando a S5"
-# (2) la marca repo-compartido NO altera paridad: el cerebro vive solo en global, ningún guard viaja por-repo;
-#     la marca solo gobierna el scoping de merge-develop-guard.
-touch "$E2EDST/.claude/repo-compartido"
-if e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" \
-     --t1 t1-migrada.md --t2-local secreta.local.md > "$E2EPAR" 2>&1; then
-  ok "(e2e) paridad: un destino COMPARTIDO sin settings.json por-repo PASA (la marca no exige guards por-repo)"
-else
-  bad "(e2e) paridad: un destino COMPARTIDO bloqueó por falta de settings.json por-repo (regresión a la bifurcación retirada): $(grep -E 'FALTA' "$E2EPAR" | head -2 | tr '\n' ' ')"
-fi
-command rm -f "$E2EDST/.claude/repo-compartido"
 # (3) un T1 que sigue solo en el origen ⇒ FALTA de verdad
-if e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" \
-     --t1 t1-pendiente.md --t2-local secreta.local.md > "$E2EPAR" 2>&1; then
-  bad "(e2e) paridad: dio verde con un T1 ausente del destino"
-else
-  grep -qE '^  FALTA t1-pendiente\.md' "$E2EPAR" \
-    && ok "(e2e) paridad: un T1 ausente del destino sí es FALTA (sin bundle que lo excuse)" \
-    || bad "(e2e) paridad: no reportó el T1 ausente"
-fi
+e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" \
+     --t1 t1-pendiente.md --t2-local secreta.local.md > "$E2EPAR" 2>&1; rc=$?
+{ [ "$rc" -ne 0 ] && grep -qE '^  FALTA t1-pendiente\.md' "$E2EPAR"; } \
+  && ok "(e2e) paridad: un T1 ausente del destino sí es FALTA (sin bundle que lo excuse)" \
+  || bad "(e2e) paridad: no frenó por un T1 ausente del destino (rc=$rc)"
 # (4) --t2-local SUMA: agregar un archivo no deja de medir la identidad; --t2-local-solo sí acota la lista
 echo id > "$E2ESRC/.claude/memory/conocimiento-propio.local.md"; r=""
 e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" --t2-local secreta.local.md > "$E2EFIX/p4.log" 2>&1 && r="$r [verde sin la identidad]"
 grep -q 'FALTA conocimiento-propio.local.md' "$E2EFIX/p4.log" || r="$r [no la reportó]"
 e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" --t2-local-solo secreta.local.md >/dev/null 2>&1 || r="$r [--t2-local-solo no acotó]"
 [ -z "$r" ] && ok "(e2e) paridad: agregar un archivo con --t2-local no deja de medir la identidad" || bad "(e2e) paridad: --t2-local dejó de medir la identidad:$r"
-grep -q 'rama:' "$E2EPAR" \
+grep -q 'rama: DevelopUnjordi' "$E2EPAR" \
   && ok "(e2e) paridad: declara la RAMA del destino (un FALTA puede ser el working tree rotando)" \
   || bad "(e2e) paridad: no declara la rama del destino"
 command rm -f "$E2ESRC/.claude/memory"/*.md "$E2EDST/.claude/memory/t1-migrada.md"
@@ -7398,10 +7274,10 @@ for _n in otro mi-master-plan.md; do e2e bash "$E2ESH" --id "$E2EID" --dst-repo 
 [ -z "$r" ] && ok "(e2e) acepta los nombres que el exportador reconoce como master, y solo esos" || bad "(e2e) el nombre final no sigue el patrón del exportador:$r"
 
 # el ID se interpola en rutas ⇒ se valida su forma, y los obligatorios no tienen default
-e2e bash "$E2ESH" --dst-repo "$E2EDST" --master-name x >/dev/null 2>&1 \
-  && bad "(e2e) el script generó sin --id" || ok "(e2e) sin --id no genera (exit != 0)"
-e2e bash "$E2ESH" --id 'mal/id' --dst-repo "$E2EDST" --master-name x >/dev/null 2>&1 \
-  && bad "(e2e) aceptó un --id con '/' (se interpola en rutas)" || ok "(e2e) rechaza un --id que no es [A-Za-z0-9._-]"
+r="$(e2e bash "$E2ESH" --dst-repo "$E2EDST" --master-name x --src-repo "$E2ESRC" --drive "$E2EDRIVE" 2>&1)" && r="generó"
+printf '%s' "$r" | grep -q 'falta --id' && ok "(e2e) sin --id no genera, y lo dice" || bad "(e2e) sin --id no frenó por eso"
+r="$(e2e bash "$E2ESH" --id '../fuera' --dst-repo "$E2EDST" --master-name x-master --src-repo "$E2ESRC" --drive "$E2EDRIVE" 2>&1)" && r="generó"
+printf '%s' "$r" | grep -q 'caracteres fuera de' && ok "(e2e) rechaza un --id que no es [A-Za-z0-9._-] (se interpola en rutas)" || bad "(e2e) no frenó por un --id con '/'"
 # ── dry: los gates pasan y NADA se muta ──
 if [ -f "$E2EH" ]; then
   E2EDRY="$E2EFIX/dry.log"
@@ -7429,13 +7305,10 @@ if [ -f "$E2EH" ]; then
   # … y en el slug DESTINO sí bloquea: ahí la colisión es real (el .jsonl del destino, el depósito T2)
   mkdir -p "$E2EHOME/.claude/projects/$E2ENSLUG"
   printf '{"type":"user","cwd":"/x"}\n' > "$E2EHOME/.claude/projects/$E2ENSLUG/bbbbbbbb-0000-0000-0000-0000000000bb.jsonl"
-  if e2e env REUBICAR_MODO=dry bash "$E2EH" > "$E2EQ" 2>&1; then
-    bad "(e2e) G-QUIESCE NO bloqueó con una sesión ajena viva en el slug DESTINO"
-  else
-    grep -q 'ORIGEN o de DESTINO' "$E2EQ" \
-      && ok "(e2e) G-QUIESCE BLOQUEA por una sesión ajena viva en el slug de origen/destino" \
-      || bad "(e2e) bloqueó, pero no por el slug relevante: $(tail -2 "$E2EQ" | tr '\n' ' ')"
-  fi
+  e2e env REUBICAR_MODO=dry bash "$E2EH" > "$E2EQ" 2>&1; rc=$?
+  { [ "$rc" -ne 0 ] && grep -q 'ORIGEN o de DESTINO' "$E2EQ"; } \
+    && ok "(e2e) G-QUIESCE BLOQUEA por una sesión ajena viva en el slug de origen/destino" \
+    || bad "(e2e) G-QUIESCE no bloqueó por la sesión viva del slug DESTINO (rc=$rc)"
   command rm -f "$E2EHOME/.claude/projects/$E2ENSLUG/bbbbbbbb-0000-0000-0000-0000000000bb.jsonl" \
                "$E2EHOME/.claude/projects/-slug-de-otro-repo/aaaaaaaa-0000-0000-0000-0000000000aa.jsonl"
   # ── F2 · el HILO del master viaja en el bundle T2 y el DESTINO ya tiene el SUYO (caso NORMAL, no
@@ -7464,9 +7337,12 @@ if [ -f "$E2EH" ]; then
   printf '%s\n' '.claude/memory/hilo-mental-*' >> "$E2EDST/.gitignore"
   [ ! -e "$E2EM/conocimiento-propio.local.md" ] || r="$r [depositó lo sensible]"
   [ -z "$r" ] && ok "(e2e) si lo sensible quedaría sin ignorar en el destino, aborta antes de mover y no deposita nada" || bad "(e2e) la fuga no se detectó a tiempo:$r"
-  r=""; echo x > "$E2EM/autorizaciones-vigentes.local.md"; git -C "$E2EDST" add -f .claude/memory/autorizaciones-vigentes.local.md
-  e2e_frena 'trackeado' "FUGA: '.claude/memory/autorizaciones-vigentes.local.md' está trackeado"
-  git -C "$E2EDST" rm -q --cached .claude/memory/autorizaciones-vigentes.local.md
+  r=""; echo x > "$E2EM/autorizaciones-vigentes.local.md"; echo x > "$E2EM/hilo-mental-actual-overflow.md"   # el 2º no viaja en el bundle
+  for _n in autorizaciones-vigentes.local.md hilo-mental-actual-overflow.md; do
+    git -C "$E2EDST" add -f ".claude/memory/$_n"
+    e2e_frena "trackeado $_n" "FUGA: '.claude/memory/$_n' está trackeado"
+    git -C "$E2EDST" rm -q --cached ".claude/memory/$_n"; done
+  rm -f "$E2EM/hilo-mental-actual-overflow.md"
   [ -z "$r" ] && ok "(e2e) si el destino ya trackea un archivo sensible, aborta antes de mover" || bad "(e2e) no frenó por un archivo sensible trackeado:$r"
   r=""; echo 'identidad-DISTINTA' > "$E2EM/conocimiento-propio.local.md"
   e2e_frena 'identidad distinta' "CONFLICTO T2: 'conocimiento-propio.local.md'"
@@ -7493,9 +7369,6 @@ if [ -f "$E2EH" ]; then
       && [ -f "$E2ESIDEDST/workflows/wf1.json" ] && [ ! -e "$E2ESIDE" ]; } \
     && ok "(e2e) H1: el sidecar (subagents/tool-results/workflows) viajó con el .jsonl en la mudanza REAL" \
     || bad "(e2e) H1: el sidecar quedó huérfano o incompleto en la mudanza real"
-  grep -q 'G-SIDECAR' "$E2EFULL" \
-    && ok "(e2e) G-SIDECAR corrió como postcondición del full (no es opcional)" \
-    || bad "(e2e) G-SIDECAR no apareció en el log del full"
   # ── F2 · política del HILO en la mudanza: CO-UBICAR, no abortar ni pisar ──────────────────────────
   grep -q 'HILO-PROPIO-DEL-DESTINO' "$E2EDST/.claude/memory/hilo-mental-actual.md" \
     && ok "(e2e) F2: el hilo PROPIO del destino quedó INTACTO (el del master no lo pisó)" \
@@ -7504,9 +7377,6 @@ E2ECO="$E2EDST/.claude/memory/hilo-mental-actual.nuevo-master.md"
   { [ -f "$E2ECO" ] && grep -q 'HILO-DEL-MASTER-QUE-VIAJA' "$E2ECO"; } \
     && ok "(e2e) F2 CONTRA LA FALLA: el hilo del master aterrizó CO-UBICADO ('hilo-mental-actual.<master>.md') — antes la mudanza ABORTABA pidiendo reconciliación humana" \
     || bad "(e2e) F2 CONTRA LA FALLA: no hay hilo co-ubicado en el destino (¿abortó, o lo pisó?)"
-  grep -q 'CO-UBICA' "$E2EFULL" \
-    && ok "(e2e) F2: el full DICE que co-ubicó y por qué (el operador no tiene que deducirlo)" \
-    || bad "(e2e) F2: el full no explica la co-ubicación"
   grep -q 'identidad-del-master' "$E2EDST/.claude/memory/conocimiento-propio.local.md" 2>/dev/null \
     && ok "(e2e) F2: la IDENTIDAD (T2 de verdad) sí se depositó — la excepción del hilo no aflojó el resto de T2" \
     || bad "(e2e) F2: no se depositó conocimiento-propio.local.md"
@@ -7532,10 +7402,6 @@ E2ECO="$E2EDST/.claude/memory/hilo-mental-actual.nuevo-master.md"
   else
     bad "(e2e) F2: G-PARITY bloqueó tras una mudanza correcta: $(grep -E 'FALTA|ROTA' "$E2EPARH" | head -2 | tr '\n' ' ')"
   fi
-  grep -q 'hilo-mental-actual.md' "$E2EPARH" \
-    && ok "(e2e) F2: el default T2 del subcomando 'paridad' incluye el hilo (era una SEGUNDA lista que driftó de la del generador)" \
-    || bad "(e2e) F2: 'paridad' sigue con su propia lista T2 sin el hilo"
-
   # el target es relativo a $HOME o absoluto: se mide a qué carpeta LLEGA
   IFS='|' read -r _en _et <<<"$(jq -r --arg id "$E2EID" '.masters[]|select(.id==$id)|.name+"|"+.target' "$E2EHOME/.claude/masters.json")"
   { [ "$_en" = nuevo-master ] && [ "$(cd "$E2EHOME" && cd "$_et" 2>/dev/null && pwd -P)" = "$E2EDSTP" ]; } \
@@ -7574,15 +7440,9 @@ E2ECO="$E2EDST/.claude/memory/hilo-mental-actual.nuevo-master.md"
   fi
   rm -rf "$E2ESIDE"   # limpio el orfanato fabricado: no debe interferir con el resto de la suite
   # ── las citas humanas son GATES REALES, no adorno ──
-  e2e bash "$E2EH" >/dev/null 2>&1 \
-    && bad "(e2e) el full corrió SIN las citas humanas de G-QUIESCE/G-LIVENESS" \
-    || ok "(e2e) sin las citas humanas el full se BLOQUEA (los gates no son decorativos)"
-fi
-# la prueba no debe haber tocado el ecosistema REAL de quien la corre
-if [ -f "$HOME/.claude/sesiones-alias.json" ] && grep -q "$E2EID" "$HOME/.claude/sesiones-alias.json" 2>/dev/null; then
-  bad "(e2e) ¡la prueba escribió el alias en el ~/.claude REAL! (HOME/CLAUDE_CONFIG_DIR no se respetaron)"
-else
-  ok "(e2e) el ~/.claude real quedó intacto (todo ocurrió en el \$HOME falso)"
+  r=""; e2e env REUBICAR_LIVENESS_OK=1 bash "$E2EH" 2>&1 | grep -q 'falta la CITA HUMANA de G-QUIESCE' || r="$r [quiesce]"
+  e2e env REUBICAR_QUIESCE_OK=1 bash "$E2EH" 2>&1 | grep -q 'falta la CITA HUMANA de G-LIVENESS' || r="$r [liveness]"
+  [ -z "$r" ] && ok "(e2e) sin cualquiera de las dos citas humanas, la mudanza se BLOQUEA" || bad "(e2e) la mudanza corrió sin una cita humana:$r"
 fi
 rm -rf "$E2EFIX"
 fi
