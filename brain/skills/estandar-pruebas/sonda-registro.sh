@@ -15,7 +15,7 @@
 #   HUECO<TAB>lote<TAB>falla<TAB>estado<TAB>referencia<TAB>fecha
 #     abierto                → frena (--frenar y --cerrar-lote)
 #     arreglado · referencia = la prueba VIVA que la defiende (parte de su nombre); si no existe, frena
-#     decision  · referencia = las opciones y lo que recomiendas («… Recomiendo …»); sin recomendación, frena
+#     decision  · referencia = las opciones y lo que recomiendas ("… Recomiendo …"); sin recomendación, frena
 # --cerrar-lote <n> --huecos <k>: cierra una tanda de la auditoría. Exige decir cuántas fallas destapó (0 también
 # se declara), que casen con las filas HUECO de ese lote y que no quede NINGUNA sin resolver, de ese lote ni de otro.
 # CERO pruebas vivas (regex roto, archivo movido) es un ERROR, no «todo auditado».
