@@ -181,20 +181,6 @@ public sealed class QuotaService
         }
     }
 
-    /// ¿Alguna ventana (5h / semanal) YA pasó su reset? Si sí, el % cacheado es viejo (debería
-    /// haber bajado) → conviene refrescar aunque el caché no haya llegado al piso de 5.5 min.
-    public bool AnyResetPassed =>
-        Rel.IsPast(Snapshot?.FiveHour?.ResetsAt) || Rel.IsPast(Snapshot?.Weekly?.ResetsAt);
-
-    public double? AgeSeconds
-    {
-        get
-        {
-            var d = Rel.Parse(Snapshot?.UpdatedAt);
-            return d is null ? null : (DateTimeOffset.UtcNow - d.Value).TotalSeconds;
-        }
-    }
-
     public string FooterText
     {
         get
@@ -308,6 +294,7 @@ public sealed class QuotaService
             State = authEstado,
             ExpiresAt = refreshVence is long v ? DateTimeOffset.FromUnixTimeMilliseconds(v).ToString("yyyy-MM-ddTHH:mm:ssZ") : null,
             AccountEmail = email,
+            AccountUuid = uuid,
         };
         bool mismatch = ComputeMismatch(uuid, email);
         Stats stats;                          // transcripts → tokens/models/projects
@@ -338,6 +325,7 @@ public sealed class QuotaService
             var snap = new Snapshot
             {
                 UpdatedAt = now,
+                FetchedAt = now,
                 Status = StatusFor(Math.Max(five, week)),
                 Basis = "oauth",
                 AccountEmail = email,
@@ -366,19 +354,11 @@ public sealed class QuotaService
         }
         else if (File.Exists(StateFile))
         {
-            // OAuth unreachable this run — keep the last good state.json (its
-            // real %/resets, now aging) rather than blanking the UI. Still
-            // refresh the account fields (read locally, so the mismatch guard
-            // stays live even while the % ages). Se marca vieja y con su motivo: nunca pasa por fresca.
+            // Sin lectura en esta corrida: se queda la última buena, marcada como vieja y con su motivo.
             Reload();
             if (Snapshot != null)
             {
-                Snapshot.AccountEmail = email;
-                Snapshot.AccountUuid = uuid;
-                Snapshot.AccountMismatch = mismatch;
-                Snapshot.Stale = true;
-                Snapshot.Auth = auth;
-                Snapshot.Error = EstadoAuth.Motivo(authEstado);
+                Snapshot.Preservar(auth, now, EstadoAuth.Motivo(authEstado));
                 WriteAtomic(StateFile, JsonSerializer.Serialize(Snapshot, JsonOpts));
             }
         }
@@ -387,6 +367,7 @@ public sealed class QuotaService
             var snap = new Snapshot
             {
                 UpdatedAt = now,
+                FetchedAt = now,
                 Status = "error",
                 Basis = "cost",
                 AccountEmail = email,

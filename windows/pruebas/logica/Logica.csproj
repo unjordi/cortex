@@ -9,6 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="../../src/Cortex/Models.cs;../../src/Cortex/Format.cs;../../src/Cortex/LimitesPorModelo.cs;../../src/Cortex/EstadoAuth.cs;../../src/Cortex/Transcripts.cs" />
+    <Compile Include="../../src/Cortex/Models.cs;../../src/Cortex/Format.cs;../../src/Cortex/LimitesPorModelo.cs;../../src/Cortex/EstadoAuth.cs;../../src/Cortex/Transcripts.cs;../../src/Cortex/Ritmo.cs;../../src/Cortex/GuionActualizar.cs" />
   </ItemGroup>
 </Project>

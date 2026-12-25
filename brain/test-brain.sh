@@ -8910,6 +8910,31 @@ if [ "$(uname)" = "Darwin" ]; then
       || bad "widget macOS FALLÓ ante una lectura vieja: $(printf '%s' "$LV_OUT" | tr '\n' ' ' | cut -c1-300)"
   else echo "  SKIP widget macOS: sin swiftc"; fi
 fi
+# Recorridos completos de una persona con el producto, sobre un HOME falso (corren igual en macOS y en Linux)
+_recorrido() { REC_OUT="$(bash "$SCRIPT_DIR/../$1.test.sh" 2>&1)"; }
+_fallas() { printf '%s' "$REC_OUT" | tr '\n' ' ' | cut -c1-400; }
+case "$(uname)" in Darwin|Linux) command -v node >/dev/null 2>&1 && _hay=1 || _hay= ;; *) _hay= ;; esac
+if [ -n "$_hay" ]; then
+  _recorrido src/pruebas/instalar-desinstalar \
+    && ok "recorrido: instalar con el one-liner, ver su cuota, reinstalar y desinstalar sin dejar rastro" \
+    || bad "recorrido FALLÓ al instalar, reinstalar o desinstalar: $(_fallas)"
+  _recorrido src/pruebas/boton-actualizar \
+    && ok "recorrido: el botón ⬆ de cada widget deja lo último sin perder ni mover lo de la persona" \
+    || bad "recorrido FALLÓ con el botón de actualizar: $(_fallas)"
+  _recorrido src/pruebas/cambio-de-cuenta \
+    && ok "recorrido: al entrar con otra cuenta el widget muestra la suya, y con la lectura fallando no insiste" \
+    || bad "recorrido FALLÓ al cambiar de cuenta: $(_fallas)"
+  _recorrido brain/tests/recorridos/contexto-lleno \
+    && ok "recorrido: se llena el contexto → aviso, checkpoint, /compact, despierta sola y sigue; también la segunda vez" \
+    || bad "recorrido FALLÓ al llenarse el contexto: $(_fallas)"
+  _recorrido brain/tests/recorridos/cerrar-un-slice \
+    && ok "recorrido: abrir el PR, esperar el CI, integrar en un commit con su traza y quedar limpio; en rojo no entra nada" \
+    || bad "recorrido FALLÓ al cerrar un slice: $(_fallas)"
+  _recorrido brain/tests/recorridos/cambiar-de-maquina \
+    && ok "recorrido: un master sigue en otra compu y vuelve con lo avanzado, sin perder un mensaje" \
+    || bad "recorrido FALLÓ al cambiar de máquina: $(_fallas)"
+else echo "  SKIP recorridos: necesitan node en macOS o Linux"; fi
+
 # La lógica del widget de Windows que no toca la pantalla corre en cualquier sistema con el SDK de .NET.
 if command -v dotnet >/dev/null 2>&1; then
   WL_OUT="$(dotnet run --project "$SCRIPT_DIR/../windows/pruebas/logica" 2>&1)" \

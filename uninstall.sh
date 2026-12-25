@@ -69,6 +69,11 @@ systemctl --user daemon-reload || true
 
 echo "==> Removing fetch script"
 rm -f "$HOME/.local/bin/cortex-fetch"
+# Los ayudantes de node que el instalador dejó junto al fetch. Con --no-brain se quedan los de sesiones: el
+# hook que respalda a los masters (exportar-sesion-master) los usa.
+AYUDANTES="chats-extract.js sessions-extract.js"
+[[ "$SKIP_BRAIN" -eq 0 ]] && AYUDANTES="$AYUDANTES session-lib.js session-export.js session-import.js session-move.js claude-session"
+for _a in $AYUDANTES; do rm -f "$HOME/.local/bin/$_a"; done
 
 echo "==> Removing plasmoid"
 if command -v kpackagetool6 >/dev/null 2>&1; then

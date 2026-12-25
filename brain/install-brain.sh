@@ -689,10 +689,14 @@ elif [ -f "$GCLAUDE" ] && grep -q 'BEGIN cortex' "$GCLAUDE"; then
         skip==0 { print }
         /<!-- END cortex -->/ { skip=0 }
       ' "$GCLAUDE" > "$tmp" && [ -s "$tmp" ]; then
-      # Red de seguridad: CLAUDE.md trae la sección PERSONAL del usuario, que NO vive en git → backup antes del mv.
-      cp "$GCLAUDE" "$GCLAUDE.bak" 2>/dev/null || true
-      mv "$tmp" "$GCLAUDE"
-      echo "ok: normas globales del cerebro REFRESCADAS en $GCLAUDE (bloque reemplazado en su lugar; respaldo en $GCLAUDE.bak)"
+      if cmp -s "$tmp" "$GCLAUDE"; then   # sin cambios no se pisa el respaldo
+        rm -f "$tmp"; echo "ok: normas globales del cerebro ya al día en $GCLAUDE"
+      else
+        # Red de seguridad: CLAUDE.md trae la sección PERSONAL del usuario, que NO vive en git → backup antes del mv.
+        cp "$GCLAUDE" "$GCLAUDE.bak" 2>/dev/null || true
+        mv "$tmp" "$GCLAUDE"
+        echo "ok: normas globales del cerebro REFRESCADAS en $GCLAUDE (bloque reemplazado en su lugar; respaldo en $GCLAUDE.bak)"
+      fi
     else
       rm -f "$tmp"; echo "warn: no pude refrescar el bloque de normas en $GCLAUDE"
     fi

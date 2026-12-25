@@ -47,6 +47,11 @@ launchctl bootout "gui/$(id -u)/$LABEL.widget" 2>/dev/null || true
 echo "==> Removing files"
 rm -f "$PLIST_DEST" "$FETCH_DEST" "$HOME/Library/LaunchAgents/$LABEL.widget.plist"
 rm -rf "$APP_DEST"
+# Los ayudantes de node que el instalador dejó junto al fetch. Con --no-brain se quedan los de sesiones: el
+# hook que respalda a los masters (exportar-sesion-master) los usa.
+AYUDANTES="chats-extract.js sessions-extract.js"
+[[ "$SKIP_BRAIN" -eq 0 ]] && AYUDANTES="$AYUDANTES session-lib.js session-export.js session-import.js session-move.js claude-session"
+for _a in $AYUDANTES; do rm -f "$HOME/.local/bin/$_a"; done
 
 if [[ "$PURGE" -eq 1 ]]; then
   echo "==> Purging config + cache"

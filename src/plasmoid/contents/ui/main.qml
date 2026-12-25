@@ -141,8 +141,7 @@ PlasmoidItem {
             if (data["exit code"] !== 0) return
             var active = ("" + (data.stdout || "")).trim()
             if (active === "") return   // sin señal fiable → no disparar de más
-            var snap = (root.snapshot && root.snapshot.account_uuid) ? root.snapshot.account_uuid : ""
-            if (active !== snap) root.forceRefresh()
+            if (root.cambioDeCuenta(root.snapshot, active)) root.refrescarCuota()
         }
     }
 
@@ -526,8 +525,22 @@ PlasmoidItem {
         catSource.connectSource("cat \"" + aliasDir + "/proyectos-alias.json\" 2>/dev/null")
         catSource.connectSource("cat \"" + aliasDir + "/sesiones-alias.json\" 2>/dev/null")
     }
+    function refrescarCuota() { refreshRunner.connectSource("systemctl --user start cortex.service") }
+    // ¿Adelantar la lectura porque una ventana ya pasó su reset? La edad corre desde el último INTENTO
+    // (fetched_at): con la lectura fallando (stale), reintentar le toca al timer de 5 min.
+    function tocaConsultar(snap, resetPasado, ahora) {
+        if (!snap || !resetPasado || snap.stale === true) return false
+        var t = Date.parse(snap.fetched_at || snap.updated_at || "")
+        return !isNaN(t) && ahora - t > 60000
+    }
+    // ¿La cuenta activa es otra que la del último intento (auth)? Los números pueden seguir siendo de la anterior.
+    function cambioDeCuenta(snap, activa) {
+        if (activa === "") return false
+        var previa = !snap ? "" : ((snap.auth && snap.auth.account_uuid) || snap.account_uuid || "")
+        return activa !== previa
+    }
     function forceRefresh() {
-        refreshRunner.connectSource("systemctl --user start cortex.service")
+        refrescarCuota()
         // ↻ es un clic EXPLÍCITO → además de refrescar la cuota, fuerza el chequeo de versión saltando
         // el throttle de 15 min (updLastCheck=0 desactiva el guard de checkUpdate). Antes ↻ era quota-only
         // y el banner de update no aparecía al pedirlo a mano. Paridad: macOS forceCheck + Windows OnRefresh.
@@ -649,7 +662,7 @@ PlasmoidItem {
         else if (renameKind === "session") renameSession(renameKey, newText)
     }
 
-    // epoch ms del último forceRefresh disparado por un reset ya pasado (guard anti-bucle).
+    // epoch ms de la última lectura adelantada por un reset ya pasado.
     property double lastResetRefresh: 0
     // epoch ms del último chequeo de cambio de cuenta (cada 30s, no en cada tick de 10s).
     property double lastAccountCheck: 0
@@ -661,16 +674,11 @@ PlasmoidItem {
         triggeredOnStart: true
         onTriggered: {
             reload()   // re-lee state.json/stats.json local (barato)
-            // Anti-"% pegado": si una ventana (5h/semanal) YA pasó su reset pero el snapshot es
-            // viejo (>60s), el % mostrado sería el de la ventana anterior hasta el próximo fetch.
-            // Disparamos forceRefresh() para adelantarlo. Acotado por lastResetRefresh (≥60s) para
-            // NO machacar systemctl/API cada tick de 10s; el piso anti-abuso de ~5 min lo aplica
-            // cortex.service por dentro (un forceRefresh de más ahí es no-op). Espeja el
-            // `(anyResetPassed && age > 60)` de AppDelegate.swift.
-            var age = root.snapshotAgeSec()
-            if (root.anyResetPassed && age > 60 && (Date.now() - root.lastResetRefresh) > 60000) {
+            // Una ventana que ya pasó su reset se vuelve a leer sin esperar los 5 min del timer de systemd.
+            // lastResetRefresh acota el caso en que el fetch se cae sin escribir su intento.
+            if (Date.now() - root.lastResetRefresh > 60000 && root.tocaConsultar(root.snapshot, root.anyResetPassed, Date.now())) {
                 root.lastResetRefresh = Date.now()
-                root.forceRefresh()
+                root.refrescarCuota()
             }
             // Cambio de CUENTA: lee la cuenta activa (~/.claude.json) cada 30s (unjordi: "no hace falta
             // que sea tan ansioso") y, si difiere de la del snapshot, fuerza un refetch — sin esto el
@@ -1494,6 +1502,20 @@ PlasmoidItem {
         var url = "https://api.github.com/repos/" + root.updSlug + "/commits/main"
         updateCheckSource.connectSource("curl -fsSL -H 'User-Agent: cortex' '" + url + "'")
     }
+    // Lo que corre el botón ⬆. `checkout -B main origin/main` alinea el clon aunque esté en otra rama o con
+    // commits locales; lo que haya sin commitear queda en un stash. Solo el clon con el nombre viejo
+    // (~/.claude-brain) se muda a ~/.cortex; un clon propio se queda en su sitio. Espeja comandoActualizar de
+    // Updater.swift; src/pruebas/boton-actualizar.test.sh lo corre contra un origen local.
+    function comandoActualizar(clon) {
+        var script = 'DIR=' + shq(clon) + '; CANON="$HOME/.cortex"\n'
+                   + '[ "$DIR" = "$HOME/.claude-brain" ] && [ ! -e "$CANON" ] && mv "$DIR" "$CANON"\n'
+                   + '[ -d "$CANON/.git" ] && DIR="$CANON"\n'
+                   + 'cd "$DIR" && git fetch origin --quiet || exit 1\n'
+                   + 'git stash push -u -m pre-widget-update >/dev/null 2>&1 || true\n'
+                   + 'git checkout -B main origin/main || exit 1\n'
+                   + 'bash "$DIR/install.sh"'
+        return "nohup bash -lc " + shq(script) + " >/tmp/cortex-update.log 2>&1"
+    }
     // Jala lo último (fuerza-alinea a origin/main, mismo patrón que bootstrap.sh) y reinstala el
     // plasmoid. NO mata plasmashell (el applet vive dentro). El applet toma la versión nueva al
     // recargar el plasmoide. FAIL-OPEN: sin repo → invita a hacerlo a mano.
@@ -1504,29 +1526,7 @@ PlasmoidItem {
         }
         root.updating = true
         root.updateMessage = ""
-        var repo = root.updRepoPath
-        // Escapa la ruta del clon con shq (comillas simples POSIX): una ruta con un ' la partia sin esto.
-        // MIGRACIÓN DEL CLON (rename claude-brain→cortex): si vive bajo el nombre VIEJO y ~/.cortex no
-        // existe, renómbralo ANTES del align → el nombre canónico queda y el próximo update lo halla directo.
-        // OJO — NO quites los \$ de SRC/DST/DIR/HOME: `inner` viaja DENTRO de las comillas DOBLES del
-        // `bash -lc "..."` de `cmd`, que el engine "executable" corre por un shell EXTERNO. El \ es lo único
-        // que impide que ese shell EXTERNO expanda esas vars a VACÍO (aún no existen ahí) antes de que corra
-        // el bash INTERNO. Sin el \: `cd` queda pelón → $HOME → `git fetch` fuera de todo repo →
-        // "fatal: not a git repository" y el update nunca converge. Con \$ las expande el bash INTERNO.
-        // `checkout -B main origin/main` (mismo patrón que bootstrap.sh) FUERZA-ALINEA el clon a
-        // origin/main en vez de `merge --ff-only`, que fallaba PARA SIEMPRE si el clon quedaba en una
-        // rama leftover o con commits locales — este clon es infraestructura, no un checkout de dev.
-        // STASH ANTES DEL checkout -B (paridad con Updater.swift/bootstrap.sh, que YA lo hacen — este
-        // QML se había quedado atrás): sin esto, un ~/.cortex con edits en sitio (p. ej. un SKILL.md
-        // tocado a mano) aborta el checkout y el botón ⬆ queda "sin completar" para siempre, sin
-        // diagnóstico. El stash PRESERVA esos edits (no los descarta como haría un checkout -f).
-        var inner = "SRC=" + shq(repo) + "; DST=\\$HOME/.cortex; "
-                  + "[ \\$SRC != \\$DST ] && [ -d \\$SRC ] && [ ! -e \\$DST ] && mv \\$SRC \\$DST; "
-                  + "DIR=\\$DST; [ -d \\$DIR/.git ] || DIR=\\$SRC; "
-                  + "cd \\$DIR && git fetch origin --quiet "
-                  + "&& { git stash push -u -m pre-widget-update >/dev/null 2>&1 || true; } "
-                  + "&& git checkout -B main origin/main && bash \\$DIR/install.sh"
-        var cmd = "nohup bash -lc \"" + inner + "\" >/tmp/cortex-update.log 2>&1"
+        var cmd = root.comandoActualizar(root.updRepoPath)
         updateRunSource.connectSource(cmd)
     }
 
@@ -3604,12 +3604,6 @@ PlasmoidItem {
         return wd + "@" + hh + ":" + mm
     }
     // Edad del snapshot en segundos (a partir de updated_at); -1 si no hay dato válido.
-    function snapshotAgeSec() {
-        if (!snapshot || !snapshot.updated_at) return -1
-        const t = Date.parse(snapshot.updated_at)
-        if (isNaN(t)) return -1
-        return (Date.now() - t) / 1000
-    }
     function relativeTime(iso) {
         if (!iso) return ""
         const t = Date.parse(iso); if (isNaN(t)) return iso
