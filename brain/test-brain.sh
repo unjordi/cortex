@@ -2893,26 +2893,60 @@ rm -f "$NMGBR/brain/norms/global-claude-md.md"
 is_silent "$(nmg)" && ok "drift-norms-global: sin fuente → fail-open (silencio)" || bad "drift-norms-global: habló sin fuente"
 rm -rf "$NMGFIX"
 
-# ── (b5d) sembrar-mini-develop: crea la rama desde origin/develop sin tocar el worktree ──
-SMFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-sm.XXXXXX")"
-SMBARE="$SMFIX/remoto.git"; SMREPO="$SMFIX/clon"
-git init -q --bare "$SMBARE" >/dev/null 2>&1
-git clone -q "$SMBARE" "$SMREPO" >/dev/null 2>&1
-git -C "$SMREPO" config user.email t@t >/dev/null 2>&1; git -C "$SMREPO" config user.name Tester >/dev/null 2>&1
-printf 'base\n' > "$SMREPO/a.txt"; git -C "$SMREPO" add a.txt >/dev/null 2>&1; git -C "$SMREPO" commit -qm base >/dev/null 2>&1
-git -C "$SMREPO" branch -M develop >/dev/null 2>&1; git -C "$SMREPO" push -qu origin develop >/dev/null 2>&1
-git -C "$SMREPO" checkout -q -b feat/trabajo >/dev/null 2>&1   # parado en una ramita (no debe moverse)
-smout=$(CLAUDE_PROJECT_DIR="$SMREPO" bash "$SCRIPT_DIR/sembrar-mini-develop.sh" 2>&1)
-git -C "$SMREPO" ls-remote --exit-code origin DevelopTester >/dev/null 2>&1 \
-  && ok "sembrar-mini: creó DevelopTester en el remoto desde origin/develop (nombre derivado del git user)" \
-  || bad "sembrar-mini: no creó la rama remota; out: $smout"
-[ "$(git -C "$SMREPO" rev-parse --abbrev-ref HEAD)" = "feat/trabajo" ] \
-  && ok "sembrar-mini: NO movió la rama actual del worktree" || bad "sembrar-mini: cambió la rama del usuario"
-smout2=$(CLAUDE_PROJECT_DIR="$SMREPO" bash "$SCRIPT_DIR/sembrar-mini-develop.sh" 2>&1)
-printf '%s' "$smout2" | grep -q "ya existe" && ok "sembrar-mini: idempotente (2ª corrida no duplica)" || bad "sembrar-mini: la 2ª corrida no fue idempotente; out: $smout2"
-smout3=$(CLAUDE_PROJECT_DIR="$SMREPO" bash "$SCRIPT_DIR/sembrar-mini-develop.sh" develop 2>&1) && rc3=0 || rc3=$?
-{ [ "$rc3" -ne 0 ] && printf '%s' "$smout3" | grep -q "rama base"; } \
-  && ok "sembrar-mini: rechaza 'develop' como nombre de mini (protege las bases)" || bad "sembrar-mini: aceptó develop como mini"
+# ── (b5d) sembrar-mini-develop: cada quien crea su rama personal de integración desde develop, y en GitLab queda protegida.
+#    El remoto es un repo local con "gitlab" en la ruta, que es como el script lo reconoce. glab es falso: anota lo que se
+#    le pide y contesta según GL, con lo que imprimió glab 1.103.0 ante un servidor que responde 201 (ok), 409 (ya),
+#    403 (permiso) o corta la conexión (corte).
+SMFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-sm.XXXXXX")"; SMREPO="$SMFIX/clon"; mkdir -p "$SMFIX/bin" "$SMFIX/gitlab"
+cat > "$SMFIX/bin/glab" <<SMGL
+#!/bin/sh
+echo "\$*" >> "$SMFIX/glab.log"
+case "\${GL:-ok}" in
+  ok) echo '{"id": 1, "name": "DevelopAna"}';;
+  ya) echo '{"message": "Protected branch DevelopAna already exists"}'; echo 'glab: Protected branch DevelopAna already exists (HTTP 409)' >&2; exit 1;;
+  permiso) echo '{"message": "403 Forbidden"}'; echo 'glab: 403 Forbidden (HTTP 403)' >&2; exit 1;;
+  corte) echo '  Post "http://gitlab.com/api/v4/projects/7/protected_branches": EOF.' >&2; exit 1;;
+esac
+SMGL
+chmod +x "$SMFIX/bin/glab"
+sm() { : > "$SMFIX/glab.log"; (cd "$SMREPO" && PATH="$SMFIX/bin:$PATH" bash "$SCRIPT_DIR/sembrar-mini-develop.sh" "$@" 2>&1); }
+smg() { git -C "$SMREPO" "$@"; }
+sm_remoto() { git -C "$SMFIX/gitlab/remoto.git" for-each-ref --format='%(refname:short) %(objectname)' "refs/heads/$1"; }
+git init -q --bare "$SMFIX/gitlab/remoto.git"; git clone -q "$SMFIX/gitlab/remoto.git" "$SMREPO" 2>/dev/null
+smg config user.email t@t; smg config user.name 'ana torres'; echo base > "$SMREPO/a.txt"; smg add a.txt; smg commit -qm base
+smg branch -M trabajo; smg push -q origin trabajo
+
+smout="$(sm)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$smout" | grep -q 'origin/develop' && [ -z "$(sm_remoto 'Develop*')" ]; } \
+  && ok "sembrar-mini: en un repo sin develop no crea nada y dice qué falta" || bad "sembrar-mini: sin develop siguió adelante (rc=$rc); remoto: $(sm_remoto '*' | tr '\n' ' ')"
+
+# la persona va adelante de develop, con un commit a medias y cambios sin guardar
+smg push -q origin trabajo:develop; sm_dev="$(smg rev-parse trabajo)"; echo medias > "$SMREPO/b.txt"; smg add b.txt; smg commit -qm 'a medias'; echo 'sin guardar' >> "$SMREPO/a.txt"
+smout="$(sm)"; rc=$?
+{ [ $rc -eq 0 ] && [ "$(sm_remoto DevelopAnatorres | cut -d' ' -f2)" = "$sm_dev" ]; } \
+  && ok "sembrar-mini: crea en el remoto la rama con el nombre de la persona, en el punto de develop y sin lo que tiene a medias" || bad "sembrar-mini: no creó DevelopAnatorres en develop (rc=$rc); remoto: $(sm_remoto '*' | tr '\n' ' '); dijo: $smout"
+
+{ [ "$(smg rev-parse --abbrev-ref HEAD)" = trabajo ] && grep -q 'sin guardar' "$SMREPO/a.txt" && [ -n "$(sm_remoto DevelopAnatorres)" ]; } \
+  && ok "sembrar-mini: la persona sigue en su rama y con sus cambios sin guardar" || bad "sembrar-mini: movió a la persona de rama o tocó sus cambios; está en $(smg rev-parse --abbrev-ref HEAD)"
+
+{ grep -q 'protected_branches.*POST' "$SMFIX/glab.log" && [ "$(tr ' ' '\n' < "$SMFIX/glab.log" | grep = | sort | tr '\n' ' ')" = "allow_force_push=true merge_access_level=30 name=DevelopAnatorres push_access_level=30 " ]; } \
+  && ok "sembrar-mini: pide a GitLab proteger esa rama, con push y merge para desarrolladores" || bad "sembrar-mini: a GitLab le pidió: $(cat "$SMFIX/glab.log")"
+
+# la mini ya tiene trabajo propio: volver a sembrar no la regresa a develop
+smg commit -qam avance; smg push -q origin trabajo:DevelopAnatorres; sm_antes="$(sm_remoto '*')"
+smout="$(sm)"; rc=$?
+{ [ $rc -eq 0 ] && [ "$(sm_remoto '*')" = "$sm_antes" ] && [ "$(sm_remoto DevelopAnatorres | cut -d' ' -f2)" != "$(sm_remoto develop | cut -d' ' -f2)" ]; } \
+  && ok "sembrar-mini: correrlo otra vez no toca el trabajo que ya tiene la mini" || bad "sembrar-mini: la segunda corrida cambió el remoto (rc=$rc): $(sm_remoto '*' | tr '\n' ' ')"
+
+# develop, main y master no son la mini de nadie: aceptarlas abriría esa rama al push directo y forzado
+sm_mal=""; for b in develop main master; do sm "$b" >/dev/null; rc=$?
+  { [ $rc -ne 0 ] && [ ! -s "$SMFIX/glab.log" ] && [ "$(sm_remoto '*')" = "$sm_antes" ]; } || sm_mal="$sm_mal [$b: rc=$rc; a GitLab: $(cat "$SMFIX/glab.log")]"; done
+[ -z "$sm_mal" ] && ok "sembrar-mini: no acepta develop, main ni master, y no les cambia la protección" || bad "sembrar-mini: tomó una rama base por mini:$sm_mal"
+
+# lo que se le dice a la persona sobre la protección es lo que pasó
+sm_mal=""; for c in "ok|PROTEGIDA" "ya|ya estaba protegida" "permiso|no pude protegerla" "corte|no pude protegerla"; do smout="$(GL="${c%%|*}" sm)"
+  { printf '%s' "$smout" | grep -q "${c#*|}" && [ "$(printf '%s\n' "$smout" | grep -cE 'PROTEGIDA|ya estaba protegida|no pude protegerla')" = 1 ]; } || sm_mal="$sm_mal [${c%%|*}: $(printf '%s' "$smout" | tail -1 | cut -c1-90)]"; done
+[ -z "$sm_mal" ] && ok "sembrar-mini: dice que la rama quedó protegida solo si es cierto" || bad "sembrar-mini: dio por protegida una rama que no lo está, o al revés:$sm_mal"
 rm -rf "$SMFIX"
 
 # ── (b5e) barrer-ramas: TRIGGER throttled del barrido de ramas (fail-open, lanza, throttle) ──
