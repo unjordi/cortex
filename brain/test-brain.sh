@@ -91,9 +91,12 @@ EOF
 run_gate() {
   HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-gate.sh" <<<"$1"
 }
-# corre el registrador (materializa el consentimiento tras un ask aprobado)
+# corre el registrador (materializa el consentimiento tras un ask aprobado). Recibe el mismo payload que el gate y le manda el
+# PostToolUse real de ese uso. El tool_use_id sale de CADA evento capturado: si uno dejara de traerlo, el permiso no se guardaría.
 run_registrar() {
-  HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-registrar.sh" <<<"$1"
+  local e; e="$(jq -c --argjson p "$1" --slurpfile pre "$EVENTOS/pre-tool-use.json" '.session_id=$p.session_id | .tool_name=$p.tool_name | .tool_input=$p.tool_input
+    | if has("tool_use_id") and $p.tool_use_id != $pre[0].tool_use_id then .tool_use_id=$p.tool_use_id else . end' "$EVENTOS/post-tool-use.json")"
+  HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-registrar.sh" <<<"$e"
 }
 is_ask()    { printf '%s' "$1" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
 is_silent() { [ -z "$(printf '%s' "$1" | tr -d '[:space:]')" ]; }
@@ -119,9 +122,13 @@ _mkbin_real() {   # _mkbin_real <dir-destino> <tool...>
   done
 }
 
+# PreToolUse real (fixtures/eventos-claude) con los campos de un agente; sin [tool_use_id] se queda el del evento capturado.
+EVENTOS="$SCRIPT_DIR/tests/fixtures/eventos-claude"
 payload() { # payload <session> <subagent_type> <model> [tool_name=Task] [tool_use_id]
-  jq -nc --arg s "$1" --arg t "$2" --arg m "$3" --arg tn "${4:-Task}" --arg i "${5:-}" \
-    '{tool_name:$tn, session_id:$s, tool_input:{subagent_type:$t, model:$m}} + (if $i=="" then {} else {tool_use_id:$i} end)'
+  jq -c --arg s "$1" --arg t "$2" --arg m "$3" --arg tn "${4:-Task}" --arg i "${5:-}" \
+    '.session_id=$s | .tool_name=$tn
+     | .tool_input={description:"Revisar", prompt:"Revisa el repo"} + (if $m=="" then {} else {model:$m} end) + (if $t=="" then {} else {subagent_type:$t} end)
+     | if $i!="" and has("tool_use_id") then .tool_use_id=$i else . end' "$EVENTOS/pre-tool-use.json"
 }
 
 # Quien delega por primera vez ve QUÉ le va a costar: local, cubierto por su ventana, excedente o de pago por token.
