@@ -46,6 +46,10 @@ public sealed class Snapshot
     // True cuando la lectura es PRESERVADA (el fetch no pudo refrescar) → se marca "⏳ sin refrescar".
     [JsonPropertyName("stale")]         public bool? Stale { get; set; }
     [JsonPropertyName("auth")]          public AuthInfo? Auth { get; set; }
+
+    // Hubo error Y no queda lectura que mostrar. Una lectura preservada trae error + stale con sus números:
+    // esa se muestra con su antigüedad, no como error.
+    [JsonIgnore] public bool SinDato => Error != null && FiveHour == null && Weekly == null;
 }
 
 /// Estado del login que escribe cortex-fetch. State: "ok"|"expiring"|"expired"|"no_credentials".
@@ -167,6 +171,8 @@ public sealed class OAuthUsage
 {
     [JsonPropertyName("five_hour")] public OAuthWindow? FiveHour { get; set; }
     [JsonPropertyName("seven_day")] public OAuthWindow? SevenDay { get; set; }
+    // Crudo a propósito: un límite con forma inesperada no debe tumbar la lectura completa (LimitesPorModelo).
+    [JsonPropertyName("limits")]    public System.Text.Json.JsonElement Limits { get; set; }
 }
 
 public sealed class OAuthWindow

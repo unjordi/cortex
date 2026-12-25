@@ -8910,6 +8910,12 @@ if [ "$(uname)" = "Darwin" ]; then
       || bad "widget macOS FALLÓ ante una lectura vieja: $(printf '%s' "$LV_OUT" | tr '\n' ' ' | cut -c1-300)"
   else echo "  SKIP widget macOS: sin swiftc"; fi
 fi
+# La lógica del widget de Windows que no toca la pantalla corre en cualquier sistema con el SDK de .NET.
+if command -v dotnet >/dev/null 2>&1; then
+  WL_OUT="$(dotnet run --project "$SCRIPT_DIR/../windows/pruebas/logica" 2>&1)" \
+    && ok "widget Windows, lógica: $(printf '%s' "$WL_OUT" | grep -o 'PASS=[0-9]*')" \
+    || bad "widget Windows FALLÓ en su lógica: $(printf '%s' "$WL_OUT" | grep -E '✗|error|FAIL=' | tr '\n' ' ' | cut -c1-300)"
+else echo "  SKIP widget Windows: sin el SDK de .NET"; fi
 if [ "$(uname)" = "Linux" ]; then
   CFL_TEST="$SCRIPT_DIR/../src/pruebas/cortex-fetch-auth.test.sh"
   if [ -x "$CFL_TEST" ]; then

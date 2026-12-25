@@ -46,7 +46,7 @@ the always-running tray app **does the fetch itself in C#** every 5 minutes:
 2. Transcripts `~/.claude/projects/*.jsonl` (System.Text) -> tokens/day+model, sessions, msgs, peak hour.
 3. ccusage (if on PATH) -> API-equivalent $.
 
-It writes `%LOCALAPPDATA%\cortex\{state,stats}.json` (same schema as Linux/mac), reads them every 10 s tick, and
+It writes `%LOCALAPPDATA%\cortex\{state,stats}.json` (`CORTEX_CACHE_DIR` overrides the folder; same schema as Linux/mac), reads them every 10 s tick, and
 renders the tray icon + tooltip + popup.
 
 The cache files use the **same schema** the other platforms write, so a snapshot
