@@ -54,6 +54,7 @@ $S/despertar-master.sh --cerrar <nombre>              # cierra su proceso claude
 - **Confirma SIEMPRE la llegada** con el `grep -c` en su transcript. Sin eso, el mensaje no llegó.
 - **Si ninguno de los dos canales entrega** (visto el 2026-10-19: la TUI dejó de aceptar `stuff`/`paste` de screen y el texto no aparecía ni en pantalla ni en el transcript): `despertar-master.sh --cerrar <nombre>` y luego `despertar-master.sh <nombre> --mensaje <archivo>`. El mensaje entra como prompt inicial del resume, sin teclear en la TUI. Solo con el master ocioso: cerrarlo corta lo que esté haciendo.
 - **Encarga la cola completa,** no solo lo nuevo.
+- **Toda entrega abre su primer renglón con `ENTREGA` y su PR, MR o commit:** `ENTREGA PR #12: el listado ya filtra por fecha`, `ENTREGA a1b2c3d (rama local fix/filtro)`. Un aviso, una pregunta o una revisión no llevan esa palabra. Pídelo en el encargo. La palabra es para quien lee; el hook `forzar-revision` se guía por el PR, MR o commit que cita el renglón y por quién lo nombró primero.
 - **Entre comillas va solo texto literal del usuario.** Lo tuyo va sin comillas.
 - **Trabaja desde la fuente original** (la nota, el commit), no desde el relevo de otro master.
 - **Barre también sus buzones en las otras máquinas:** lo que está sin commitear no viaja por git.
@@ -77,6 +78,7 @@ $S/despertar-master.sh --cerrar <nombre>              # cierra su proceso claude
 | No le entra nada (ni SendMessage ni screen; `grep -c` en 0) | Con el master ocioso: `--cerrar <nombre>` y `<nombre> --mensaje <archivo>` con la cola completa; confirma con `grep -c` |
 
 ## 5. Verificar
+- **ALTO.** Lo que te acaban de entregar NO está revisado, por más que traiga pruebas en verde, un comando para reproducirlo o la palabra "verificado". Invoca AHORA el skill estandar-pruebas (herramienta Skill, no de memoria) y sigue, paso por paso y en su orden: §6 "Cómo se revisa una entrega", completa; §5 "Auditar las pruebas, una por una", cada prueba de la entrega, aserto por aserto. La revisión existe cuando queda ESCRITA junto al ítem que cierra, como pide §6. Sin ese texto no hay revisión, y no se integra ni se le cuenta nada al usuario. Ver caer sus pruebas contra el código anterior es un paso de §5, no la revisión.
 - **El avance se mide por commits en su repo**, no por lo que reporta.
 - **Hazle preguntas precisas sobre lo que no cuadra.** Por ejemplo: "¿tus pruebas prueban el caso de uso o el texto?".
 - **Antes de pedir el OK de merge, pruébalo en uso real:** instala local sin commitear y ejerce sus casos en un sandbox. Las señales que dependen del foro (un PR mergeado) se prueban en un clon real desechable.
