@@ -8152,6 +8152,13 @@ if command -v dotnet >/dev/null 2>&1; then
     || bad "widget Windows FALLÓ en su lógica: $(printf '%s' "$WL_OUT" | grep -E '✗|error|FAIL=' | tr '\n' ' ' | cut -c1-300)"
 else echo "  SKIP widget Windows: sin el SDK de .NET"; fi
 
+# el recorrido del .exe solo vale en un Windows real; cómo prepararlo, en la cabecera de windows/pruebas/recorrido.ps1
+if [ -f /c/cortex-pruebas/Cortex.exe ] && command -v powershell >/dev/null 2>&1; then
+  WR_OUT="$(powershell -NoProfile -ExecutionPolicy Bypass -File "$SCRIPT_DIR/../windows/pruebas/recorrido.ps1" 2>&1)" \
+    && ok "widget Windows, recorrido: instalar sin clonar, jq que bash no ejecuta, venir de un widget anterior y desinstalar" \
+    || bad "recorrido FALLÓ con el .exe en Windows: $(printf '%s' "$WR_OUT" | grep -aE 'FALLA|DIFERENTE|resultado:' | tr '\r\n' '  ' | cut -c1-300)"
+else echo "  SKIP recorrido del .exe: solo en Windows con C:\\cortex-pruebas preparada"; fi
+
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
 echo "== (vj) install.sh SIEMPRE deja contents/version.json en el paquete YA instalado =="

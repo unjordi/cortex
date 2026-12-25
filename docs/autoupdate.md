@@ -37,5 +37,6 @@ proceso corre desprendido, sobrevive a que el instalador cierre la app.
   actualizador ya sabía cambiar el exe.
 - **Sin clon.** `CLAUDE_BRAIN_DIR` apunta a la carpeta de la app; si apuntaba a un clon de un instalador anterior
   (`cortex-repo`, `claude-brain-repo`), se cambia. Ese clon no se borra.
-- **Pruebas:** `windows/pruebas/logica` (paquete y guion de actualización) y, en un Windows real, instalar, actualizar un
-  widget anterior y desinstalar.
+- **Pruebas:** `windows/pruebas/logica` (paquete y guion de actualización, en cualquier sistema) y
+  `windows/pruebas/recorrido.ps1` (en un Windows real: instalar, un hook, `jq` que bash no ejecuta, venir de un widget
+  anterior y desinstalar, con un perfil falso). Correrlo antes de publicar un release que toque el instalador.
