@@ -4151,7 +4151,8 @@ rm -rf "$FCKH"
 # f4stop EVENTO SESIÓN [stop_hook_active]: el fin de turno capturado de Claude Code (fixtures/eventos-claude), con este registro.
 mkdir -p "$FCKCFG" "$FCKREPO/.claude/memory" "$FCKH/code/PowerScripts/macos"; printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/sound.log"\n' "$FCKH" > "$FCKH/code/PowerScripts/macos/aviso-claude.sh"; chmod +x "$FCKH/code/PowerScripts/macos/aviso-claude.sh"
-f4corre() { HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/$1.sh"; }
+mkdir -p "$FCKH/reloj"; printf '#!/usr/bin/env bash\n[ "$*" = "+%%H" ] && { echo 12; exit 0; }\nexec "%s" "$@"\n' "$FCKDATE" > "$FCKH/reloj/date"; chmod +x "$FCKH/reloj/date"   # mediodía: de noche no suena nada
+f4corre() { PATH="$FCKH/reloj:$PATH" HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/$1.sh"; }
 f4ev() { jq -c --arg t "$FCKREPO/tx.jsonl" --arg s "$2" --arg d "$FCKREPO" '.transcript_path=$t | .session_id=$s | .cwd=$d' "$EVENTOS/$1.json"; }
 f4stop() { f4ev "$1" "$2" | jq -c --argjson a "${3:-false}" '.stop_hook_active=$a' | f4corre forzar-checkpoint; }
 f4aviso() { f4ev post-tool-use "$1" | jq -c "${2:-.}" | f4corre aviso-contexto | jq -r '.hookSpecificOutput.additionalContext // empty'; }
@@ -4173,25 +4174,44 @@ fck_tx 920; o1="$(f4turno f4c)"; o2="$(f4turno f4c)"; f4sk 921; O3="$(f4turno f4
 fck_tx 910; o1="$(f4turno f4d)"; o2="$(f4turno f4d)"; fck_add2 925 "$FCKTX"; O3="$(f4turno f4d)"
 { [ "$o1" = " block block block none" ] && [ "$o2" = " none none none none" ] && [ "$O3" = " block block block none" ]; } \
   && ok "fck4: entre 90 y 92% frena un turno y ya; al pasar de 92% sin checkpoint, vuelve" || bad "fck4: entre 90 y 92% insistió de más, o no volvió al pasar de 92%; got: $o1 /$o2 /$O3"
-# con un loop activo, en sus dos formas: pide el checkpoint y que siga; ni compactar, ni preguntar, ni sonar
-for _l in stop-loop stop-loop-intervalo; do
+
+# con un loop activo: pide el checkpoint y que siga; ni compactar, ni preguntar, ni sonar
+: > "$FCKH/sound.log"; fck_tx 930; o1="$(f4stop stop-loop f4l)"; f4sk 931; f4stop stop-loop f4l >/dev/null; fck_add2 975 "$FCKTX"; o2="$(f4stop stop-loop f4l)"; sleep 0.3
+{ [ "$(fck_dec "$o1")" = block ] && printf '%s' "$o1" | jq -r .reason | grep -q 'skill=checkpoint.*SIGUE con el loop' && ! f4pide "$o1" && [ -z "$o2" ] && [ ! -s "$FCKH/sound.log" ]; } \
+  && ok "fck4: loop que se auto-programa → exige el checkpoint y seguir; al 97% ya no pide compactar ni pregunta" || bad "fck4: detuvo el loop para compactar, sonó o no exigió el checkpoint; got: $o1 / $o2"
+
+# una tarea programada no es un loop, sea recurrente (así llega también `/loop 30m`) o de una sola vez: alguien tiene que compactar
+for _l in stop-loop-intervalo stop-recordatorio; do
   : > "$FCKH/sound.log"; fck_tx 930; o1="$(f4stop $_l "f4$_l")"; f4sk 931; f4stop $_l "f4$_l" >/dev/null; fck_add2 975 "$FCKTX"; o2="$(f4stop $_l "f4$_l")"; sleep 0.3
-  { [ "$(fck_dec "$o1")" = block ] && printf '%s' "$o1" | jq -r .reason | grep -q 'skill=checkpoint.*SIGUE con el loop' && ! f4pide "$o1" && [ -z "$o2" ] && [ ! -s "$FCKH/sound.log" ]; } \
-    && ok "fck4: $_l → exige el checkpoint y seguir; al 97% ya no pide compactar ni pregunta" || bad "fck4: $_l: detuvo el loop para compactar, sonó o no exigió el checkpoint; got: $o1 / $o2"
+  { [ "$(fck_dec "$o1")" = block ] && ! printf '%s' "$o1" | grep -q 'SIGUE con el loop' && [ "$(fck_dec "$o2")" = block ] && f4pide "$o2" && [ "$(grep -c . "$FCKH/sound.log")" = 2 ]; } \
+    && ok "fck4: $_l → frena, suena, y al 97% exige preguntar si compactan" || bad "fck4: $_l se tomó por un loop: siguió sin sonar o calló al 97%; got: $o1 / $o2 / sonó $(grep -c . "$FCKH/sound.log")"
 done
+
 # el aviso de contexto se entera del loop: por el turno anterior o porque se acaba de armar; al pararlo vuelve a lo normal
 fck_tx 500; f4stop stop-loop f4e >/dev/null; fck_tx 850; o1="$(f4aviso f4e)"
-f4arma() { fck_tx 500; f4aviso "$1" ".tool_name=\"ScheduleWakeup\" | .tool_input=$2" >/dev/null; }
+f4arma() { fck_tx 500; f4aviso "$1" ".tool_name=\"${3:-ScheduleWakeup}\" | .tool_input=$2" >/dev/null; }
 f4arma f4f '{"delaySeconds":3600,"reason":"prueba","prompt":"/loop responde ok","noop":false}'; fck_tx 850; o2="$(f4aviso f4f)"
 f4arma f4g '{"delaySeconds":3600,"reason":"prueba","prompt":"/loop responde ok","noop":false}'; f4arma f4g '{"stop":true}'; fck_tx 850; O3="$(f4aviso f4g)"
 { printf '%s' "$o1" | grep -q 'SIGUE con el loop' && ! f4pide "$o1" && printf '%s' "$o2" | grep -q 'SIGUE con el loop' && f4pide "$O3"; } \
   && ok "fck4: el aviso de contexto con un loop activo dice checkpoint y seguir; parado el loop, lo normal" || bad "fck4: el aviso mandó detener un loop activo, o siguió creyendo que había uno; got: $o1 / $o2 / $O3"
-# un recordatorio de una sola vez no es un loop, ni lo es una sesión con el auto-compact apagado: ahí alguien tiene que compactar
-fck_tx 975; o1="$(f4stop stop-recordatorio f4h)"
+
+# programar una tarea recurrente a medio turno tampoco cambia el aviso
+f4arma f4k '{"cron":"*/30 * * * *","prompt":"revisa el correo","recurring":true}' CronCreate; fck_tx 850; o1="$(f4aviso f4k)"
+{ f4pide "$o1" && ! printf '%s' "$o1" | grep -q 'SIGUE con el loop'; } \
+  && ok "fck4: recién programada una tarea recurrente, el aviso de contexto sigue pidiendo compactar" || bad "fck4: el aviso tomó una tarea recurrente por un loop; got: $o1"
+
+# las marcas de loop de sesiones que no volvieron se borran; la de otra sesión con su loop vivo se queda
+F4L="$(CLAUDE_CONFIG_DIR="$FCKCFG"; . "$HOOKS/estado-cerebro-comun.sh"; cortex_state_dir "$FCKREPO")/.loop.d"; fck_tx 500
+f4stop stop-loop f4vieja >/dev/null; f4stop stop-loop f4viva >/dev/null; _nv="$(ls "$F4L" | grep -cE '^f4(vieja|viva)')"; touch -t 202001010000 "$F4L"/f4vieja*; f4stop stop f4m >/dev/null
+{ [ "$_nv" = 2 ] && [ "$(ls "$F4L" | grep -cE '^f4vieja')" = 0 ] && [ "$(ls "$F4L" | grep -cE '^f4viva')" = 1 ]; } \
+  && ok "fck4: la marca de loop de una sesión abandonada se borra y la de un loop vivo se queda" || bad "fck4: se acumulan marcas de loops viejos, o borró la de uno vivo; había $_nv, quedan: $(ls "$F4L")"
+
+# con el auto-compact apagado nadie compactaría por el loop: ahí alguien tiene que hacerlo
 printf '{"autoCompactEnabled":false,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"; fck_tx 975000; o2="$(f4stop stop-loop f4i)"; O3="$(f4aviso f4i)"
 printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
-{ f4pide "$o1" && f4pide "$o2" && f4pide "$O3"; } \
-  && ok "fck4: con un recordatorio suelto, o con loop pero sin auto-compact, sí pide compactar" || bad "fck4: nadie pidió compactar con un recordatorio suelto o sin auto-compact; got: $o1 / $o2 / $O3"
+{ f4pide "$o2" && f4pide "$O3"; } \
+  && ok "fck4: con un loop pero sin auto-compact, sí pide compactar" || bad "fck4: con un loop y sin auto-compact nadie pidió compactar; got: $o2 / $O3"
+
 # un /compact entregado a medio loop, sin checkpoint: checkpoint y seguir, sin volver a entregarlo
 { f2u "sigue" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx.jsonl"; o1="$(f4stop stop-loop f4j)"
 { [ "$(fck_dec "$o1")" = block ] && printf '%s' "$o1" | jq -r .reason | grep -q 'sin volver a entregar el /compact'; } \

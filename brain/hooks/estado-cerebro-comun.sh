@@ -25,16 +25,16 @@ cortex_raiz() {
 }
 
 # ── ¿Hay un loop activo en esta sesión? Con uno, el auto-compact y el loop se encargan: nadie se detiene a pedir que compacten.
-# Claude Code lo dice en `session_crons` del evento Stop: el loop que se auto-programa trae `loop:true` y el de intervalo fijo
-# `recurring:true`; un recordatorio de una sola vez no trae ninguno. PostToolUse no recibe ese campo: ahí se lee la marca que
-# dejó el último Stop, o la que deja la propia herramienta que arma o para el loop.
+# Claude Code lo dice en `session_crons` del evento Stop: solo el loop que se auto-programa trae `loop:true`. Una tarea recurrente
+# (`recurring:true`) no cuenta: `/loop <intervalo>` y un recordatorio llegan iguales. PostToolUse no recibe ese campo: ahí se lee la
+# marca que dejó el último Stop, o la que deja ScheduleWakeup al armar o parar el loop.
 # cortex_loop_anota <payload> <dir de estado> <sid>   (solo los eventos que lo saben cambian la marca)
 cortex_loop_anota() {
   local v; v=$(printf '%s' "$1" | jq -r '
-    if .hook_event_name == "Stop" or has("session_crons") then ([.session_crons[]? | select(.loop == true or .recurring == true)] | length > 0)
+    if .hook_event_name == "Stop" or has("session_crons") then ([.session_crons[]? | select(.loop == true)] | length > 0)
     elif .tool_name == "ScheduleWakeup" then (.tool_input.stop != true)
-    elif .tool_name == "CronCreate" and .tool_input.recurring == true then true
     else empty end' 2>/dev/null)
+  [ -n "$v" ] && find "$2/.loop.d" -type f -mtime +14 -delete 2>/dev/null   # las de sesiones que ya no volvieron
   case "$v" in
     true)  mkdir -p "$2/.loop.d" 2>/dev/null && : > "$2/.loop.d/$3" 2>/dev/null ;;
     false) rm -f "$2/.loop.d/$3" 2>/dev/null ;;
