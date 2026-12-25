@@ -55,6 +55,10 @@ GCLAUDE="$CLAUDE_DIR/CLAUDE.md"
 # CLAUDE_CONFIG_DIR puesto, los hooks viven en $CLAUDE_CONFIG_DIR/hooks y el comando debe apuntar ahí.
 if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then HOOK_CMD_BASE='$CLAUDE_CONFIG_DIR/hooks'; else HOOK_CMD_BASE='$HOME/.claude/hooks'; fi
 
+# ¿jq SIRVE? Que esté en el PATH no basta: en Windows, el jq de winget puede ser un enlace que Git Bash no deja
+# ejecutar ("Permission denied"), y cada fallo se leía como "settings.json es JSON INVÁLIDO" con el JSON sano.
+JQ_OK=0; printf '{}' | jq empty >/dev/null 2>&1 && JQ_OK=1
+
 # ── Helpers de DE-CABLEADO de settings.json (reusables: los usa la poda de retirados de abajo Y el modo
 # --limpiar-repo). bash-3.2-safe. ──
 # El match es por NOMBRE EXACTO (lista del MANIFEST), NO por regex: de cada `command` se extrae el/los
@@ -66,7 +70,7 @@ _settings_wires() {
   local sf="$1"; shift
   [ -f "$sf" ] || return 1
   [ "$#" -gt 0 ] || return 1
-  command -v jq >/dev/null 2>&1 || return 1
+  [ "$JQ_OK" = 1 ] || return 1
   jq empty "$sf" 2>/dev/null || return 1
   jq -e 'any(.hooks[]?[]?.hooks[]?;
             [(.command // "") | scan("[^/\"\\s]+\\.sh")] | any(. as $n | $ARGS.positional | index($n)))' \
@@ -80,7 +84,7 @@ _dewire_from_settings() {
   local tmp
   [ -f "$sf" ] || return 0
   [ "$#" -gt 0 ] || return 0
-  command -v jq >/dev/null 2>&1 || return 0
+  [ "$JQ_OK" = 1 ] || return 0
   jq empty "$sf" 2>/dev/null || return 1
   _settings_wires "$sf" "$@" || return 0
   tmp="$(mktemp)" || return 1
@@ -144,7 +148,7 @@ if [ "$LIMPIAR_REPO" = 1 ]; then
   if [ ! -d "$rcd" ]; then echo "limpiar-repo: $root no tiene .claude/ — nada que hacer"; exit 0; fi
   if [ "$LIMPIAR_APPLY" = 1 ]; then modo="APLICA"; else modo="PLAN (dry-run; usa --apply para ejecutar)"; fi
   echo "==> cortex --limpiar-repo [$modo]: retiro del cerebro por-repo en $root"
-  command -v jq >/dev/null 2>&1 || echo "   (sin jq: no puedo de-cablear settings.json; instala jq)"
+  [ "$JQ_OK" = 1 ] || echo "   (sin un jq que corra: no puedo de-cablear settings.json; instala jq)"
   # Nombres de hooks/libs del cerebro (TODO tier, kind hook+lib) del MANIFEST = lo que NO debe vivir por-repo.
   brain_names=""
   [ -f "$SRC_HOOKS/MANIFEST" ] && brain_names="$(awk '$1!~/^#/ && NF>=3 && ($3=="hook"||$3=="lib"){print $1}' "$SRC_HOOKS/MANIFEST")"
@@ -221,10 +225,16 @@ echo "==> cortex: instalando cerebro global en $CLAUDE_DIR"
 mkdir -p "$HOOKS_DIR" "$SKILLS_DIR"
 
 # Dependencia de los hooks: jq. Sin jq, los guards y el gate de delegación fallan ABIERTO.
-if ! command -v jq >/dev/null 2>&1; then
-  echo "ADVERTENCIA: 'jq' no está en el PATH. Los hooks del cerebro lo REQUIEREN (sin jq los guards"
-  echo "  fallan abierto y no bloquean, y no puedo cablear el settings.json). Instálalo y re-corre:"
-  echo "    macOS: brew install jq · Debian/Ubuntu: apt install jq · Windows: winget install jqlang.jq"
+if [ "$JQ_OK" != 1 ]; then
+  if command -v jq >/dev/null 2>&1; then
+    echo "ERROR: 'jq' está en $(command -v jq) pero NO se puede ejecutar desde este bash: $(printf '{}' | jq empty 2>&1 | head -1)" >&2
+    echo "  Tu settings.json NO tiene nada malo. Los hooks del cerebro necesitan un jq que corra; instalo lo demás y no cableo." >&2
+    echo "    Windows (winget dejó un enlace): copia el jq.exe real de %LOCALAPPDATA%\\Microsoft\\WinGet\\Packages a una carpeta del PATH y re-corre." >&2
+  else
+    echo "ADVERTENCIA: 'jq' no está en el PATH. Los hooks del cerebro lo REQUIEREN (sin jq los guards"
+    echo "  fallan abierto y no bloquean, y no puedo cablear el settings.json). Instálalo y re-corre:"
+    echo "    macOS: brew install jq · Debian/Ubuntu: apt install jq · Windows: winget install jqlang.jq"
+  fi
 fi
 
 # ── (a) Copiar hooks de tier global + la lib compartida ──
@@ -281,7 +291,7 @@ if [ -n "$RETIRED_ENTRIES" ]; then
       rm -f "$HOOKS_DIR/$rname.sh" && podado_sh=1
     fi
     podado_wire=0
-    if command -v jq >/dev/null 2>&1 && [ -f "$GSET" ]; then
+    if [ "$JQ_OK" = 1 ] && [ -f "$GSET" ]; then
       if ! jq empty "$GSET" 2>/dev/null; then
         echo "ERROR: $GSET es JSON INVÁLIDO — NO podo el cableado retirado de '$rname' para no arriesgar el archivo (settings corrupto te deja sin NINGÚN guard). Repáralo (jq . \"$GSET\") y re-corre." >&2
       elif _settings_wires "$GSET" "$rname.sh"; then
@@ -314,7 +324,7 @@ echo "ok: hooks globales + lib + config de costo copiados a $HOOKS_DIR"
 # (como _settings_wires): un hook del usuario llamado mi-<nombre>.sh es otro hook.
 register_hook() {
   local ev="$1" m="$2" cmd="$3" pat="$4" tmp
-  command -v jq >/dev/null 2>&1 || { echo "warn: jq no está; agrega el hook '$pat' a $GSET a mano"; return; }
+  [ "$JQ_OK" = 1 ] || return   # ya se avisó arriba, una sola vez
   [ -f "$GSET" ] || echo '{}' > "$GSET"
   tmp="$(mktemp)" || return
   if jq --arg ev "$ev" --arg m "$m" --arg cmd "$cmd" --arg sh "$pat.sh" '
@@ -395,10 +405,10 @@ fi
 # Mensaje HONESTO: sin jq, register_hook hizo return sin cablear nada → NO afirmar "cableados" (mentiría).
 # Fail-open se CONSERVA (no exit 1: memorias/skills sí se instalaron), pero se dice la verdad: guards inertes
 # hasta que haya jq. (Antes: el loop sumaba el hook a wired_names aunque register_hook no cableara sin jq.)
-if command -v jq >/dev/null 2>&1; then
+if [ "$JQ_OK" = 1 ]; then
   echo "ok: hooks cableados en $GSET (derivados del MANIFEST):$wired_names"
 else
-  echo "ADVERTENCIA: hooks COPIADOS a $HOOKS_DIR pero NO CABLEADOS en $GSET (falta jq) — los guards NO disparan (fail-open) hasta que instales jq y re-corras. Esto NO es una instalación completa de guards."
+  echo "ADVERTENCIA: hooks COPIADOS a $HOOKS_DIR pero NO CABLEADOS en $GSET (no hay un jq que corra) — los guards NO disparan (fail-open) hasta que instales jq y re-corras. Esto NO es una instalación completa de guards."
 fi
 
 # ── (c) Skills genéricas del cerebro (cerrar-slice, checkpoint, …) — tier {global} del
@@ -471,7 +481,7 @@ fi
 # (o que no quiere Opus 4.8) la conserva; una máquina fresca la recibe. NO toca `.model` (el default del dev).
 set_env_default() {  # <clave> <valor>
   local k="$1" v="$2" tmp
-  command -v jq >/dev/null 2>&1 || return
+  [ "$JQ_OK" = 1 ] || return
   [ -f "$GSET" ] || echo '{}' > "$GSET"
   tmp="$(mktemp)" || return
   if jq --arg k "$k" --arg v "$v" '.env = (.env // {}) | (if .env[$k]==null then .env[$k]=$v else . end)' "$GSET" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
@@ -482,7 +492,7 @@ set_env_default ANTHROPIC_CUSTOM_MODEL_OPTION "claude-opus-4-8"
 set_env_default ANTHROPIC_CUSTOM_MODEL_OPTION_NAME "Opus 4.8"
 set_env_default ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION "Modelo previo - oculto del picker desde Opus 5"
 set_env_default CLAUDE_AUTOCOMPACT_PCT_OVERRIDE "70"
-echo "ok: Opus 4.8 en el picker + autocompact 70% asegurados en $GSET (env; no pisa tu elección ni tu .model)"
+[ "$JQ_OK" = 1 ] && echo "ok: Opus 4.8 en el picker + autocompact 70% asegurados en $GSET (env; no pisa tu elección ni tu .model)"
 
 # ── (c1c) Persistir env vars ACTIVAS del brain (su valor REAL del entorno, NO un default) en settings.json
 # .env, para que TODA sesión las herede sin setearlas a mano en cada arranque. A diferencia de
@@ -492,7 +502,7 @@ echo "ok: Opus 4.8 en el picker + autocompact 70% asegurados en $GSET (env; no p
 # si NO está activa, no toca lo que ya hubiera en settings. Idempotente. ──
 persist_env_active() {  # <clave>
   local k="$1" v tmp
-  command -v jq >/dev/null 2>&1 || return
+  [ "$JQ_OK" = 1 ] || return
   v="${!k:-}"                    # expansión indirecta (bash); "" si no está activa
   [ -n "$v" ] || return          # no activa → no tocamos settings
   [ -f "$GSET" ] || echo '{}' > "$GSET"
@@ -742,5 +752,9 @@ if [ "$(git config --global --get fetch.prune 2>/dev/null)" != "true" ]; then
   git config --global fetch.prune true 2>/dev/null && echo "ok: git config --global fetch.prune=true (ramas remotas borradas se limpian solas al hacer fetch)"
 fi
 
+if [ "$JQ_OK" != 1 ] && command -v jq >/dev/null 2>&1; then
+  echo "INCOMPLETO: hooks, skills y normas instalados, pero los hooks NO quedaron cableados (jq no se puede ejecutar; ver el ERROR de arriba)." >&2
+  exit 1
+fi
 echo "listo: cerebro global instalado (hooks + cableado + skill + sello de versión + dashboard + entorno + como-trabajar + normas)."
 echo "       Todos los hooks del cerebro son GLOBALES (solo cerebro global por máquina): ningún hook viaja por-repo."
