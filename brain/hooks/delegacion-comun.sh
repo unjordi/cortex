@@ -27,11 +27,16 @@ clasificar_delegacion() {
   # al llegar a ese % de la ventana de 5h, el gate PREGUNTA (seguir ya sería overage).
   if [ -f "$REG_FILE" ]; then
     DG_UMBRAL=$(jq -r '.umbral_ventana_pct // 90' "$REG_FILE" 2>/dev/null)
-    local cf
-    cf=$(jq -r --arg t "$DG_TARGET" '
-      ([ (.reglas // [])[] | select(.match as $m | ($t | test($m; "i"))) ][0]) as $h
-      | if $h then "\($h.clase) \($h.firma)" else "\(.default // "token") desconocido" end
+    local cf heredado
+    # Sin modelo en la llamada, el agente hereda el de la sesión (`model` del evento). Cuenta solo si el nombre del agente no
+    # casa con ninguna regla: uno local sigue siendo local.
+    heredado=$(printf '%s' "$input" | jq -r 'if (.tool_input.model // "") == "" then .model // "" else "" end | ascii_downcase' 2>/dev/null)
+    cf=$(jq -r --arg t "$DG_TARGET" --arg h "$heredado" '
+      def regla($x): [ (.reglas // [])[] | select(.match as $m | ($x | test($m; "i"))) ][0];
+      (regla($t) // (if $h == "" then null else regla($h) end)) as $r
+      | if $r then "\($r.clase) \($r.firma)" else "\(.default // "token") desconocido" end
     ' "$REG_FILE" 2>/dev/null)
+    case "$cf" in local\ *) ;; *) [ -n "$heredado" ] && DG_TARGET="${DG_TARGET% } $heredado" ;; esac   # la pregunta nombra el modelo que va a correr
     [ -n "$cf" ] && { DG_CLASE="${cf%% *}"; DG_FIRMA="${cf#* }"; }
   fi
 
