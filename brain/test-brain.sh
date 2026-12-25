@@ -143,8 +143,18 @@ out="$(run_gate "$(payload S1 '' sonnet)")"
 ask_dice "$out" 'OVERAGE' && ok "costo · Claude con ventana al 99% → pregunta y dice que es gasto extra" || bad "costo: Claude fuera de la ventana; got: $out"
 out="$(run_gate "$(payload S1 '' gpt-4o)")"
 ask_dice "$out" 'pago por token' && ok "costo · API externa → pregunta y dice que se paga por token" || bad "costo: API externa; got: $out"
-out="$(run_gate "$(payload S1 general-purpose '')")"
-ask_dice "$out" 'pago por token' && ok "costo · agente sin clasificar → se trata como de pago" || bad "costo: agente sin clasificar; got: $out"
+out="$(run_gate "$(payload S1 general-purpose modelo-que-nadie-conoce)")"
+ask_dice "$out" 'pago por token' && ok "costo · un modelo sin clasificar → se trata como de pago" || bad "costo: un modelo sin clasificar no se trató como de pago; got: $out"
+
+# Un agente lanzado sin decir modelo (el caso más común) hereda el de la sesión, que viene en el evento. sin_modelo <% de la
+# ventana> <modelo de la sesión>: el lanzamiento capturado de Claude Code (pre-tool-use-agente.json).
+sin_modelo() { write_state "$1"; rm -rf "$CDIR"/.delegacion-ask.*.lock; run_gate "$(jq -c --arg m "$2" '.model=$m' "$EVENTOS/pre-tool-use-agente.json")"; }
+_mr="$(jq -r .model "$EVENTOS/pre-tool-use-agente.json")"
+o1="$(sin_modelo 19 "$_mr")"; o2="$(sin_modelo 99 "$_mr")"; o3="$(sin_modelo 19 modelo-que-nadie-conoce)"
+ask_dice "$o1" 'sin costo marginal' && ask_dice "$o2" 'OVERAGE' && ask_dice "$o3" 'pago por token' \
+  && ok "costo · agente sin modelo en la llamada → cuesta lo que el modelo de la sesión" || bad "costo: un agente que hereda el modelo de la sesión dijo otro costo; got: $o1 / $o2 / $o3"
+rm -rf "$CDIR"/.delegacion-ask.*.lock "$CDIR/.delegacion-pregunta"
+
 
 # Lo que no cuesta se autoriza UNA vez por computadora: en otra sesión ya no pregunta.
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
