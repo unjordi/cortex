@@ -7772,17 +7772,20 @@ PSEOF
   _dm bar-master --mensaje /no/existe 2>&1 | grep -qi 'no existe el archivo' && ok "despertar-master --mensaje: archivo inexistente → error claro, no lanza" || bad "despertar-master --mensaje: archivo inexistente mal manejado"
 
   # --cerrar: mata el proceso y el screen de ESE master, y solo entonces dice que cerró
-  : > "$SCREENLOG"; printf 'bar-master\notro-master\n' > "$SESSF"; mkfifo "$DMROOT/ff"
-  ( exec -a claude bash -c 'read -r _ < "$0"; :' "$DMROOT/ff" --resume ccc ) & _pc=$!
-  ( exec -a claude bash -c 'read -r _ < "$0"; :' "$DMROOT/ff" --resume ajeno ) & _pa=$!
+  # (id y nombre propios de ESTA corrida: el proceso es real y otra suite en paralelo lo vería)
+  _ci="cerrar$$"; printf '{"cwd":"%s","customTitle":"%s-master"}\n' "$DMROOT/repoC" "$_ci" > "$PROJ/slug-c/$_ci.jsonl"
+  : > "$SCREENLOG"; printf '%s-master\notro-master\n' "$_ci" > "$SESSF"; mkfifo "$DMROOT/ff"
+  ( exec -a claude bash -c 'read -r _ < "$0"; :' "$DMROOT/ff" --resume "$_ci" ) & _pc=$!
+  ( exec -a claude bash -c 'read -r _ < "$0"; :' "$DMROOT/ff" --resume "ajeno$$" ) & _pa=$!
   sleep 0.5; r=""; kill -0 "$_pc" 2>/dev/null || r="$r [no se montó]"
-  cout="$(_dm --cerrar bar-master)"; rc=$?; wait "$_pc" 2>/dev/null
-  { [ "$rc" -eq 0 ] && printf '%s' "$cout" | grep -q "'bar-master' cerrado"; } || r="$r [no dijo cerrado]"
-  kill -0 "$_pc" 2>/dev/null && r="$r [el proceso sigue vivo]"; kill -0 "$_pa" 2>/dev/null || r="$r [mató una sesión ajena]"
+  cout="$(_dm --cerrar "$_ci-master")"; rc=$?
+  { [ "$rc" -eq 0 ] && printf '%s' "$cout" | grep -q "'$_ci-master' cerrado"; } || r="$r [no dijo cerrado]"
+  for _i in 1 2 3 4 5 6; do kill -0 "$_pc" 2>/dev/null || break; sleep 0.5; done   # con tope: si no murió es un rojo, no una espera eterna
+  kill -0 "$_pc" 2>/dev/null && { r="$r [el proceso sigue vivo]"; kill -9 "$_pc"; }; wait "$_pc" 2>/dev/null; kill -0 "$_pa" 2>/dev/null || r="$r [mató una sesión ajena]"
   [ "$(cat "$SESSF")" = otro-master ] || r="$r [screens: $(tr '\n' ' ' < "$SESSF")]"
   kill "$_pa" 2>/dev/null; wait "$_pa" 2>/dev/null
   [ -z "$r" ] && ok "despertar-master --cerrar: cierra el proceso y el screen de ese master, y nada más" || bad "despertar-master --cerrar: no cerró bien:$r — $cout"
-  printf 'bar-master\n' > "$SESSF"; cout="$(SCREEN_TERCO=1 _dm --cerrar bar-master)"; rc=$?
+  printf '%s-master\n' "$_ci" > "$SESSF"; cout="$(SCREEN_TERCO=1 _dm --cerrar "$_ci-master")"; rc=$?
   { [ "$rc" -ne 0 ] && printf '%s' "$cout" | grep -q 'NO cerró'; } && ok "despertar-master --cerrar: si algo queda vivo lo dice y sale con error" || bad "despertar-master --cerrar: dio por cerrado un master vivo — $cout"
 
   rm -rf "$DMROOT"
@@ -8000,7 +8003,7 @@ else
   H18BIN="$H18LAB/bin"; mkdir -p "$H18BIN"; printf '#!/bin/sh\nprintf %%s \047{"target_branch":"develop","pipeline":null}\047\n' > "$H18BIN/glab"; chmod +x "$H18BIN/glab"
   h18run() { ( cd "$H18WORK"; PATH="$H18BIN:$PATH" bash "$CS" --id 1 --forge glab ${1:+--branch "$1"} ${2:+--repo "$2"} --message 'x
 Rama: r
-MR: !1' --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | tr -s '[:space:]' ' '; }
+MR: !1' --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
   # A: parado en develop + --branch feat/leak (con secreto) → ATRAPA (no "limpio")
   o="$(h18run feat/leak '')"
   { printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -qE 'limpio|merge 1 |RC=0'; } \
@@ -8046,14 +8049,14 @@ CPGLAB="$(mktemp -d)"
   printf 'y\n' > lib.sh; git add .; git commit -q -m codigo; git push -q origin feat/sin-prueba
   git checkout -q develop ) >/dev/null 2>&1
 mkdir -p "$CPGLAB/bin"; printf '#!/bin/sh\nprintf %%s \047{"target_branch":"develop","pipeline":null}\047\n' > "$CPGLAB/bin/glab"; printf '#!/bin/sh\nexit 0\n' > "$CPGLAB/bin/gitleaks"; chmod +x "$CPGLAB/bin"/*
-cpgrun() { ( cd "$CPGLAB/work"; PATH="$CPGLAB/bin:$PATH" bash "$CS" --id 1 --forge glab --branch "$1" --message "$2" --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | tr -s '[:space:]' ' '; }
+cpgrun() { ( cd "$CPGLAB/work"; PATH="$CPGLAB/bin:$PATH" bash "$CS" --id 1 --forge glab --branch "$1" --message "$2" --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
 o="$(cpgrun feat/con-prueba 'feat: algo
 Rama: feat/con-prueba')"
 { printf '%s' "$o" | grep -q 'no trae su contraprueba' && printf '%s' "$o" | grep -q 'tests/test-nuevo.sh' && ! printf '%s' "$o" | grep -q 'RC=0'; } \
   && ok "contraprueba-gate: slice con prueba nueva y sin cita → frena y nombra la prueba" \
   || bad "contraprueba-gate: no frenó un slice con prueba nueva sin cita: $o"
 o="$(cpgrun feat/con-prueba 'feat: algo
-Contraprueba: tests/test-nuevo.sh — FAIL en el aserto 1 contra develop
+Contraprueba: tests/test-nuevo.sh - FAIL en el aserto 1 contra develop
 Rama: feat/con-prueba')"
 { printf '%s' "$o" | grep -q 'RC=0' && printf '%s' "$o" | grep -q ' merge 1 '; } \
   && ok "contraprueba-gate: slice con prueba nueva y su cita → pasa" \
