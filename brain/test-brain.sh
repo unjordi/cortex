@@ -4131,6 +4131,20 @@ rm -f "$F3LOG"/*; o1="$(printf '{"transcript_path":"%s","session_id":"f3f"}' "$F
 { printf '%s' "$o1" | grep -q 'cortó en 700K' && [ "$n1" = 0 ]; } \
   && ok "fck3: el aviso de contexto dice dónde cortó la última vez sin leer la sesión desde el principio" \
   || bad "fck3: el aviso de contexto no dijo dónde cortó la última vez, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+# la última fue manual: el corte automático de antes habla de otra configuración y no se cita
+{ printf '%s\n' '{"type":"system","compactMetadata":{"trigger":"auto","preTokens":700000}}' '{"type":"system","compactMetadata":{"trigger":"manual","preTokens":500000}}'; f3uso 815000 '{"type":"text","text":"sigo"}'; } > "$F3"
+o1="$(printf '{"transcript_path":"%s","session_id":"f3h"}' "$F3" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/aviso-contexto.sh")"
+{ printf '%s' "$o1" | grep -q '883K' && ! printf '%s' "$o1" | grep -q 'cortó en'; } \
+  && ok "fck3: tras un /compact manual el aviso ya no cita el corte automático de antes" \
+  || bad "fck3: el aviso citó un corte automático anterior al último /compact, o no salió; got: $o1"
+# una sesión que se actualiza a medio freno: su estado viejo contaba renglones; el freno empieza de nuevo y no da por hecho un checkpoint viejo
+printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
+{ cat "$FCKH/vieja"; f2ck $((FNOW-70000)); f3uso 930 '{"type":"text","text":"sigo"}'; } > "$F3"
+F3EST="$(CLAUDE_CONFIG_DIR="$FCKCFG"; . "$HOOKS/estado-cerebro-comun.sh"; cortex_state_dir "$FCKREPO")/.forzar-checkpoint.d"; mkdir -p "$F3EST"; printf '2 1 5000\n' > "$F3EST/f3i_"   # el hook cambia por _ lo que no sea letra o número, también el salto final
+o1="$(f3run f3i)"
+{ [ "$(fck_dec "$o1")" = block ] && printf '%s' "$o1" | jq -r .reason | grep -q 'freno 1 de 3'; } \
+  && ok "fck3: con el estado de la versión anterior a medias, frena desde el principio" \
+  || bad "fck3: con el estado de la versión anterior dio el freno por atendido; got: $o1"
 rm -rf "$FCKH"
 
 # ── (fck4) el umbral del 90 %, la insistencia por turno desde el 92 % y el comportamiento con un loop activo ──
