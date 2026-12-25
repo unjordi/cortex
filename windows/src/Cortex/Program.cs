@@ -28,6 +28,20 @@ internal static class Program
             return;
         }
 
+        // Instalar: lo pide bootstrap.ps1, o es el exe del release abierto desde donde se descargó.
+        bool traePaquete; using (var pq = Paquete.Abrir()) traePaquete = pq != null;
+        if (traePaquete && args.Contains("--instalar"))
+        {
+            Environment.ExitCode = Instalador.Instalar(!args.Contains("--sin-autoarranque"), !args.Contains("--sin-abrir"),
+                !args.Contains("--sin-cerebro"), esperarCerebro: true);
+            return;
+        }
+        if (traePaquete && !Instalador.EnSuSitio)
+        {
+            Instalador.Instalar(autoarranque: true, abrir: true, cerebro: true, esperarCerebro: false);
+            return;   // sigue la copia instalada: desempaca y pone el cerebro
+        }
+
         // Single instance.
         using var mutex = new Mutex(true, "io.github.unjordi.cortex", out bool isNew);
         if (!isNew) return;
@@ -95,6 +109,10 @@ internal static class Program
 
         public TrayContext()
         {
+            // Versión nueva: el cerebro que trae el exe se desempaca antes de abrir y se instala en segundo plano.
+            bool faltaCerebro = false; string fallo = "";
+            if (Instalador.EnSuSitio) try { faltaCerebro = Instalador.Desempacar(); } catch (Exception e) { fallo = e.Message; }
+
             _popup = new PopupForm(_svc, () => RunFetch(), ExitApp);
 
             // Abrir la app a mano RESTAURA el autostart que ⏻ quitó para sobrevivir el reinicio (apagado = Run
@@ -112,6 +130,8 @@ internal static class Program
                 ContextMenuStrip = BuildMenu(),
             };
             _tray.MouseClick += OnTrayClick;
+            if (fallo.Length > 0) _tray.ShowBalloonTip(15000, "Cortex no se pudo actualizar", fallo, ToolTipIcon.Warning);
+            if (faltaCerebro) PonerCerebro();
 
             _svc.Reload();
             RedrawIcon();
@@ -122,6 +142,15 @@ internal static class Program
             _timer = new System.Windows.Forms.Timer { Interval = 10_000 };
             _timer.Tick += (_, _) => Poll();
             _timer.Start();
+        }
+
+        private async void PonerCerebro()
+        {
+            string error = "";
+            int rc = await Task.Run(() => Instalador.InstalarCerebro(out error));
+            if (rc == 0) _tray.ShowBalloonTip(8000, "Cortex", "Instalado: el widget y el cerebro están al día.", ToolTipIcon.Info);
+            else _tray.ShowBalloonTip(15000, "Cortex: el cerebro no quedó completo", error.Length > 0 ? error : "Ábrelo y pulsa 🩹 en la pestaña Cerebro.", ToolTipIcon.Warning);
+            if (_popup.Visible) _popup.RefreshData();
         }
 
         private void Poll()

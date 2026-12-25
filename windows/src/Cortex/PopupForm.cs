@@ -1389,7 +1389,7 @@ public sealed class PopupForm : Form
             if (up.Updating)
             {
                 up.Updating = false;
-                up.Message = "el update no completó (¿árbol sucio o sin git?)";
+                up.Message = "el update no completó (¿sin red?)";
                 _content.Invalidate();
             }
         };
@@ -2015,7 +2015,7 @@ public sealed class PopupForm : Form
         Task.Run(() =>
         {
             bool ok = false;
-            try { ok = RunBrainInstaller(script) == 0; }
+            try { ok = Instalador.InstalarCerebro(out _) == 0; }
             catch { ok = false; }
             // Volver al hilo de UI para releer el estado y repintar.
             try
@@ -2041,43 +2041,6 @@ public sealed class PopupForm : Form
             }
             catch { /* el form pudo cerrarse mientras curaba */ }
         });
-    }
-
-    /// Corre install-brain.ps1 con pwsh (fallback a powershell), sin ventana, drenando salida.
-    /// Devuelve el exit code; lanza si no hay ningún PowerShell disponible.
-    private static int RunBrainInstaller(string script)
-    {
-        foreach (var shell in new[] { "pwsh", "powershell" })
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = shell,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-                psi.ArgumentList.Add("-NoProfile");
-                psi.ArgumentList.Add("-ExecutionPolicy");
-                psi.ArgumentList.Add("Bypass");
-                psi.ArgumentList.Add("-File");
-                psi.ArgumentList.Add(script);
-                using var p = Process.Start(psi);
-                if (p == null) continue;
-                // Drenar ambos flujos en paralelo para no bloquear el pipe.
-                var _o = p.StandardOutput.ReadToEndAsync();
-                var _e = p.StandardError.ReadToEndAsync();
-                p.WaitForExit();
-                return p.ExitCode;
-            }
-            catch (System.ComponentModel.Win32Exception)
-            {
-                // Este PowerShell no está en el PATH → probar el siguiente.
-            }
-        }
-        throw new FileNotFoundException("ni pwsh ni powershell disponibles en el PATH");
     }
 
     /// Datos del cerebro. La ESTRUCTURA (qué piezas y su explicación + evento + detalle) es curada;
