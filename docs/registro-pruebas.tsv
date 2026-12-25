@@ -802,5 +802,11 @@ HUECO	8	verificar-cerebro daba por cableado un hook del cerebro por uno propio d
 HUECO	8	El desinstalador borraba el cableado de hooks propios	arreglado	hook-propio: desinstalar no dejó exactamente	2026-12-24
 HUECO	9	El widget de Windows no llena ni muestra los límites por modelo	abierto	rama feat/windows-limites-por-modelo; falta verlo en la VM WinApps	2026-12-24
 HUECO	9	El widget de Windows muestra cuota vieja como buena: nadie escribe stale ni el estado del login	abierto	rama feat/windows-limites-por-modelo; falta verlo en la VM WinApps	2026-12-24
-HUECO	9	El widget de la Mac muestra "error" en vez de la última lectura con su antigüedad	abierto	rama fix/mac-lectura-vieja	2026-12-24
-HUECO	9	El instalador culpa al settings.json cuando jq no se puede ejecutar	abierto	rama fix/jq-no-ejecutable	2026-12-24
+HUECO	9	El widget de la Mac muestra "error" en vez de la última lectura con su antigüedad	arreglado	widget macOS FALLÓ ante una lectura vieja	2026-12-24
+HUECO	9	El instalador culpa al settings.json cuando jq no se puede ejecutar	arreglado	jq-roto: el instalador no nombró la causa	2026-12-24
+005869d30caac56b834def14f6865bb5e2e4a4b5404d6556c71ffc45c826a0cb	jq-roto: el instalador no nombró la causa: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+dcd66e12e130c91541fbcaa692c04e5538fc2d7eec97277c14e9bb4e1f8aacbe	jq-roto: salió rc=$jrrc o afirmó haber terminado	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+592c98c03a6b4652631c29fc2ded3547d1925905d7c6856949497f6a762fb73d	jq-roto: dejó a medias hooks, skills o normas, o tocó el settings.json	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+5568409d2e93d989a3809de6e8a576f4bdc11217ae41c6996557038b92b2d949	jq-roto: verificar-cerebro da por bueno un jq que no corre	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+d0cb1301fcf1c2a2daee38f2181f14f8d4e396ae99e9702d13f7e6c8d19a89b1	jq-roto: tras arreglar jq, reinstalar no cableó	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+7487cc18905064b3295681bb8d89a2463f0b15df37aba28348b7e5d8f3f50928	widget macOS FALLÓ ante una lectura vieja: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
