@@ -1039,3 +1039,6 @@ HUECO	16	En Windows se elegía un jq que Git Bash no puede ejecutar y los hooks 
 HUECO	16	Curar y actualizar en Windows dependían de un clon que se quedaba viejo	arreglado	recorrido FALLÓ con el .exe en Windows	2026-12-24
 HUECO	16	Sin carpeta de menú Inicio, el acceso directo caía en la carpeta donde se corrió el instalador	arreglado	recorrido FALLÓ con el .exe en Windows	2026-12-24
 HUECO	16	El guion de actualizar fallaba si la ruta del usuario tenía acentos	arreglado	widget Windows FALLÓ en su lógica	2026-12-24
+ea2fa0b1b91c8a84e7468d581b2269494a5f7db7ec145e2203dbfd161ea34ae6	win-ssh FALLÓ: un script del kit abriría una terminal encima: $(printf '%s' 	Q1-Q5,R1-R11,E1-E12	CONSERVAR	corrido	2026-12-24
+HUECO	17	Ver la pantalla de un Windows por SSH le abría una terminal encima, que salía en la captura y quitaba el foco	arreglado	win-ssh FALLÓ: un script del kit abriría una terminal encima	2026-12-24
+HUECO	17	La captura de una sola ventana en Windows nunca funcionó: su C# no compilaba y salía la pantalla completa	arreglado	win-ssh FALLÓ: un script del kit abriría una terminal encima	2026-12-24

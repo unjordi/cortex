@@ -63,7 +63,10 @@ $f = Join-Path $WorkDir 'mvw.ps1'; $body | Set-Content $f -Encoding UTF8
 if (Test-Path $res) { Remove-Item $res -Force }
 $tn = 'WMVW'
 & schtasks /delete /tn $tn /f *> $null
-& schtasks /create /tn $tn /tr "powershell -NoProfile -ExecutionPolicy Bypass -File $f" /sc once /st 23:59 /it /ru $ru /rl limited /f *> $null
+# wscript lo corre sin ventana: con powershell directo, Windows Terminal abre una al frente y tapa la captura
+$vbs = [IO.Path]::ChangeExtension($f, 'vbs')
+Set-Content $vbs "CreateObject(""WScript.Shell"").Run ""powershell -NoProfile -ExecutionPolicy Bypass -File $f"", 0, True" -Encoding Unicode
+& schtasks /create /tn $tn /tr "wscript.exe //B //Nologo $vbs" /sc once /st 23:59 /it /ru $ru /rl limited /f *> $null
 & schtasks /run /tn $tn *> $null
 Start-Sleep -Milliseconds $WaitMs
 & schtasks /delete /tn $tn /f *> $null

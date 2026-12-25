@@ -139,6 +139,9 @@ python3 -c "import re,base64;open('s.png','wb').write(base64.b64decode(''.join(r
 el centro del botón → `send-click` ahí → `screenshot` para confirmar.
 
 ### Gotchas de Windows
+- La tarea `/IT` corre `wscript.exe <lanzador>.vbs`, que llama a `powershell` con ventana 0 (el `.vbs` lo escribe cada
+  script junto a su `.ps1`). ❌ `powershell` directo en `/tr`: con Windows Terminal de consola predeterminada abre una
+  ventana al frente que tapa la captura y roba el foco; ni `-WindowStyle Hidden` ni `conhost --headless` lo evitan.
 - `schtasks /tr` **sin comillas internas** alrededor del `.ps1` (si no, truena "no se encuentra el
   archivo"); la carpeta de trabajo **sin espacios** (los scripts usan `C:\GuiSshWork` por defecto,
   ajústala a una carpeta real sin espacios en la máquina remota).
@@ -153,7 +156,7 @@ el centro del botón → `send-click` ahí → `screenshot` para confirmar.
 - Ventanas maximizadas que se traslapan (una hija sobre su padre) pueden hacer que un clic pensado
   para "cerrar la hija" aterrice en el botón de cerrar del PADRE — verifica con
   `get-window-coordinates`/`read-uia -WithRect` el rectángulo exacto antes de clickear a ciegas.
-- **`win-ssh-screenshot.ps1 -Window "título"`** [SIN CONFIRMAR en hardware real: solo parse-check de sintaxis con `pwsh -NoProfile`]. Usa `PrintWindow`
+- **`win-ssh-screenshot.ps1 -Window "título"`** [VERIFICADO en vivo, Windows 11 22631]. Usa `PrintWindow`
   nativo del HWND hallado por título (`EnumWindows`+`GetWindowText`, como `win-ssh-get-window-coordinates.ps1`; cada gesto corre como su propia tarea `/IT`,
   no comparten proceso). Cae al VirtualScreen completo si el título no se encuentra o `PrintWindow` falla (ventana minimizada/sin superficie).
 
