@@ -25,7 +25,8 @@ INSTALLER="$SCRIPT_DIR/install-brain.sh"
 # cortex_state_dir: ruta determinista del dir de estado del cerebro, calculada IGUAL que los hooks (misma
 # función), para que las baterías de sellos no la busquen con find (find encontraría otra cosa o nada).
 . "$HOOKS/estado-cerebro-comun.sh" 2>/dev/null
-unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE   # la configuración de quien corre la suite no decide el resultado
+unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE GITLAB_HOST   # la configuración de quien corre la suite no decide el resultado
+unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR CLAUDE_CODE_SESSION_ID CLAUDE_INTEGRACION_BASE   # lo que una sesión de Claude le deja a sus comandos: con ellas, un script miraría el repo real
 
 # CONTADOR inmune a subshells: muchos bloques corren sus aserciones dentro de `( … )`, donde un
 # `PASS=$((PASS+1))` ocurre en el proceso hijo y muere con él (el padre nunca lo ve); un `bad` dentro de
@@ -2303,7 +2304,7 @@ CSFC_BIN="$(mktemp -d "${TMPDIR:-/tmp}/csfcbin.XXXXXX")"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$CSFC_BIN/gitleaks"; chmod +x "$CSFC_BIN/gitleaks"
 # gh FALSO: baseRefName=develop (base-check) y headRefName VACÍO — así el gate de gitleaks no resuelve rama del
 # forge y cae a base..HEAD de la rama actual (sin `git fetch` a la URL del origin, que colgaría offline).
-printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$CSFC_BIN/gh"; chmod +x "$CSFC_BIN/gh"
+printf '#!/usr/bin/env bash\ncase "$*" in "auth token"*) exit 1 ;; *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$CSFC_BIN/gh"; chmod +x "$CSFC_BIN/gh"
 # glab FALSO: target_branch=develop (base-check); SIN source_branch → rama del forge vacía (mismo motivo).
 printf '#!/usr/bin/env bash\necho %s\n' "'{\"target_branch\":\"develop\"}'" > "$CSFC_BIN/glab"; chmod +x "$CSFC_BIN/glab"
 # dos repos hermanos bajo $CSFC: uno con origin github (slug org/bar-gh), otro con origin gitlab (slug org/foo-gl).
@@ -2312,7 +2313,7 @@ _mk_clon() {  # $1=dir  $2=url-origin
   git init -q "$CSFC/$1"; ( cd "$CSFC/$1"; git config user.email t@t; git config user.name t
     git checkout -q -b develop; echo base > base.txt; git add base.txt; git commit -qm base
     git remote add origin "$2"
-    git checkout -q -b feat/slice; echo s > s.txt; git add s.txt; git commit -qm s ) >/dev/null 2>&1
+    git checkout -q -b feat/slice; echo s > s.md; git add s.md; git commit -qm s ) >/dev/null 2>&1
 }
 _mk_clon bar-gh 'https://github.com/org/bar-gh.git'
 _mk_clon foo-gl 'git@gitlab.com:org/foo-gl.git'
@@ -2328,16 +2329,17 @@ csfc_b="$(cd "$CSFC/bar-gh" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 8 --
   && ok "b3cs-clon: cwd github + --repo gitlab → el forge se decide desde el CLON (glab mr merge -R org/foo-gl), no del cwd" \
   || bad "b3cs-clon: no decidió glab desde el clon gitlab; got: $(printf '%s' "$csfc_b" | tr '\n' '|')"
 # Sin --repo ni --forge, y con las dos CLIs instaladas: manda el host del origin; uno desconocido no se adivina.
-_mk_clon propio 'git@gitlab.pisa.mx:mx/foo.git'
+_mk_clon propio 'ssh://git@foro.empresa.mx:2222/mx/foo.git'; sed '1a\
+[ "$1 $2 $3 $5" != "config get token foro.empresa.mx" ] || { echo tok; exit; }; [ "$1" != config ] || exit 0' "$CSFC_BIN/glab" > "$CSFC_BIN/x"; cat "$CSFC_BIN/x" > "$CSFC_BIN/glab"     # glab solo tiene sesión en ese host
 _mk_clon raro 'https://bitbucket.org/x/y.git'
-for _c in 'bar-gh|gh pr merge 7|github.com' 'propio|glab mr merge 7|un GitLab propio'; do
+for _c in 'bar-gh|gh pr merge 7|github.com' 'propio|glab mr merge 7|un GitLab propio que no lleva gitlab en el nombre'; do
   IFS='|' read -r _d _esp _q <<<"$_c"
   o="$( ( cd "$CSFC/$_d" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>/dev/null ) | tr -s '[:space:]' ' ')"
   case "$o" in *" $_esp "*) ok "cerrar-slice: sin --forge, origin en $_q → $_esp" ;; *) bad "cerrar-slice: sin --forge, origin en $_q no llevó a '$_esp'; got: $o" ;; esac
 done
 o="$(cd "$CSFC/raro" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>&1)"; rc=$?
-{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q -- '--forge glab|gh' && ! printf '%s' "$o" | grep -q 'correría'; } \
-  && ok "cerrar-slice: sin --forge, host desconocido → se detiene y pide --forge" || bad "cerrar-slice: adivinó un forge para un host desconocido; rc=$rc got: $o"
+{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'glab auth login --hostname bitbucket.org.*--forge glab|gh' && printf '%s' "$o" | grep -q 'gitleaks limpio' && ! printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice: sin --forge, host desconocido → comprueba lo que puede con git, no integra y dice cómo entrar" || bad "cerrar-slice: adivinó un forge para un host desconocido; rc=$rc got: $o"
 rm -rf "$CSFC" "$CSFC_BIN"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2967,13 +2969,14 @@ is_silent "$(nmg)" && ok "drift-norms-global: sin fuente → fail-open (silencio
 rm -rf "$NMGFIX"
 
 # ── (b5d) sembrar-mini-develop: cada quien crea su rama personal de integración desde develop, y en GitLab queda protegida.
-#    El remoto es un repo local con "gitlab" en la ruta, que es como el script lo reconoce. glab es falso: anota lo que se
-#    le pide y contesta según GL, con lo que imprimió glab 1.103.0 ante un servidor que responde 201 (ok), 409 (ya),
+#    El remoto es un GitLab propio, por ssh con puerto y sin "gitlab" en el nombre; detrás hay un repo local. glab es falso: tiene sesión
+#    solo en ese host, anota lo que se le pide y a qué servidor, y contesta según GL, con lo que imprimió glab 1.103.0 ante un servidor que responde 201 (ok), 409 (ya),
 #    403 (permiso) o corta la conexión (corte).
 SMFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-sm.XXXXXX")"; SMREPO="$SMFIX/clon"; mkdir -p "$SMFIX/bin" "$SMFIX/gitlab"
 cat > "$SMFIX/bin/glab" <<SMGL
 #!/bin/sh
-echo "\$*" >> "$SMFIX/glab.log"
+case "\$*" in "config get token --host foro.empresa.mx") echo tok; exit ;; config*) exit ;; esac
+echo "\$*" >> "$SMFIX/glab.log"; echo "\$GITLAB_HOST" > "$SMFIX/servidor"
 case "\${GL:-ok}" in
   ok) echo '{"id": 1, "name": "DevelopAna"}';;
   ya) echo '{"message": "Protected branch DevelopAna already exists"}'; echo 'glab: Protected branch DevelopAna already exists (HTTP 409)' >&2; exit 1;;
@@ -2981,11 +2984,11 @@ case "\${GL:-ok}" in
   corte) echo '  Post "http://gitlab.com/api/v4/projects/7/protected_branches": EOF.' >&2; exit 1;;
 esac
 SMGL
-chmod +x "$SMFIX/bin/glab"
+printf '#!/bin/bash\neval "$(printf %%s "${@: -1}" | sed "s#\x27/#\x27%s/gitlab/#")"\n' "$SMFIX" > "$SMFIX/bin/ssh-local"; chmod +x "$SMFIX/bin/"*; export GIT_SSH_COMMAND="$SMFIX/bin/ssh-local" GIT_SSH_VARIANT=ssh
 sm() { : > "$SMFIX/glab.log"; (cd "$SMREPO" && PATH="$SMFIX/bin:$PATH" bash "$SCRIPT_DIR/sembrar-mini-develop.sh" "$@" 2>&1); }
 smg() { git -C "$SMREPO" "$@"; }
 sm_remoto() { git -C "$SMFIX/gitlab/remoto.git" for-each-ref --format='%(refname:short) %(objectname)' "refs/heads/$1"; }
-git init -q --bare "$SMFIX/gitlab/remoto.git"; git clone -q "$SMFIX/gitlab/remoto.git" "$SMREPO" 2>/dev/null
+git init -q --bare "$SMFIX/gitlab/remoto.git"; git clone -q ssh://git@foro.empresa.mx:2222/remoto.git "$SMREPO" 2>/dev/null
 smg config user.email t@t; smg config user.name 'ana torres'; echo base > "$SMREPO/a.txt"; smg add a.txt; smg commit -qm base
 smg branch -M trabajo; smg push -q origin trabajo
 
@@ -3002,8 +3005,8 @@ smout="$(sm)"; rc=$?
 { [ "$(smg rev-parse --abbrev-ref HEAD)" = trabajo ] && grep -q 'sin guardar' "$SMREPO/a.txt" && [ -n "$(sm_remoto DevelopAnatorres)" ]; } \
   && ok "sembrar-mini: la persona sigue en su rama y con sus cambios sin guardar" || bad "sembrar-mini: movió a la persona de rama o tocó sus cambios; está en $(smg rev-parse --abbrev-ref HEAD)"
 
-{ grep -q 'protected_branches.*POST' "$SMFIX/glab.log" && [ "$(tr ' ' '\n' < "$SMFIX/glab.log" | grep = | sort | tr '\n' ' ')" = "allow_force_push=true merge_access_level=30 name=DevelopAnatorres push_access_level=30 " ]; } \
-  && ok "sembrar-mini: pide a GitLab proteger esa rama, con push y merge para desarrolladores" || bad "sembrar-mini: a GitLab le pidió: $(cat "$SMFIX/glab.log")"
+{ grep -q 'protected_branches.*POST' "$SMFIX/glab.log" && [ "$(cat "$SMFIX/servidor")" = foro.empresa.mx ] && [ "$(tr ' ' '\n' < "$SMFIX/glab.log" | grep = | sort | tr '\n' ' ')" = "allow_force_push=true merge_access_level=30 name=DevelopAnatorres push_access_level=30 " ]; } \
+  && ok "sembrar-mini: pide a GitLab proteger esa rama, con push y merge para desarrolladores" || bad "sembrar-mini: a GitLab le pidió: $(cat "$SMFIX/glab.log") (servidor: $(cat "$SMFIX/servidor"))"
 
 # la mini ya tiene trabajo propio: volver a sembrar no la regresa a develop
 smg commit -qam avance; smg push -q origin trabajo:DevelopAnatorres; sm_antes="$(sm_remoto '*')"
@@ -3020,7 +3023,12 @@ sm_mal=""; for b in develop main master; do sm "$b" >/dev/null; rc=$?
 sm_mal=""; for c in "ok|PROTEGIDA" "ya|ya estaba protegida" "permiso|no pude protegerla" "corte|no pude protegerla"; do smout="$(GL="${c%%|*}" sm)"
   { printf '%s' "$smout" | grep -q "${c#*|}" && [ "$(printf '%s\n' "$smout" | grep -cE 'PROTEGIDA|ya estaba protegida|no pude protegerla')" = 1 ]; } || sm_mal="$sm_mal [${c%%|*}: $(printf '%s' "$smout" | tail -1 | cut -c1-90)]"; done
 [ -z "$sm_mal" ] && ok "sembrar-mini: dice que la rama quedó protegida solo si es cierto" || bad "sembrar-mini: dio por protegida una rama que no lo está, o al revés:$sm_mal"
-rm -rf "$SMFIX"
+
+# en un servidor donde glab no tiene sesión no se adivina: la mini se crea, y se dice que falta protegerla
+smg remote set-url origin ssh://git@otro.empresa.mx:2222/remoto.git; smout="$(sm DevelopBeto)"; rc=$?
+{ [ $rc -eq 0 ] && [ -n "$(sm_remoto DevelopBeto)" ] && [ ! -s "$SMFIX/glab.log" ] && printf '%s' "$smout" | grep -q "protege 'DevelopBeto' a mano" && ! printf '%s' "$smout" | grep -q PROTEGIDA; } \
+  && ok "sembrar-mini: en un foro que nadie reconoce crea la mini, no le pide nada a glab y dice que falta protegerla" || bad "sembrar-mini: en un foro desconocido adivinó, o calló que la mini quedó sin proteger (rc=$rc); a GitLab: $(cat "$SMFIX/glab.log"); dijo: $smout"
+unset GIT_SSH_COMMAND GIT_SSH_VARIANT; rm -rf "$SMFIX"
 
 # ── (b5e) barrer-ramas: TRIGGER throttled del barrido de ramas (fail-open, lanza, throttle) ──
 echo ""

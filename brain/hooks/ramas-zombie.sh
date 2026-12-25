@@ -111,6 +111,28 @@ bz_aviso_base() {
   fi
 }
 
+# bz_foro <url del remoto> → "gh [host]", "glab <host>" o vacío. Decide por el HOST y no por el texto entero de la URL, porque un proyecto
+# puede llamarse "github-tools". Un servidor propio puede llamarse como sea: se le pregunta a glab, y luego a gh, si tienen sesión en ese host;
+# si ninguno, no se adivina. Lo comparten esta lib, cerrar-slice.sh y sembrar-mini-develop.sh. Quien use glab exporta GITLAB_HOST=<host> (y
+# quien use gh en un servidor propio, GH_HOST): con -R y fuera del clon, le hablarían a gitlab.com o github.com.
+bz_host() {   # el puerto es parte del host por https, no por ssh
+  local h; h="$(printf '%s' "$1" | sed -E 's#^[a-zA-Z][a-zA-Z0-9+.-]*://##; s#^[^@/]*@##; s#/.*$##')"
+  case "$1" in http*://*) ;; *) h="${h%%:*}" ;; esac
+  printf '%s' "$h"
+}
+bz_foro() {
+  local h; h="$(bz_host "$1")"
+  case "$h" in
+    github.com|*.github.com) printf 'gh'; return ;;
+    gitlab.com|*.gitlab.com) printf 'glab gitlab.com'; return ;;
+    ''|.|..|*[!A-Za-z0-9.:_-]*) return ;;
+  esac
+  if command -v glab >/dev/null 2>&1; then
+    for h in "$h" "${h%%:*}"; do [ -z "$(glab config get token --host "$h" 2>/dev/null)" ] || { printf 'glab %s' "$h"; return; }; done
+  fi
+  h="$(bz_host "$1")"; ! { command -v gh >/dev/null 2>&1 && gh auth token --hostname "$h" >/dev/null 2>&1; } || printf 'gh %s' "$h"
+}
+
 # --- Señal (d): ¿el PR/MR de la rama se MERGEÓ en el host? (autoritativa para el flujo SQUASH) --------
 # Se consulta 1× por proceso (memoizado por ROOT). FAIL-OPEN total: sin gh/glab, sin red, host no
 # reconocido o error → cache vacío → (d) no aplica → se cae a las señales de git. TEST: exporta
@@ -191,13 +213,12 @@ _bz_cargar_prcache() {  # puebla $_BZ_PRCACHE_FILE (líneas 'rama<TAB>sha') para
   # dispararía un hook chpwd del shell que contaminaría el cache; -R es además más robusto).
   proj="$(printf '%s' "$url" | sed -E 's#^[a-z]+://[^/]+/##; s#^[^@]+@[^:]+:##; s#\.git$##')"
   [ -n "$proj" ] || return 0
-  # Clasificar por el HOST real de la URL, no por una subcadena de la URL ENTERA: un proyecto como
-  # `git@gitlab.com:grupo/github-tools.git` matchearía *github* por el PATH y elegiría el CLI equivocado.
-  # Con host self-hosted/desconocido: probar lo que haya instalado en vez de rendirse.
-  host="$(printf '%s' "$url" | sed -E 's#^[a-z]+://##; s#^[^@]+@##; s#[:/].*$##')"
+  # Con un host que nadie reconoce: probar lo que haya instalado en vez de rendirse.
+  host="$(bz_foro "$url")"
   case "$host" in
-    github.com|*.github.com) _bz_intentar_gh "$ROOT" "$proj" ;;
-    gitlab.com|*.gitlab.com) _bz_intentar_glab "$ROOT" "$proj" ;;
+    gh) _bz_intentar_gh "$ROOT" "$proj" ;;
+    gh*) GH_HOST="${host#gh }" _bz_intentar_gh "$ROOT" "$proj" ;;
+    glab*) GITLAB_HOST="${host#glab }" _bz_intentar_glab "$ROOT" "$proj" ;;
     *) _bz_intentar_gh "$ROOT" "$proj"; _bz_intentar_glab "$ROOT" "$proj" ;;
   esac
   return 0
@@ -236,9 +257,10 @@ _bz_cargar_stcache() {
   case "$url" in *://*|*@*:*) : ;; *) return 0 ;; esac
   proj="$(printf '%s' "$url" | sed -E 's#^[a-z]+://[^/]+/##; s#^[^@]+@[^:]+:##; s#\.git$##')"
   [ -n "$proj" ] || return 0
-  host="$(printf '%s' "$url" | sed -E 's#^[a-z]+://##; s#^[^@]+@##; s#[:/].*$##')"
+  host="$(bz_foro "$url")"
+  case "$host" in 'gh '*) export GH_HOST="${host#gh }" ;; esac
   case "$host" in
-    gitlab.com|*.gitlab.com) : ;;
+    glab*) export GITLAB_HOST="${host#glab }" ;;
     *) if command -v gh >/dev/null 2>&1; then
          _bz_run 15 gh -R "$proj" pr list --state all --limit "$(_bz_limite)" \
            --json headRefName,state,number --jq '.[] | "\(.headRefName)\t\(.state)\t\(.number)"' \
@@ -246,7 +268,7 @@ _bz_cargar_stcache() {
        fi ;;
   esac
   case "$host" in
-    github.com|*.github.com) : ;;
+    gh*) : ;;
     *) if command -v glab >/dev/null 2>&1; then
          _bz_glab_paginar "$proj" -A "$_BZ_STCACHE_FILE" '.[] | "\(.source_branch)\t\(.state)\t\(.iid)"' \
            && _BZ_ST_OK=1
