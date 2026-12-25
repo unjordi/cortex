@@ -14,5 +14,5 @@ _sonda_registro_gate() {
   [ -n "$dir" ] && [ -f "$sonda" ] || _err "hay registro de pruebas ($reg) pero no encuentro la sonda ($sonda): el candado del registro no puede correr. Reinstala el cerebro (install-brain) o revisa la ruta — NO integro a ciegas."
   [ -f "$adap" ] || _err "hay registro de pruebas ($reg) pero falta su adaptador ($adap): la sonda no puede enumerar las pruebas."
   bash "$sonda" --frenar --adaptador "$adap" --registro "$reg" \
-    || _err "el registro de auditoría FRENA el cierre: hay pruebas sin auditar o cambiadas (lista arriba). Audítalas (estandar-pruebas §5) y registra su fila antes de integrar."
+    || _err "el registro de auditoría FRENA el cierre: hay pruebas sin auditar o cambiadas, o fallas del código sin resolver (lista arriba). Audita o arregla (estandar-pruebas §5) y registra su fila antes de integrar."
 }

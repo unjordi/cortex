@@ -234,6 +234,26 @@ o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ca
 _rpreg "$RPDIR/r-inval.tsv" "h1	P1		CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
 o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-inval.tsv" 2>&1)"; rc=$?
 { [ $rc -ne 0 ] && printf '%s' "$o" | grep -qi 'inválida'; } && ok "registro · fila inválida no cuenta como auditada (se lista)" || bad "registro: fila inválida contó como auditada; got: $o"
+# sonda · fallas del código que destapó la auditoría (filas HUECO): se arreglan en la misma tanda
+OKF="h1	P1	Q1	CONSERVAR	leido	x"; OKF2="h2	P2	Q1	CONSERVAR	leido	x"
+_hue() { _rpreg "$RPDIR/r-hue.tsv" "$OKF" "$OKF2" "$@"; }
+_lote() { bash "$SONDA" --cerrar-lote "$@" --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-hue.tsv" 2>&1; }
+_fre() { bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-hue.tsv" 2>&1; }
+_hue; o="$(_lote 8)"; rc=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -q '¿Cuántas fallas'; } && ok "registro · cerrar un lote sin decir cuántas fallas destapó → no cierra y lo pregunta" || bad "registro: cerró un lote sin preguntar por las fallas que destapó; rc=$rc got: $o"
+_lote 8 --huecos 0 >/dev/null && ok "registro · un lote que declara 0 fallas cierra" || bad "registro: no cerró un lote sin fallas"
+_hue "HUECO	8	el total no refresca	abierto		x"; o="$(_lote 8 --huecos 1)"; rc=$?; o2="$(_fre)"; rc2=$?
+{ [ $rc -ne 0 ] && [ $rc2 -ne 0 ] && printf '%s' "$o" | grep -q 'el total no refresca' && printf '%s' "$o2" | grep -q 'el total no refresca'; } \
+  && ok "registro · una falla abierta no deja cerrar el lote ni integrar, y la nombra" || bad "registro: una falla abierta dejó cerrar (lote rc=$rc, frenar rc=$rc2)"
+_lote 9 --huecos 0 >/dev/null && bad "registro: cerró el lote 9 con una falla abierta del lote 8" || ok "registro · una falla abierta de un lote anterior tampoco deja cerrar el siguiente"
+_hue "HUECO	8	el total no refresca	arreglado	P2	x"
+{ _lote 8 --huecos 1 >/dev/null && _fre >/dev/null; } && ok "registro · arreglada y con su prueba viva → cierra e integra" || bad "registro: frenó una falla arreglada con su prueba viva"
+_lote 8 --huecos 0 >/dev/null && bad "registro: aceptó declarar 0 fallas habiendo 1 en el lote" || ok "registro · lo declarado tiene que casar con las filas del lote"
+_hue "HUECO	8	el total no refresca	arreglado	PRUEBA-QUE-NO-EXISTE	x"
+_fre >/dev/null && bad "registro: dio por arreglada una falla cuya prueba no existe" || ok "registro · arreglada sin una prueba viva que la defienda → frena"
+_hue "HUECO	8	¿un solo total?	decision	falta decidir	x"; _fre >/dev/null; rc=$?
+_hue "HUECO	8	¿un solo total?	decision	A) por moneda B) convertido. Recomiendo A	x"; _fre >/dev/null; rc2=$?
+{ [ $rc -ne 0 ] && [ $rc2 = 0 ]; } && ok "registro · lo que decide el usuario pasa solo con opciones y recomendación" || bad "registro: decisión sin recomendación rc=$rc (debía frenar), con ella rc=$rc2 (debía pasar)"
 # sonda · adaptador que lista NADA → error (no «todo auditado»)
 printf 'adaptador_listar_pruebas() { :; }\n' > "$RPDIR/vacio.sh"
 bash "$SONDA" --frenar --adaptador "$RPDIR/vacio.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
