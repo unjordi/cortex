@@ -9,8 +9,8 @@ es() { if [ "$2" = "$3" ]; then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); echo " 
 ID="aaaaaaaa-0000-4000-8000-$(printf '%012d' $$)"; NUBE="$T/nube"; mkdir -p "$NUBE" "$T/bin"
 # La misma carpeta con otras mayúsculas, como pasa entre una Mac y un Linux (donde el disco las distingue)
 [ -d "$T/NUBE" ] && otra=MiApp || otra=miapp
-REPO_uno="$T/Users/ana/code/MiApp"; REPO_dos="$T/home/ana/code/$otra"
-casa() { [ "$1" = uno ] && echo "$T/Users/ana" || echo "$T/home/ana"; }
+REPO_uno="$T/mac/ana/code/MiApp"; REPO_dos="$T/linux/ana/code/$otra"
+casa() { [ "$1" = uno ] && echo "$T/mac/ana" || echo "$T/linux/ana"; }
 repo() { [ "$1" = uno ] && echo "$REPO_uno" || echo "$REPO_dos"; }
 for m in uno dos; do
   h="$(casa $m)"; mkdir -p "$h/.local/bin" "$h/.claude/projects"; cp "$BRAIN"/../bin/session-*.js "$h/.local/bin/"

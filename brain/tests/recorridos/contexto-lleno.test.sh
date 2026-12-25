@@ -8,6 +8,10 @@ BRAIN="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "$T"' EXIT
 PASS=0; FAIL=0
 es() { if [ "$2" = "$3" ]; then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); echo "  ✗ $1: [$2] (esperaba [$3])"; fi; }
+if [ -n "${STAT_GNU:-}" ]; then   # el stat de Linux en una Mac: -c da el dato; -f imprime basura y sale 1
+  mkdir -p "$T/gnu"; printf '%s\n' '#!/bin/bash' '[ "$1" = -c ] || { echo "  File: x"; exit 1; }' 'f="${2//%Y/%m}"; f="${f//%s/%z}"; shift 2; exec /usr/bin/stat -f "$f" "$@"' > "$T/gnu/stat"
+  chmod +x "$T/gnu/stat"; export PATH="$T/gnu:$PATH"
+fi
 H="$T/casa"; R="$T/repo"; S="ses-$$"; TX="$T/tx.jsonl"; HILO="$R/.claude/memory/hilo-mental-actual.md"
 mkdir -p "$H/.claude" "$R/.claude/memory"; git -c init.defaultBranch=main init -q "$R"; git -C "$R" checkout -q -b feat/recorrido
 echo '{"model":"claude-opus-4-8"}' > "$H/.claude/settings.json"
@@ -59,4 +63,5 @@ persona "arregla el reporte"
 vuelta "primera vez" "Sigue: conectar el filtro de fechas del reporte"
 persona "ahora los totales"
 vuelta "segunda vez" "Sigue: sumar los totales por sucursal"
+if [ "$(uname)" = Darwin ] && [ -z "${STAT_GNU:-}" ]; then STAT_GNU=1 bash "$0" > "$T/gnu.out" 2>&1; es "con el stat de Linux, lo mismo" "$(cat "$T/gnu.out")" "PASS=$PASS FAIL=0"; fi
 echo "PASS=$PASS FAIL=$FAIL"; [ $FAIL -eq 0 ]
