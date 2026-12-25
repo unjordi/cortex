@@ -439,18 +439,35 @@ final class QuotaModel: ObservableObject {
     /// Whether the active account differs from the pinned one (account guard).
     var accountMismatch: Bool { snapshot?.account_mismatch ?? false }
 
-    /// Age of the snapshot in seconds, or nil if unknown/unparseable.
-    var ageSeconds: Double? {
-        guard let iso = snapshot?.updated_at,
-              let date = RelativeTime.parse(iso) else { return nil }
-        return -date.timeIntervalSinceNow
-    }
-
     /// ¿Alguna ventana (5h / semanal) YA pasó su reset? Si sí, el % cacheado es viejo (debería
     /// haber bajado) → conviene refrescar aunque el caché no haya llegado al piso de 5 min.
     var anyResetPassed: Bool {
         RelativeTime.isPast(snapshot?.five_hour?.resets_at)
             || RelativeTime.isPast(snapshot?.weekly?.resets_at)
+    }
+
+    /// Cuándo se pidió volver a iniciar sesión con el botón del widget (nil = no se ha pedido).
+    static var reloginPedido: Date?
+
+    /// ¿Toca volver a consultar? El piso de 5.5 min corre desde el último INTENTO (`fetched_at`), no desde la
+    /// última lectura buena: una lectura que falla conserva su `updated_at`, y contar desde ahí consultaba en
+    /// cada tick mientras durara la falla. Recién pedido el re-login se reintenta cada 30 s durante 10 min.
+    func tocaConsultar(ahora: Date = Date()) -> Bool {
+        guard let iso = snapshot?.fetched_at ?? snapshot?.updated_at, let d = RelativeTime.parse(iso) else { return false }
+        let edad = ahora.timeIntervalSince(d)
+        if edad > 330 { return true }
+        if snapshot?.stale == true {
+            guard let r = Self.reloginPedido else { return false }
+            return edad > 30 && ahora.timeIntervalSince(r) < 600
+        }
+        return anyResetPassed && edad > 60
+    }
+
+    /// ¿La cuenta activa es otra que la del último intento? Se compara con la del intento (`auth`): si la lectura
+    /// de la cuenta nueva falla, los números siguen siendo de la anterior y no hay que insistir en cada tick.
+    func cambioDeCuenta(activa: String?) -> Bool {
+        guard let activa else { return false }
+        return activa != (snapshot?.auth?.account_uuid ?? snapshot?.account_uuid)
     }
 
     /// Footer of the Límites tab (correo · ⟳ 5 min + al reset 5h · últ. act. hace: …).

@@ -1838,6 +1838,7 @@ public sealed class PopupForm : Form
     /// Mismo patrón de terminal que ResumeSession (wt.exe → cmd.exe). La cuenta se valida como email.
     private void Relogin()
     {
+        Ritmo.ReloginPedido = DateTimeOffset.UtcNow;
         string cmd = "claude auth login --claudeai";
         var acct = _svc.ReloginAccount;
         if (acct != null && System.Text.RegularExpressions.Regex.IsMatch(acct,

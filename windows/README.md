@@ -51,7 +51,7 @@ renders the tray icon + tooltip + popup.
 
 The cache files use the **same schema** the other platforms write, so a snapshot
 is inspectable and cross-platform-compatible. The 5-minute floor is preserved
-(fetch only fires when the cache is older than 5.5 min, or on demand), keeping the
+(fetch only fires 5.5 min after the last attempt — failed ones count too — or on demand), keeping the
 OAuth polling well under any abuse threshold.
 
 ## Data sources

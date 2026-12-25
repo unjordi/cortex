@@ -165,6 +165,35 @@ final class Updater: ObservableObject {
         updateAvailable = differs && newer
     }
 
+    /// Lo que corre el botón ⬆, desprendido (nohup: sobrevive a que la app se cierre). `checkout -B main
+    /// origin/main` alinea el clon aunque esté en otra rama o con commits locales; lo que haya sin commitear
+    /// queda en un stash. Si el fetch o el checkout fallan no se mata nada: la app sigue viva.
+    /// - Candado con PID, fuera de ~/.cortex: crearlo ahí adentro hacía existir ~/.cortex y el clon viejo ya no migraba.
+    /// - Solo el clon con el nombre viejo (~/.claude-brain) se muda a ~/.cortex; un clon propio se queda en su sitio.
+    /// - Mata al widget por `pgrep … | grep -vx $$`: un `pkill -f` se encontraría a sí mismo en su línea de comandos.
+    /// La prueba src/pruebas/boton-actualizar.test.sh corre este comando contra un origen local.
+    nonisolated static func comandoActualizar(clon: String) -> String {
+        let script = """
+        sleep 1
+        LK="$HOME/Library/Caches/cortex/.updating"; mkdir -p "${LK%/*}"
+        if ! mkdir "$LK" 2>/dev/null; then
+          if kill -0 "$(cat "$LK/pid" 2>/dev/null)" 2>/dev/null; then echo "update ya en curso — abortando el 2o"; exit 0; fi
+          rm -rf "$LK"; mkdir "$LK" || { echo "no pude tomar el lock"; exit 0; }
+        fi
+        echo $$ > "$LK/pid"; trap 'rm -rf "$LK"' EXIT
+        DIR=\(comillas(clon)); CANON="$HOME/.cortex"
+        [ "$DIR" = "$HOME/.claude-brain" ] && [ ! -e "$CANON" ] && mv "$DIR" "$CANON"
+        [ -d "$CANON/.git" ] && DIR="$CANON"
+        cd "$DIR" && git fetch origin --quiet || exit 1
+        git stash push -u -m pre-widget-update >/dev/null 2>&1 || true
+        git checkout -B main origin/main || exit 1
+        pgrep -f "Cortex Widget.app/Contents/MacOS/Cortex" 2>/dev/null | grep -vx $$ | xargs kill 2>/dev/null
+        bash "$DIR/macos/install.sh"
+        """
+        return "nohup bash -lc \(comillas(script)) >/tmp/cortex-update.log 2>&1 &"
+    }
+    private nonisolated static func comillas(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
     /// Jala lo último y reinstala TODO (widget + cerebro), luego relanza — `install.sh` COMPLETO, igual
     /// que el botón de Linux (SIN `--no-brain`): un botón = un one-stop, sin asimetría entre OS. Detacha
     /// el proceso (nohup) para que sobreviva a que la app se cierre, y sale para que install.sh abra la nueva.
@@ -174,48 +203,7 @@ final class Updater: ObservableObject {
             return
         }
         updating = true; message = nil
-        // Script DETACHADO (nohup → sobrevive a que la app se cierre). Solo si el fetch+alinear a
-        // origin/main tiene éxito: mata la instancia vieja y corre install.sh (que reconstruye y abre
-        // la nueva). `checkout -B main origin/main` (mismo patrón que bootstrap.sh:84) FUERZA-ALINEA
-        // el clon a origin/main, descartando cualquier rama leftover o commit local — este clon es un
-        // artefacto de infraestructura, no un checkout de desarrollo del usuario; antes, `merge --ff-only`
-        // fallaba PARA SIEMPRE si el clon quedaba en una rama leftover o con commits locales, dejando el
-        // botón ⬆ "sin completar" sin diagnóstico. Si el fetch/checkout fallan (p. ej. sin red), NO mata
-        // nada y la app sigue viva → sin riesgo de quedarte sin widget. El kill del widget va justo antes
-        // de reinstalar, no a ciegas.
-        // NO usar `pkill -f 'Cortex…'`: la cmdline de ESTE bash CONTIENE ese patrón (es el argumento) → un
-        // `pkill -f` se AUTO-ENVÍA SIGTERM (footgun documentado: "pkill -f puede auto-matarse si el patrón
-        // aparece en su cmdline"). Es un race (el fork de install.sh suele ganar y sobrevive como huérfano),
-        // pero la ventana existe. En su lugar: `pgrep -f … | grep -vx $$ | xargs kill` → excluye el PID
-        // propio ($$) de la lista, mata SOLO el widget vivo, nunca este script.
-        // LOCK PID-AWARE: `mkdir $LK` es el mutex anti-doble-⬆; si ya existe, lee `$LK/pid` y solo aborta
-        // si ESE proceso sigue vivo (`kill -0`). Un lock huérfano de un crash/kill-9 anterior (cuyo trap no
-        // corrió) se detecta stale y se recicla → el botón ⬆ NO queda muerto para siempre. El trap borra el
-        // dir COMPLETO (`rm -rf`, no `rmdir`: ahora contiene el pid).
-        // STASH ANTES DEL checkout -B (mismo patrón que bootstrap.sh): si el dev tenía cambios en el clon,
-        // el `checkout -B` los descartaría — el stash los preserva (GUPD reconoce "desarrollas en el clon").
-        // MIGRACIÓN DEL CLON (rename claude-brain→cortex): si el clon vive bajo el nombre VIEJO y ~/.cortex
-        // aún no existe, lo renombra ANTES de actualizar → el nombre canónico queda y el próximo update lo
-        // halla directo (sin depender del fallback).
-        // OJO — NO quites los \$ de SRC/DST/DIR: `inner` viaja DENTRO de las comillas DOBLES del
-        // `bash -lc "\(inner)"` EXTERNO (cmd), así que el \ es lo único que impide que el shell EXTERNO
-        // expanda esas vars a VACÍO (aún no existen ahí) antes de que corra el bash INTERNO. Sin el \:
-        // `cd` queda pelón → $HOME → `git fetch` fuera de todo repo → "fatal: not a git repository", y el
-        // botón ⬆ nunca converge. Con \$ las expande el bash INTERNO, que es donde se asignan.
-        let canonical = FileManager.default.homeDirectoryForCurrentUser.path + "/.cortex"
-        let inner = "sleep 1; mkdir -p \\$HOME/.cortex 2>/dev/null; LK=\\$HOME/.cortex/.updating; "
-            + "if ! mkdir \\$LK 2>/dev/null; then P=\\$(cat \\$LK/pid 2>/dev/null); "
-            + "if kill -0 \\$P 2>/dev/null; then echo 'update ya en curso — abortando el 2o'; exit 0; "
-            + "else rm -rf \\$LK 2>/dev/null; mkdir \\$LK 2>/dev/null || { echo 'no pude tomar el lock'; exit 0; }; fi; fi; "
-            + "echo \\$\\$ > \\$LK/pid; trap 'rm -rf \\$LK 2>/dev/null' EXIT; "
-            + "SRC='\(repoPath)'; DST='\(canonical)'; "
-            + "[ \\$SRC != \\$DST ] && [ -d \\$SRC ] && [ ! -e \\$DST ] && mv \\$SRC \\$DST; "
-            + "DIR=\\$DST; [ -d \\$DIR/.git ] || DIR=\\$SRC; "
-            + "cd \\$DIR && git fetch origin --quiet "
-            + "&& { git stash push -u -m pre-widget-update >/dev/null 2>&1 || true; } "
-            + "&& git checkout -B main origin/main "
-            + "&& { pgrep -f 'Cortex Widget.app/Contents/MacOS/Cortex' 2>/dev/null | grep -vx \\$\\$ | xargs kill 2>/dev/null; bash \\$DIR/macos/install.sh; }"
-        let cmd = "nohup bash -lc \"\(inner)\" >/tmp/cortex-update.log 2>&1 &"
+        let cmd = Self.comandoActualizar(clon: repoPath)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = ["-lc", cmd]

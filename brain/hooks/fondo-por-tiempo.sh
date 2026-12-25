@@ -9,8 +9,9 @@ ms="${CLAUDE_FONDO_MS:-15000}"
 case "$ms" in ''|*[!0-9]*) ms=15000 ;; esac
 def="${BASH_DEFAULT_TIMEOUT_MS:-120000}"
 case "$def" in ''|*[!0-9]*) def=120000 ;; esac
-jq -c --argjson ms "$ms" --argjson def "$def" '
+# $pred y no $def: `def` es palabra reservada y jq 1.6 (Debian, Ubuntu) no compila el programa.
+jq -c --argjson ms "$ms" --argjson pred "$def" '
   .tool_input as $t
-  | if ($t.run_in_background // false) or (($t.timeout // $def) <= $ms) then empty
+  | if ($t.run_in_background // false) or (($t.timeout // $pred) <= $ms) then empty
     else {hookSpecificOutput:{hookEventName:"PreToolUse", updatedInput:($t + {timeout:$ms})}} end' 2>/dev/null
 exit 0

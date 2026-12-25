@@ -181,7 +181,7 @@ pwsh -File brain\install-brain.ps1          # Windows (delega en bash brain/inst
 # Desinstalar (idempotente; inverso EXACTO del instalador)
 bash brain/uninstall-brain.sh
 ./uninstall.sh              # widget + cerebro
-./uninstall.sh --no-brain   # solo el widget, deja el cerebro
+./uninstall.sh --no-brain   # solo el widget, deja el cerebro (y claude-session: lo usa el respaldo de masters)
 ```
 
 `uninstall-brain.sh` quita los hooks globales, `agentes-costo.json`, la skill y el bloque de normas

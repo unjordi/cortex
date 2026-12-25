@@ -13,7 +13,6 @@ internal static class Program
     private const string AppName = "Cortex";   // exe + nombre del valor de autostart
     private const string OldAppName = "ClaudeQuota"; // migración: limpiar el autostart viejo
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const double StaleThreshold = 330; // 5.5 min, matches the mac port
 
     [STAThread]
     private static void Main(string[] args)
@@ -96,7 +95,7 @@ internal static class Program
 
         public TrayContext()
         {
-            _popup = new PopupForm(_svc, () => RunFetch(force: true), ExitApp);
+            _popup = new PopupForm(_svc, () => RunFetch(), ExitApp);
 
             // Abrir la app a mano RESTAURA el autostart que ⏻ quitó para sobrevivir el reinicio (apagado = Run
             // key fuera). La marca dice que ⏻ lo apagó con el autostart activo; al abrir se re-activa y se borra.
@@ -118,7 +117,7 @@ internal static class Program
             RedrawIcon();
 
             // First real fetch shortly after launch (off the UI thread).
-            RunFetch(force: true);
+            RunFetch();
 
             _timer = new System.Windows.Forms.Timer { Interval = 10_000 };
             _timer.Tick += (_, _) => Poll();
@@ -129,8 +128,8 @@ internal static class Program
         {
             _svc.Reload();
             RedrawIcon();
-            if (ShouldRefetch) RunFetch(force: true);
-            // Cambio de CUENTA: cada 30s compara la cuenta activa (~/.claude.json) con la del snapshot; si
+            if (Ritmo.TocaConsultar(_svc.Snapshot, DateTimeOffset.UtcNow)) RunFetch();
+            // Cambio de CUENTA: cada 30s compara la cuenta activa (~/.claude.json) con la del último intento; si
             // difiere → refetch (el guard `_fetching` de RunFetch evita solapes). Un cambio de cuenta no es
             // "stale" ni "reset pasado" → sin esto el widget mostraba la cuota de la cuenta anterior hasta
             // 5.5 min. unjordi: "no hace falta que sea tan ansioso" → 30s. Espeja refresh() de AppDelegate.swift.
@@ -138,22 +137,13 @@ internal static class Program
             {
                 _lastAccountCheck = DateTime.UtcNow;
                 var active = _svc.ActiveAccountUuid();
-                if (!string.IsNullOrEmpty(active) && active != _svc.Snapshot?.AccountUuid) RunFetch(force: true);
+                if (Ritmo.CambioDeCuenta(_svc.Snapshot, active)) RunFetch();
             }
         }
 
-        // Refresca si el caché superó el piso de 5.5 min, O si una ventana YA pasó su reset (el %
-        // cacheado quedó viejo) y el caché tiene >60s — así el 100% no se queda pegado tras el reset.
-        // El >60s acota el disparo por-reset (no cada tick de 10s); el guard `_fetching` de RunFetch
-        // evita fetches solapados.
-        private bool ShouldRefetch =>
-            _svc.AgeSeconds is double age &&
-            (age > StaleThreshold || (_svc.AnyResetPassed && age > 60));
-
-        private async void RunFetch(bool force)
+        private async void RunFetch()
         {
             if (_fetching) return;
-            if (!force && _svc.AgeSeconds is double age && age <= StaleThreshold) return;
             _fetching = true;
             try { await Task.Run(() => _svc.FetchAsync()); }
             catch { /* keep last good snapshot */ }
@@ -192,7 +182,7 @@ internal static class Program
             if (_popup.Visible) { _popup.Hide(); return; }
 
             _svc.Reload();
-            if (ShouldRefetch) RunFetch(force: true);
+            if (Ritmo.TocaConsultar(_svc.Snapshot, DateTimeOffset.UtcNow)) RunFetch();
             _popup.RefreshData();
             PositionPopup();
             _popup.Show();
@@ -212,7 +202,7 @@ internal static class Program
         private ContextMenuStrip BuildMenu()
         {
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Actualizar ahora", null, (_, _) => RunFetch(force: true));
+            menu.Items.Add("Actualizar ahora", null, (_, _) => RunFetch());
 
             var auto = new ToolStripMenuItem("Iniciar con Windows")
             {
@@ -227,10 +217,10 @@ internal static class Program
             // Account guard: pin the active account so a silent flip (the shared
             // credential slot switching identities) shows a ⚠ instead of wrong data.
             var pin = new ToolStripMenuItem("Fijar esta cuenta");
-            pin.Click += (_, _) => { PinCurrentAccount(); RunFetch(force: true); };
+            pin.Click += (_, _) => { PinCurrentAccount(); RunFetch(); };
             menu.Items.Add(pin);
             var unpin = new ToolStripMenuItem("Quitar cuenta fijada");
-            unpin.Click += (_, _) => { UnpinAccount(); RunFetch(force: true); };
+            unpin.Click += (_, _) => { UnpinAccount(); RunFetch(); };
             menu.Items.Add(unpin);
             menu.Opening += (_, _) =>
             {
