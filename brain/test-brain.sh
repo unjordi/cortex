@@ -8178,6 +8178,12 @@ hout="$(CLAUDE_CONFIG_DIR="$HHOME/.claude" TMPDIR="$HTMP" bash "$HRESIDUO" resid
 [ -f "$HTMP/otro-archivo-cualquiera" ] && ok "h: un archivo cualquiera de \$TMPDIR (fuera del patrón acg-mrdest-*) NUNCA se toca" || bad "h: ¡borró un archivo de TMPDIR fuera de su patrón!"
 printf '%s' "$hout" | grep -qE '^limpiar-residuo: [0-9]+ elemento' && ok "h: imprime el resumen final (elementos + KB liberados)" || bad "h: no imprimió el resumen; got: $hout"
 
+# el ensayo cuenta cada archivo una vez (un .worktrees.log casa con dos patrones)
+: > "$HHOME/.claude/memory/.barrer-ramas/3.worktrees.log"; _old 90 "$HHOME/.claude/memory/.barrer-ramas/3.worktrees.log"
+o="$(CLAUDE_CONFIG_DIR="$HHOME/.claude" TMPDIR="$HTMP" bash "$HRESIDUO" residuo --dry-run 2>&1)"
+printf '%s' "$o" | grep -q ': 1 elemento(s)' && ok "h: --dry-run cuenta cada archivo una sola vez" || bad "h: --dry-run contó de más: $(printf '%s' "$o" | tail -1)"
+rm -f "$HHOME/.claude/memory/.barrer-ramas/3.worktrees.log"
+
 # umbral configurable por flag: con --dias-backups=99999 ni el backup de 120d (que SÍ se barre por default) es candidato
 : > "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl" 2>/dev/null   # re-crea el que la corrida real ya barrió, para probar el flag aislado
 _old 120 "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl"
@@ -8776,6 +8782,9 @@ git -C "$TIERSHOME" init -q >/dev/null 2>&1   # repo git: sesion-inicio solo iny
 # corrida larga puede dejar el cwd de test-brain borrado por un mktemp previo → el `bash` abortaría con getcwd.
 si_run="$( cd "$TIERSHOME" && printf '%s' '{"source":"startup"}' | HOME="$TIERSHOME" CLAUDE_PROJECT_DIR="$TIERSHOME" bash "$HOOKS/sesion-inicio.sh" 2>&1)"
 [ -n "$si_run" ] && ok "tiers: sesion-inicio — DENTRO de un repo git CORRE (inyecta contexto)" || bad "tiers: sesion-inicio no corrió dentro de un repo git"
+git -C "$TIERSHOME" symbolic-ref HEAD refs/heads/feat/nueva
+( cd "$TIERSHOME" && printf '%s' '{"source":"startup"}' | HOME="$TIERSHOME" CLAUDE_PROJECT_DIR="$TIERSHOME" bash "$HOOKS/sesion-inicio.sh" 2>/dev/null ) | jq -r '.hookSpecificOutput.additionalContext' | grep -qx 'Rama actual: feat/nueva.' \
+  && ok "tiers: sesion-inicio nombra la rama también en un repo sin commits" || bad "tiers: sesion-inicio no nombró la rama de un repo sin commits"
 rm -rf "$TIERSHOME"
 # (B2) FUERA de un repo git (carpeta cualquiera: ~, Downloads, Juegos…) → CALLA (rc 0, sin inyección del
 # bloque del repo). Como hook global corre en TODA sesión, no solo en un repo.
