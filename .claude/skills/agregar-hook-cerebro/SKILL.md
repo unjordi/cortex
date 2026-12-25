@@ -29,11 +29,10 @@ Estilo de la casa (mira `no-bypass-deploy.sh` / `entorno-maquina-guard.sh` como 
   `.claude/` de cada repo; se carga solo si la sesión INICIA ahí). Los global se cablean abajo.
 
 ## 2. Cablea (idempotente) — `brain/install-brain.sh` + `brain/uninstall-brain.sh`
-- `install-brain.sh`: añade el basename a `GLOBAL_HOOKS` y una línea
-  `register_hook <PreToolUse|PostToolUse|Stop|…> <Bash|Task> 'bash "$HOME/.claude/hooks/<n>.sh"' '<n>'`
-  (respeta el evento/matcher correcto). Actualiza el `echo` resumen.
-- `uninstall-brain.sh`: añade el basename a `GLOBAL_HOOKS` **y** al regex `BRAIN_PAT` (des-cableado del
-  settings.json por `jq`).
+- `brain/hooks/MANIFEST`: su línea `<nombre> global hook`. De ahí sale qué se instala y qué se cablea.
+- `install-brain.sh`: su evento y matcher en `ev_de()` (p. ej. `<nombre>) echo "PreToolUse|Bash" ;;`). Sin él,
+  el instalador termina con error.
+- `uninstall-brain.sh`: nada; borra y des-cablea lo que diga el `MANIFEST`.
 
 ## 3. Prueba — `brain/test-brain.sh`
 - `bash -n` de todos los hooks ya corre por glob (auto). Suma una prueba **funcional** del comportamiento
