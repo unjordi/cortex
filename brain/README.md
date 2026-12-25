@@ -151,6 +151,7 @@ nada (la próxima vez vuelve a preguntar). Sin `jq` o sin snapshot fresco → se
 
 ```sh
 bash brain/test-brain.sh      # o: just test-brain
+bash brain/tests/suite-debian.sh   # la misma suite en Debian (mawk, jq 1.6, stat de GNU): antes de cada release
 ```
 
 `test-brain.sh` NO toca tu `~/.claude`: corre todo contra un `$HOME` FALSO aislado (`mktemp`, se borra

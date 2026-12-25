@@ -13,14 +13,17 @@ adaptador_listar_proyectos() {
   printf 'test-brain\tbash %s\t%s\t0\n' "$_TB" 'brain/test-brain.sh brain/hooks/*.sh brain/skills/*/*.sh'
 }
 
-# Cada `ok "<desc>"` / `bad "<desc>"` → una prueba: nombre = la descripción, huella = sha256 de la línea.
-# UN solo proceso (perl + Digest::SHA) para no forkear un shasum por línea (la suite tiene ~1500 asertos).
+# Una prueba = un `bad "<desc>"` (cada aserto tiene exactamente uno; su `ok` puede ir en otro renglón).
+# Huella = sha256 del PÁRRAFO completo (entre líneas en blanco) + la descripción: cubre el escenario que lo
+# arma y los casos que llaman a un helper después de definirlo. Cambiar algo del párrafo caduca sus filas.
 adaptador_listar_pruebas() {
-  perl -MDigest::SHA=sha256_hex -ne '
-    next if /\b(?:ok|bad)\(\)/;                 # salta la definición de las funciones ok()/bad()
-    next unless /(?:ok|bad)\s+"([^"]*)"/;
-    my $desc = $1; next unless length $desc;
-    (my $line = $_) =~ s/\r?\n$//;
-    print sha256_hex($line), "\t", $desc, "\n";
+  perl -MDigest::SHA=sha256_hex -00 -ne '
+    my $blk = $_;
+    for my $l (split /\n/, $blk) {
+      next if $l =~ /^\s*#/ || $l =~ /\b(?:ok|bad)\(\)/;
+      while ($l =~ /(?:^|[^A-Za-z_])bad\s+"((?:[^"\\]|\\.)*)"/g) {
+        print sha256_hex($blk . "\0" . $1), "\t", $1, "\n" if length $1;
+      }
+    }
   ' "$_TB"
 }

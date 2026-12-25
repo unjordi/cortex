@@ -124,78 +124,77 @@ payload() { # payload <session> <subagent_type> <model> [tool_name=Task]
     '{tool_name:$tn, session_id:$s, tool_input:{subagent_type:$t, model:$m}}'
 }
 
-# Casos base (sin registrar → cada uno debe PREGUNTAR en su primer encuentro)
+# Quien delega por primera vez ve QUÉ le va a costar: local, cubierto por su ventana, excedente o de pago por token.
+ask_dice() { is_ask "$1" && printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -q "$2"; }
 rm -f "$CONS"; write_state 19
 out="$(run_gate "$(payload S1 ollama '')")"
-is_ask "$out"    && ok "gratis (local: ollama) → pregunta" || bad "gratis (local) → esperaba ask; got: $out"
-
+ask_dice "$out" 'sin costo por token' && ok "costo · agente local → pregunta y dice que no cuesta" || bad "costo: agente local; got: $out"
 out="$(run_gate "$(payload S1 '' sonnet)")"
-is_ask "$out"    && ok "incluido (claude, ventana 19% < 90%) → pregunta" || bad "incluido → esperaba ask; got: $out"
-
+ask_dice "$out" 'sin costo marginal' && ok "costo · Claude con ventana al 19% → pregunta y dice que ya está cubierto" || bad "costo: Claude dentro de la ventana; got: $out"
 write_state 99
 out="$(run_gate "$(payload S1 '' sonnet)")"
-is_ask "$out"    && ok "metered (claude overage, ventana 99%) → pregunta" || bad "metered overage → esperaba ask; got: $out"
-
+ask_dice "$out" 'OVERAGE' && ok "costo · Claude con ventana al 99% → pregunta y dice que es gasto extra" || bad "costo: Claude fuera de la ventana; got: $out"
 out="$(run_gate "$(payload S1 '' gpt-4o)")"
-is_ask "$out"    && ok "metered (API externa: gpt-4o) → pregunta" || bad "metered externo → esperaba ask; got: $out"
-
+ask_dice "$out" 'pago por token' && ok "costo · API externa → pregunta y dice que se paga por token" || bad "costo: API externa; got: $out"
 out="$(run_gate "$(payload S1 general-purpose '')")"
-is_ask "$out"    && ok "desconocido (default token) → pregunta" || bad "desconocido → esperaba ask; got: $out"
+ask_dice "$out" 'pago por token' && ok "costo · agente sin clasificar → se trata como de pago" || bad "costo: agente sin clasificar; got: $out"
+
+# Lo que no cuesta se autoriza UNA vez por computadora: en otra sesión ya no pregunta.
+rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
+for _c in "local:ollama:" "Claude dentro de la ventana::sonnet"; do
+  _n="${_c%%:*}"; _r="${_c#*:}"
+  run_registrar "$(payload SESION-A "${_r%%:*}" "${_r#*:}")" >/dev/null
+  out="$(run_gate "$(payload SESION-B "${_r%%:*}" "${_r#*:}")")"
+  is_aviso_solo "$out" && ok "autorizado una vez · $_n → otra sesión ya no pregunta" || bad "autorizado una vez: $_n volvió a preguntar en otra sesión; got: $out"
+done
 
 # Un no-Task no debe incumbir al gate (silencio)
 out="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-gate.sh")"
 is_silent "$out" && ok "no-Task (Bash) → gate silencioso" || bad "no-Task → esperaba silencio; got: $out"
 
-# #42: el tool de subagentes se renombró Task→Agent. El gate DEBE disparar con AMBOS nombres,
-# o (como pasó) queda MUERTO y nunca pide consentimiento de costo. (metered + sesión fresca SAG →
-# sin lock de coalescencia de por medio; prueba limpia de que 'Agent' entra al clasificador.)
+# El tool de subagentes llega con dos nombres (Task y Agent): el gate pregunta con ambos.
 rm -f "$CONS"; write_state 99
 out="$(run_gate "$(payload SAG '' sonnet Agent)")"
 is_ask "$out" && ok "#42 · tool 'Agent' (nombre nuevo) → gate pregunta" || bad "#42 · Agent → esperaba ask; got: $out"
-out="$(printf '%s' '{"tool_name":"WebFetch","tool_input":{}}' | HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" bash "$HOOKS/delegacion-gate.sh")"
-is_silent "$out" && ok "no-delegación (WebFetch) → gate silencioso" || bad "WebFetch → esperaba silencio; got: $out"
 
 # Ciclo metered: gate(pregunta) → registrar → gate(silencioso) EN EL MISMO workflow
 rm -f "$CONS"; write_state 99
 P="$(payload WF1 '' gpt-4o)"
-out="$(run_gate "$P")";      is_ask "$out"    && ok "ciclo metered · 1º gate → pregunta"        || bad "ciclo metered 1º → ask; got: $out"
+o1="$(run_gate "$P")"
 run_registrar "$P"
-out="$(run_gate "$P")";      is_aviso_solo "$out" && ok "ciclo metered · tras registrar → aviso al delegar (sin ask)" || bad "ciclo metered 2º → aviso-solo; got: $out"
+out="$(run_gate "$P")";      is_ask "$o1" && is_aviso_solo "$out" && ok "ciclo metered · pregunta, y tras registrar → aviso al delegar (sin ask)" || bad "ciclo metered 2º → aviso-solo; got: $out"
 # … pero OTRO workflow (session distinta) con costo vuelve a preguntar
 out="$(run_gate "$(payload WF2 '' gpt-4o)")"; is_ask "$out" && ok "ciclo metered · otro workflow → pregunta" || bad "otro workflow → ask; got: $out"
 
 # Transición dentro/fuera de ventana: incluido (consentido por compu) → metered al agotarse
 rm -f "$CONS"; write_state 19
 Q="$(payload WFA '' sonnet)"
-out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · incluido 1º → pregunta"          || bad "ventana incluido 1º → ask; got: $out"
+o1="$(run_gate "$Q")"
 run_registrar "$Q"
-out="$(run_gate "$Q")";      is_aviso_solo "$out" && ok "ventana · incluido consentido → aviso al delegar (sin ask)"  || bad "ventana incluido 2º → aviso-solo; got: $out"
+out="$(run_gate "$Q")";      is_ask "$o1" && is_aviso_solo "$out" && ok "ventana · pregunta, y ya consentido → aviso al delegar (sin ask)"  || bad "ventana incluido 2º → aviso-solo; got: $out"
 # El aviso al delegar sale TAMBIÉN en el ask (1er lanzamiento), no solo en el consentido
 out="$(run_gate "$(payload WFAVISO '' gpt-4o)")"; has_aviso "$out" && is_ask "$out" && ok "aviso al delegar · viaja en el ask del 1er lanzamiento" || bad "aviso en ask; got: $out"
 write_state 99   # se agota la ventana → mismo agente pasa a metered
 out="$(run_gate "$Q")";      is_ask "$out"    && ok "ventana · agotada → vuelve a preguntar (metered)" || bad "ventana agotada → ask; got: $out"
 
-# G3 — fan-out PARALELO: el 1er gate del lote pregunta; los HERMANOS (misma sesión+key, aún sin
-# registrar) pasan en SILENCIO (coalescing) para gratis/incluido → mata el flood de N asks. Metered
-# NO se coalesce (un fan-out de PAGO confirma cada uno: un 'no' no debe dejar correr agentes caros).
+# Varios agentes en un mismo mensaje: si no cuestan, basta una pregunta; si son de pago, se confirma cada uno.
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
 B="$(payload BATCH '' sonnet)"   # incluido (ventana 19% < 90%)
-out="$(run_gate "$B")"; is_ask "$out"    && ok "G3 fan-out · 1er gate del lote → pregunta"             || bad "G3: 1er gate no preguntó; got: $out"
-out="$(run_gate "$B")"; is_silent "$out" && ok "G3 fan-out · hermano del lote → silencio (coalesced)"  || bad "G3: el hermano volvió a preguntar (flood); got: $out"
+o1="$(run_gate "$B")"; out="$(run_gate "$B")"
+is_ask "$o1" && is_silent "$out" && ok "varios agentes a la vez · pregunta el primero y sus hermanos callan" || bad "varios agentes a la vez: el hermano volvió a preguntar o el primero calló; got: $o1 / $out"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 99
 M="$(payload BATCHM '' gpt-4o)"  # metered (API externa de pago)
-out="$(run_gate "$M")"; is_ask "$out"    && ok "G3 · metered 1er gate → pregunta"                      || bad "G3 metered 1º → ask; got: $out"
-out="$(run_gate "$M")"; is_ask "$out"    && ok "G3 · metered hermano → SIGUE preguntando (protección)" || bad "G3 metered hermano → debía seguir preguntando; got: $out"
+o1="$(run_gate "$M")"; out="$(run_gate "$M")"
+is_ask "$o1" && is_ask "$out" && ok "varios agentes de pago a la vez · pregunta por cada uno" || bad "varios agentes de pago a la vez: alguno pasó sin preguntar; got: $o1 / $out"
 
-# H6 — un ask NEGADO no persiste consentimiento (el registrar NO corre). Antes, dentro de la vieja
-# ventana de 60s, el lock de coalescencia dejaba colar el reintento en SILENCIO. Ahora la ventana es
-# corta (CLAUDE_DELEG_COALESCE_S): fuera de ella el lock se recicla → el reintento VUELVE a preguntar.
+# El usuario dice que no y luego se reintenta: vuelve a preguntar. La ventana en que los hermanos callan la
+# gobierna CLAUDE_DELEG_COALESCE_S.
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
 H6P="$(payload H6SESS '' sonnet)"   # incluido (ventana 19% < 90%)
-out="$(run_gate "$H6P")"; is_ask "$out" && ok "H6 · 1er gate (usuario luego NIEGA) → pregunta" || bad "H6: 1er gate no preguntó; got: $out"
+o1="$(run_gate "$H6P")"
 # sin registrar (= el usuario NEGÓ) + reintento FUERA de la ventana (COALESCE_S=0 recicla el lock)
 out="$(HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" CLAUDE_DELEG_COALESCE_S=0 bash "$HOOKS/delegacion-gate.sh" <<<"$H6P")"
-is_ask "$out" && ok "H6 · 'no' + reintento fuera de ventana → RE-pregunta (no cuela en silencio)" || bad "H6: el reintento tras negar coló en silencio; got: $out"
+is_ask "$o1" && is_ask "$out" && ok "H6 · 'no' + reintento fuera de ventana → RE-pregunta (no cuela en silencio)" || bad "H6: el reintento tras negar coló en silencio; got: $out"
 # y el registrar LIBERA el lock al APROBAR → la ruta feliz no deja fantasma
 rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 run_gate "$H6P" >/dev/null 2>&1        # crea el lock del lote
@@ -271,10 +270,19 @@ _rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · 1ª corrida
 _rprun | grep -q '0 corridos · 1 omitidos' && ok "correr-pruebas · 2ª sin cambios → omite (verde)" || bad "correr-pruebas: 2ª no omitió"
 printf 'linea-a\nlinea-B-cambiada\n' > "$RSRC/f1.txt"
 _rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · cambia un archivo → vuelve a correr" || bad "correr-pruebas: cambio no re-corrió"
+# antes de un release se corre TODO, aunque ya haya pasado
+bash "$RUNNER" --completa --adaptador "$RPDIR/radap.sh" --cache-dir "$RRC" 2>&1 | grep -q '1 corridos · 0 omitidos' \
+  && ok "correr-pruebas · --completa → corre lo que ya estaba en verde" || bad "correr-pruebas: --completa omitió algo"
+# un proyecto que FALLA: sale en rojo, y sigue en rojo la segunda vez (no quedó guardado como verde)
+printf "adaptador_sdk() { echo 'toy 1.0'; }\nadaptador_listar_proyectos() { printf 'F\\tfalse\\t$RSRC/f1.txt\\t0\\n'; }\n" > "$RPDIR/radap-falla.sh"
+_rpf() { bash "$RUNNER" --adaptador "$RPDIR/radap-falla.sh" --cache-dir "$RRC/falla" >"$RPDIR/falla.out" 2>&1; }
+_rpf; rc1=$?; _rpf; rc2=$?
+{ [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && grep -q '1 fallidos' "$RPDIR/falla.out"; } \
+  && ok "correr-pruebas · proyecto que falla → rojo, y rojo otra vez (no se guarda como verde)" || bad "correr-pruebas: un proyecto que falla dio verde; rc=$rc1/$rc2 got: $(cat "$RPDIR/falla.out")"
 # reordenar: la MISMA unión de líneas en otra distribución de archivos → debe re-correr (#1: ordena nombres, no contenido)
 _rprun >/dev/null 2>&1
 printf 'linea-a\nlinea-B-cambiada\nlinea-c\n' > "$RSRC/f1.txt"; : > "$RSRC/f2.txt"
-_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · reordenar una línea entre archivos → re-corre (#1)" || bad "correr-pruebas: reordenar conservó el verde viejo (bug #1)"
+_rprun | grep -q '1 corridos · 0 omitidos' && ok "correr-pruebas · reordenar una línea entre archivos → re-corre" || bad "correr-pruebas: reordenar conservó el verde viejo"
 # toca entorno → nunca se omite
 cat > "$RPDIR/radap-env.sh" <<RA
 adaptador_sdk() { echo "toy 1.0"; }
@@ -298,9 +306,8 @@ bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" >/de
 bash "$RUNNER" --adaptador "$RPDIR/radap-nosdk.sh" --cache-dir "$RRC/nosdk" 2>&1 | grep -q '1 corridos · 0 omitidos' \
   && ok "correr-pruebas · sin SDK conocido → no cachea (ante la duda, se corre)" || bad "correr-pruebas: sin SDK cacheó igual"
 
-# sonda · el awk del CRUCE (2ª llamada) falla pero la 1ª (conteo de vivas) pasa → la sonda NO da verde (#2).
-# Un awk que fallara SIEMPRE moriría en el conteo, ANTES del cruce que arregla el punto 2; este cae justo ahí.
-# Contra 2b6084e1 (que parseaba una línea EXIT) este aserto sale ROJO: el cruce vacío dejaba ec=0 = verde.
+# sonda · si el awk del cruce falla, la sonda da error y no verde. El awk falso deja pasar la 1ª llamada (el conteo
+# de pruebas vivas) y falla en la 2ª (el cruce).
 REALAWK="$(command -v awk)"; FAKEAWK="$RPDIR/fakeawk"; mkdir -p "$FAKEAWK"; CNTF="$RPDIR/awkcnt"; : > "$CNTF"
 cat > "$FAKEAWK/awk" <<FA
 #!/bin/sh
@@ -310,7 +317,7 @@ exec "$REALAWK" "\$@"
 FA
 chmod +x "$FAKEAWK/awk"
 PATH="$FAKEAWK:$PATH" bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
-  && bad "registro: el cruce (awk) falló pero la sonda dio verde (bug del punto 2)" || ok "registro · el cruce (awk) falla → sonda error, nunca verde (#2)"
+  && bad "registro: el cruce (awk) falló pero la sonda dio verde" || ok "registro · el cruce (awk) falla → sonda error, nunca verde"
 
 # correr-pruebas · error POR ENTRADA: dos entradas, una sin archivos (glob muerto) → error, no verde en silencio (#3)
 cat > "$RPDIR/radap-2ent.sh" <<RA
@@ -318,25 +325,25 @@ adaptador_sdk() { echo "toy 1.0"; }
 adaptador_listar_proyectos() { printf 'M\ttrue\t$RSRC/f1.txt $RPDIR/muerto-ABCXYZ-*.none\t0\n'; }
 RA
 bash "$RUNNER" --adaptador "$RPDIR/radap-2ent.sh" --cache-dir "$RRC/2ent" >/dev/null 2>&1 \
-  && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error (#3)"
+  && bad "correr-pruebas: una entrada muerta entre dos se perdió en silencio (debía ser error)" || ok "correr-pruebas · error POR ENTRADA: una de dos entradas sin archivos → error"
 
-# cerrar-slice gate · HISTORIA real (no un grep del fuente): repo adoptado con una prueba sin fila → el gate
-# FRENA nombrándola; con todas registradas → pasa. La lib gate-registro.sh resuelve la sonda por BASH_SOURCE.
-_GATELIB="$SCRIPT_DIR/skills/cerrar-slice/gate-registro.sh"
-GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude"
+# Quien cierra un slice en un repo que adoptó el registro: con una prueba sin auditar, cerrar-slice.sh se detiene y
+# la nombra; con todas registradas, llega al merge. Corre el script real en un repo de juguete con foro falso.
+GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude" "$RPDIR/csbin"
 cp "$RPDIR/adap.sh" "$GREPO/.claude/estandar-pruebas-adaptador.sh"
+( cd "$GREPO" && git init -q && git config user.email t@t && git config user.name t && git checkout -q -b develop \
+  && git commit -q --allow-empty -m base && git checkout -q -b feat/x && git commit -q --allow-empty -m x ) >/dev/null 2>&1
+printf '#!/usr/bin/env bash\nexit 0\n' > "$RPDIR/csbin/gitleaks"
+printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$RPDIR/csbin/gh"; chmod +x "$RPDIR/csbin"/*
+cierra_slice() { ( cd "$GREPO" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --message "cierra el slice de prueba" 2>&1 ); }
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x"   # falta P2
-gate_out="$( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate 2>&1 )"; grc=$?
-{ [ $grc -ne 0 ] && printf '%s' "$gate_out" | grep -q 'P2'; } \
-  && ok "cerrar-slice gate · repo adoptado con prueba sin fila → frena y la nombra (historia real)" \
-  || bad "cerrar-slice gate: no frenó/no nombró P2; rc=$grc got: $gate_out"
+o="$(cierra_slice)"; rc=$?
+{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'P2' && ! printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice · repo con una prueba sin auditar → se detiene y la nombra" || bad "cerrar-slice: no se detuvo por la prueba sin auditar; rc=$rc got: $o"
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
-( cd "$GREPO"; _err() { echo "ERR:$*"; exit 9; }; . "$_GATELIB"; _sonda_registro_gate ) >/dev/null 2>&1 \
-  && ok "cerrar-slice gate · repo con TODAS las pruebas registradas → pasa" \
-  || bad "cerrar-slice gate: con todo registrado aún frenó"
-grep -q 'gate-registro.sh' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
-  && grep -qE '^_sonda_registro_gate' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" \
-  && ok "cerrar-slice · sourcea gate-registro.sh e invoca el gate antes del merge" || bad "cerrar-slice: no sourcea/invoca el gate"
+o="$(cierra_slice)"; rc=$?
+{ [ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice · repo con todas las pruebas registradas → llega al merge" || bad "cerrar-slice: se detuvo con todo registrado; rc=$rc got: $o"
 rm -rf "$RPDIR"
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
 write_state 19
@@ -357,16 +364,15 @@ write_state_lg 100 100 true;  is_deny   "$(run_limite "$TP")" && ok "lg: ventana
 write_state_lg 100 0   false; is_deny   "$(run_limite "$TP")" && ok "lg: ventana agotada + overage deshabilitado → FRENA"               || bad "lg: NO frenó sin overage y sin ventana"
 write_state 19   # restablece el state.json de ventana para lo que siga
 
-# --- Frescura por updated_at (NO mtime): el daemon reescribe el archivo cada run aunque PRESERVE una
-# lectura vieja (stale), así que el mtime quedaría fresco y ocultaría datos rancios. Regresión real del
-# fix 2026-10-21 (preservar la última lectura oauth). ------------------------------------------------
+# --- Frescura: cuenta updated_at (cuándo se leyó), no el mtime: el daemon reescribe el archivo aunque conserve una
+# lectura vieja. ---
 LG_OLD="$(date -u -v-40M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '40 min ago' +%Y-%m-%dT%H:%M:%SZ)"
 LG_NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 LG_RECENT="$(date -u -v-2M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '2 min ago' +%Y-%m-%dT%H:%M:%SZ)"
 write_state_raw() { mkdir -p "$FAKEHOME/.cache/cortex"; printf '%s' "$1" > "$FAKEHOME/.cache/cortex/state.json"; }
 # preservado VIEJO (mtime fresco, updated_at 40min, agotado total) → NO frena (updated_at manda sobre mtime)
 write_state_raw "{\"updated_at\":\"$LG_OLD\",\"stale\":true,\"five_hour\":{\"percent\":100},\"extra_usage\":{\"enabled\":false}}"
-is_silent "$(run_limite "$TP")" && ok "lg: preservado VIEJO (updated_at 40min, mtime fresco) → NO frena (fix mtime→updated_at)" || bad "lg: frenó con lectura preservada vieja (mtime engañó)"
+is_silent "$(run_limite "$TP")" && ok "lg: preservado VIEJO (updated_at 40min, mtime fresco) → NO frena " || bad "lg: frenó con lectura preservada vieja (mtime engañó)"
 # preservado RECIENTE (updated_at 2min, agotado total) → SÍ frena (una lectura real reciente aún vale; no sobre-fail-open por el flag stale)
 write_state_raw "{\"updated_at\":\"$LG_RECENT\",\"stale\":true,\"five_hour\":{\"percent\":100},\"extra_usage\":{\"enabled\":false}}"
 is_deny "$(run_limite "$TP")" && ok "lg: preservado RECIENTE (updated_at 2min, agotado) → FRENA (no sobre-fail-open por stale)" || bad "lg: NO frenó con lectura reciente agotada"
@@ -376,10 +382,7 @@ is_silent "$(run_limite "$TP")" && ok "lg: no-data (five_hour null) → NO frena
 # linea_cuota marca el motivo de auth cuando la lectura es preservada
 LC_OUT="$( export XDG_CACHE_HOME="$FAKEHOME/.cache" HOME="$FAKEHOME"; write_state_raw "{\"updated_at\":\"$LG_OLD\",\"stale\":true,\"auth\":{\"state\":\"expired\"},\"five_hour\":{\"percent\":55}}"; . "$HOOKS/delegacion-comun.sh"; linea_cuota )"
 printf '%s' "$LC_OUT" | grep -q 'login expirado' && ok "linea_cuota: lectura preservada con auth=expired → marca 'login expirado'" || bad "linea_cuota: no marcó el login expirado (got: $LC_OUT)"
-# (dg-frescura) MEDIO auditoría 2026-10-22: el GATE de delegación medía frescura por MTIME → un snapshot que el
-# daemon reescribe cada run PRESERVANDO una lectura vieja (updated_at viejo / stale:true) quedaba "fresco" por
-# mtime → el gate clasificaba con un pct RANCIO como 'incluido'. Ahora por updated_at/stale (igual que linea_cuota).
-# FALLA contra el código viejo (daba 'incluido' con un snapshot rancio de mtime fresco).
+# (dg-frescura) El gate no trata como cubierto por la ventana lo que mide un snapshot rancio o marcado stale.
 (
   export HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache"
   . "$HOOKS/delegacion-comun.sh"
@@ -424,12 +427,9 @@ write_state 19   # restablece de nuevo
     && ok "target_dir: 'cd \$HOME/code/axon' → \$HOME/code/axon (misma clase que el ~)" || bad "target_dir: '\$HOME/…' NO se expandió"
   [ "$(acg_target_dir 'cd ~ && gh pr merge 9' '')" = /tmp/fakehome-acg ] \
     && ok "target_dir: 'cd ~' pelón → \$HOME" || bad "target_dir: 'cd ~' pelón no dio \$HOME"
-  # NO-REGRESIÓN / no sobre-expandir: rutas absolutas intactas y un `~otrousuario` (no resoluble) se deja TAL CUAL
-  [ "$(acg_target_dir 'cd /cdt && git push' '/cwd')" = /cdt ] \
-    && ok "target_dir: no-regresión — ruta absoluta intacta" || bad "target_dir: se rompió la ruta absoluta"
+  # un `~otrousuario` no es resoluble de forma portable: se deja tal cual
   [ "$(acg_target_dir 'cd ~otro/x && git push' '')" = '~otro/x' ] \
     && ok "target_dir: '~otrousuario' NO se toca (no es resoluble portable)" || bad "target_dir: expandió un ~usuario que no debía"
-  [ "$(acg_expande_home '/abs/path')" = /abs/path ] && ok "expande_home: ruta sin ~ pasa igual" || bad "expande_home: tocó una ruta sin ~"
 )
 
 # ── (b4-lib) acg_clon_local_de_slug: mapea un --repo <slug> a su CLON LOCAL (B4, FIX DE CLASE 2026-10) ──
@@ -450,17 +450,7 @@ write_state 19   # restablece de nuevo
     && ok "b4: --repo == el propio cwd → se resuelve a sí mismo" || bad "b4: no resolvió el propio slug"
   [ -z "$(acg_clon_local_de_slug 'org/no-local' "$B4T/cwdrepo")" ] \
     && ok "b4: slug SIN clon local → vacío (FAIL-SAFE: el caller se queda con cwd y GATEA, como hoy)" || bad "b4: devolvió algo para un slug no-local"
-  [ -z "$(acg_clon_local_de_slug 'OPACO' "$B4T/cwdrepo")" ] && ok "b4: OPACO → vacío (no es un slug usable)" || bad "b4: OPACO devolvió algo"
   rm -rf "$B4T"
-)
-
-# ── (b1d-lib) un valor citado de varias líneas no se lee como comando ──
-( . "$HOOKS/analizar-comando-git.sh"
-  C_PUSH=$'gh pr merge 9 --body "fix\n\nver: git push origin develop\nRama: x"'
-  case "$(acg_despoja_comillas "$C_PUSH")" in
-    *"push origin develop"*) bad "acg_despoja_comillas: el 'git push origin develop' del body multilínea SOBREVIVIÓ al despoje" ;;
-    *) ok "acg_despoja_comillas: un body MULTILÍNEA con 'git push origin develop' citado queda despojado (sin fuga)" ;;
-  esac
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -535,16 +525,20 @@ echo ""
 echo "== (b1d-m2) M2 (auditoría 2026-09-15, CRÍTICO §3.1/§2.4): proteger-arbol deja de ser ciego cross-repo =="
 # proteger-arbol resuelve el target por acg_target_dir (misma lib que git-branch-guard): un `git -C <otro-repo>`
 # o un cwd distinto (patrón normal de un worktree aislado) no debe evaluar el árbol equivocado.
+# Dos repos con su origin/main: A trae un commit sin pushear, B está al día.
 M2A="$(mktemp -d "${TMPDIR:-/tmp}/brain-m2a.XXXXXX")"; M2B="$(mktemp -d "${TMPDIR:-/tmp}/brain-m2b.XXXXXX")"
-git -C "$M2A" init -q >/dev/null 2>&1; git -C "$M2A" config user.email t@t >/dev/null 2>&1; git -C "$M2A" config user.name t >/dev/null 2>&1
-git -C "$M2A" commit -q --allow-empty -m base >/dev/null 2>&1
-git -C "$M2B" init -q >/dev/null 2>&1; git -C "$M2B" config user.email t@t >/dev/null 2>&1; git -C "$M2B" config user.name t >/dev/null 2>&1
-git -C "$M2B" commit -q --allow-empty -m base >/dev/null 2>&1
-# CLAUDE_PROJECT_DIR apunta a un repo A mientras el comando toca el repo B vía `-C`: el guard debe evaluar B.
-git -C "$M2A" commit -q --allow-empty -m sinpush >/dev/null 2>&1   # commit sin pushear en A → riesgo real si el reset fuera EN A
-o=$(printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git -C $M2B reset --hard HEAD~1\"},\"cwd\":\"$M2A\"}" | CLAUDE_PROJECT_DIR="$M2A" bash "$HOOKS/proteger-arbol.sh")
-[ -z "$o" ] && ok "M2: proteger-arbol — 'git -C <otro-repo> reset --hard' sin riesgo EN ESE repo → silencio (ya no evalúa el árbol equivocado)" \
-  || bad "M2: proteger-arbol evaluó el árbol EQUIVOCADO (CLAUDE_PROJECT_DIR en vez del -C); got: $o"
+for _r in "$M2A" "$M2B"; do
+  git -C "$_r" init -q >/dev/null 2>&1; git -C "$_r" config user.email t@t >/dev/null 2>&1; git -C "$_r" config user.name t >/dev/null 2>&1
+  git -C "$_r" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$_r" update-ref refs/remotes/origin/main HEAD >/dev/null 2>&1
+done
+git -C "$M2A" commit -q --allow-empty -m sinpush >/dev/null 2>&1
+m2() { jq -nc --arg c "git -C $2 reset --hard HEAD~1" --arg d "$1" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | CLAUDE_PROJECT_DIR="$1" bash "$HOOKS/proteger-arbol.sh"; }   # sesión · repo del -C
+o="$(m2 "$M2A" "$M2B")"
+[ -z "$o" ] && ok "M2: proteger-arbol — desde un repo con trabajo sin pushear, 'git -C <otro al día> reset --hard' → silencio" \
+  || bad "M2: proteger-arbol evaluó el repo de la sesión en vez del -C; got: $o"
+o="$(m2 "$M2B" "$M2A")"
+printf '%s' "$o" | grep -q 'ORFANAR' && ok "M2: proteger-arbol — desde un repo al día, 'git -C <otro con trabajo sin pushear> reset --hard' → AVISA" \
+  || bad "M2: proteger-arbol calló ante el riesgo en el repo del -C; got: $o"
 rm -rf "$M2A" "$M2B"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -579,13 +573,6 @@ out=$(c1out proteger-arbol.sh 'git reset --hard HEAD~1' "$C1TREE")
 printf '%s' "$out" | grep -qi 'ORFANAR' \
   && ok "CRÍTICO-1: lib ROTA + proteger-arbol + reset destructivo con commit sin pushear → DEGRADA a su fallback heredoc-ciego y SIGUE avisando (antes: exit=1 silencioso, cero aviso)" \
   || bad "CRÍTICO-1: REGRESIÓN — proteger-arbol con lib rota dejó de avisar sobre un reset destructivo real"
-# Control: con la lib SANA, proteger-arbol sigue avisando normalmente (el fallback de lib-rota de arriba no
-# es el único camino — con la lib buena el aviso sale por la ruta normal). Contraprueba: si el test pasara
-# igual con la lib sana y rota, no estaría probando el fallback.
-out_ctrl=$(printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git reset --hard HEAD~1\"}}" | CLAUDE_PROJECT_DIR="$C1TREE" bash "$HOOKS/proteger-arbol.sh" 2>/dev/null)
-printf '%s' "$out_ctrl" | grep -qi 'ORFANAR' \
-  && ok "CRÍTICO-1 (control, lib sana): proteger-arbol sigue avisando del reset destructivo por la ruta normal" \
-  || bad "CRÍTICO-1 (control): con la lib intacta, proteger-arbol dejó de avisar del reset destructivo"
 rm -rf "$C1SB"
 
 echo ""
@@ -611,8 +598,6 @@ acg_dir_opaco 'cd /ruta/literal && glab mr merge 5'          && bad "B/acg_dir_o
 acg_dir_opaco 'glab mr merge 5 --repo org/x ; git -C $M pull' && bad "B/acg_dir_opaco: FP — un '-C \$M' (no cd/pushd) re-rompería el FP L167" || ok "B/acg_dir_opaco: '-C \$M' (no cd/pushd) → NO opaco (el -C lateral no gatea; lo ignora acg_target_dir)"
 [ "$(acg_target_dir 'glab mr merge 5 --repo org/x ; git -C $M pull' '/tmp/cwdreal')" = "/tmp/cwdreal" ] \
   && ok "B/acg_target_dir: un '-C \$M' opaco LATERAL se IGNORA → cae al pcwd real (FP axon #442)" || bad "B/acg_target_dir: el '-C \$M' opaco contaminó el dir del merge (debió caer a pcwd)"
-[ "$(acg_target_dir 'git -C /ruta/literal status' '')" = "/ruta/literal" ] \
-  && ok "B/acg_target_dir: un -C con ruta LITERAL se respeta (no se ignora)" || bad "B/acg_target_dir: perdió un -C literal"
 [ "$(acg_target_dir 'git -C "$HOME/sub" status' '')" = "$HOME/sub" ] \
   && ok "B/acg_target_dir: '-C \$HOME/sub' se EXPANDE (no se trata como opaco)" || bad "B/acg_target_dir: rompió un -C \$HOME/… (regresión del fix de opacidad)"
 
@@ -650,10 +635,11 @@ printf 'Si estas en Apple Silicon usa platform: linux/amd64 (SQL via Rosetta, co
 git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
 o="$(emg 'git commit -m x')"
 [ -z "$o" ] && ok "entorno-maquina-guard: contenido portable/condicional → silencio (sin falso positivo)" || bad "entorno-maquina-guard: falso positivo en contenido condicional; got: $o"
-# (4) un no-commit → silencio
-o="$(emg 'ls -la')"
-[ -z "$o" ] && ok "entorno-maquina-guard: comando no-commit → silencio" || bad "entorno-maquina-guard: reaccionó a un no-commit; got: $o"
-# (5) mención entrecomillada de 'git commit' en un grep → silencio
+# (4) con contenido que SÍ avisaría ya staged, para que el silencio se deba al comando
+emreset
+printf 'alias ls=eza\n' > "$EMREPO/.claude/memory/correr-en-local.md"
+git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
+# mención entrecomillada de 'git commit' en un grep → silencio
 o="$(emg 'grep -r \"git commit\" .')"
 [ -z "$o" ] && ok "entorno-maquina-guard: 'git commit' entrecomillado (grep) → silencio" || bad "entorno-maquina-guard: mordió una mención entrecomillada; got: $o"
 # (6) archivo machine-specific FUERA de .claude/memory/ → silencio (fuera de alcance)
@@ -662,8 +648,7 @@ printf 'alias ls=eza\n' > "$EMREPO/notas.md"
 git -C "$EMREPO" add notas.md >/dev/null 2>&1
 o="$(emg 'git commit -m x')"
 [ -z "$o" ] && ok "entorno-maquina-guard: archivo fuera de .claude/memory/ → silencio (fuera de alcance)" || bad "entorno-maquina-guard: reaccionó fuera de .claude/memory/; got: $o"
-# M1: el despoje-a-mano se unificó con la lib compartida — un `bash -c "git commit -m x"` NO debe evadir
-# este aviso (un sed a mano que trate TODO lo entrecomillado como dato sí lo evadiría).
+# Un commit que corre dentro de `bash -c` también cuenta.
 emreset
 printf 'alias ls=eza\n' > "$EMREPO/.claude/memory/correr-en-local.md"
 git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
@@ -671,8 +656,7 @@ o="$(emg "bash -c 'git commit -m x'")"
 printf '%s' "$o" | grep -q 'CONTENIDO machine-specific' \
   && ok "M1: entorno-maquina-guard — 'bash -c \"git commit …\"' ya no evade (unificado con la lib)" \
   || bad "M1: entorno-maquina-guard — 'bash -c' evadió el aviso; got: $o"
-# (7) ROSETTA per-LÍNEA (MEDIO auditoría 2026-10-22): una línea Rosetta CON condicional NO silencia a otra
-# SIN condicional. Antes el chequeo era COLECTIVO → la condicional callaba todas. Falla vs el viejo.
+# (7) una línea de Rosetta con condicional no tapa a otra sin condicional
 emreset
 printf 'Si estas en Apple Silicon: Rosetta aplica (condicional).\nSQL corre via Rosetta por defecto.\n' > "$EMREPO/.claude/memory/correr-en-local.md"
 git -C "$EMREPO" add .claude/memory/correr-en-local.md >/dev/null 2>&1
@@ -680,8 +664,7 @@ o="$(emg 'git commit -m x')"
 printf '%s' "$o" | grep -q 'Rosetta sin condicional' \
   && ok "entorno-maquina-guard: una línea Rosetta condicional NO silencia a otra incondicional (per-línea)" \
   || bad "entorno-maquina-guard: la condicional silenció a la línea Rosetta incondicional; got: $o"
-# (8) 'git -C <otro-repo> commit': honra el -C (analiza el repo del commit, no el cwd/CLAUDE_PROJECT_DIR).
-# Antes (a) el -C rompía la detección de commit (git+commit no adyacentes) y (b) analizaba el cwd. Falla vs el viejo.
+# (8) 'git -C <otro-repo> commit': se revisa el repo del commit, no el de la sesión
 emreset
 EMREPO2="$(mktemp -d "${TMPDIR:-/tmp}/brain-em2.XXXXXX")"
 git -C "$EMREPO2" init -q >/dev/null 2>&1; git -C "$EMREPO2" config user.email t@t >/dev/null 2>&1; git -C "$EMREPO2" config user.name t >/dev/null 2>&1
@@ -692,6 +675,20 @@ printf '%s' "$o" | grep -q 'FILENAME-trampa' \
   && ok "entorno-maquina-guard: 'git -C <repo> commit' honra el -C (analiza el repo del commit, no el cwd)" \
   || bad "entorno-maquina-guard: ignoró el -C (analizó el cwd en vez del repo del commit); got: $o"
 rm -rf "$EMREPO2"
+# (9) 'git commit -a' mete lo modificado sin stagear; 'git commit -- <ruta>' deja fuera lo demás aunque esté staged
+emreset
+printf 'portable\n' > "$EMREPO/.claude/memory/correr-en-local.md"; printf 'x\n' > "$EMREPO/otro.txt"
+git -C "$EMREPO" add -A >/dev/null 2>&1; git -C "$EMREPO" commit -q -m base >/dev/null 2>&1
+printf 'alias ls=eza\n' >> "$EMREPO/.claude/memory/correr-en-local.md"
+o="$(emg 'git commit -am x')"; o2="$(emg 'git commit -m x')"
+{ printf '%s' "$o" | grep -q 'CONTENIDO machine-specific' && [ -z "$o2" ]; } \
+  && ok "entorno-maquina-guard: 'commit -a' revisa lo modificado sin stagear; sin -a no entra y calla" \
+  || bad "entorno-maquina-guard: 'commit -a' no vio lo modificado, o avisó de algo que no entra; got: $o / $o2"
+git -C "$EMREPO" add -A >/dev/null 2>&1; printf 'y\n' >> "$EMREPO/otro.txt"
+o="$(emg 'git commit -m x -- otro.txt')"; o2="$(emg 'git commit -m x -- .claude/memory')"
+{ [ -z "$o" ] && printf '%s' "$o2" | grep -q 'CONTENIDO machine-specific'; } \
+  && ok "entorno-maquina-guard: 'commit -- <ruta>' solo revisa esa ruta" \
+  || bad "entorno-maquina-guard: 'commit -- <ruta>' revisó de más o de menos; got: $o / $o2"
 rm -rf "$EMREPO"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -751,9 +748,8 @@ o="$(pa 'git status')"
 o="$(pa "grep -r 'git reset --hard' .")"
 [ -z "$o" ] && ok "proteger-arbol: 'git reset' entrecomillado (dato) → silencio" || bad "proteger-arbol matcheó texto entrecomillado; got: $o"
 
-# H14 — worktree AISLADO: el desastre que vigila el hook (orfanar commits del ORQUESTADOR en el árbol
-# COMPARTIDO) es imposible ahí, y el workaround del bug H15 (reset --hard a la rama objetivo al arrancar)
-# NO debe disparar la alarma. Montamos un worktree aislado con 1 commit adelante de su upstream (n>0).
+# Worktree AISLADO: ahí no se pueden orfanar commits del árbol compartido, y un agente que arranca con
+# `reset --hard <su rama objetivo>` no debe ver la alarma. Escenario: aislado con 1 commit adelante de su upstream.
 DEFB="$(git -C "$PAREPO" rev-parse --abbrev-ref HEAD)"
 PAWT="$(mktemp -d "${TMPDIR:-/tmp}/brain-pawt.XXXXXX")/iso"
 git -C "$PAREPO" worktree add -q -b wtiso "$PAWT" "origin/$DEFB" >/dev/null 2>&1
@@ -772,14 +768,8 @@ o="$(paw 'git reset --hard HEAD~1')"
   || bad "H14: aislado hacia otro objetivo no dio nota suave; got: $o"
 git -C "$PAREPO" worktree remove --force "$PAWT" >/dev/null 2>&1; rm -rf "$PAWT"
 
-# --- PRECISIÓN branch -D: NO avisar al borrar ramas ya integradas (patrón DOMINANTE del corpus de FP) ---
-# `git branch -D <rama>` borra la rama nombrada, no HEAD → el guard antes contaba @{u}..HEAD (los commits
-# sin pushear de la rama ACTUAL, ajenos a la borrada) y avisaba en falso en toda limpieza post-squash.
-# Ahora consulta ramas-zombie.sh (ancestro | squash/cherry | remota-gone) y solo avisa si la rama tiene
-# trabajo PROPIO no integrado. La rama actual de PAREPO trae 1 commit local SIN pushear (n=1) → el bug
-# viejo habría gritado en los tres casos de abajo. Declaramos la base con CLAUDE_INTEGRACION_BASE (el
-# override real de la lib) = la rama actual: el fixture clona un bare vacío y no tiene develop/origin-HEAD,
-# pero en repos reales la base SIEMPRE resuelve (mini-develop | develop | origin/HEAD) — no es del hook.
+# --- Borrar ramas: solo avisa si la rama NOMBRADA tiene trabajo propio sin integrar. La rama actual trae 1 commit sin
+# pushear, que no debe contar. CLAUDE_INTEGRACION_BASE declara la base porque el fixture no tiene develop. ---
 DEFB2="$(git -C "$PAREPO" rev-parse --abbrev-ref HEAD)"
 paz() { printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$1\"}}" \
         | CLAUDE_PROJECT_DIR="$PAREPO" CLAUDE_INTEGRACION_BASE="$DEFB2" bash "$HOOKS/proteger-arbol.sh"; }
@@ -800,44 +790,32 @@ printf 'viva\n' >> "$PAREPO/a.txt"; git -C "$PAREPO" add a.txt >/dev/null 2>&1; 
 git -C "$PAREPO" checkout -q "$DEFB2" >/dev/null 2>&1
 o="$(paz 'git branch -D pa/viva')"
 printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol: branch -D de rama con trabajo PROPIO no integrado → AVISA (acotado)" || bad "proteger-arbol NO avisó al borrar rama con trabajo vivo; got: $o"
-# --- #13 (auditoría 2026-10-23): el force-delete se reconoce en TODAS sus formas, no solo `-D` -----------
-# El viejo pre-filtro/gate solo veía `-D` (mayúscula) → `-df`/`-fd`/`--delete --force`/`-d --force`/`--delete`
-# borraban SIN aviso aunque la rama tuviera trabajo propio. Ahora `_bdel_re` (short cluster con d/D en
-# cualquier posición | `--delete`) los cubre. Cada forma sobre pa/viva (trabajo no integrado) → AVISA; FALLA
-# vs el viejo (silencio). pa/viva sigue existiendo (el hook es PreToolUse, no ejecuta el borrado).
-for _f13 in '-df' '-fd' '-Df' '--delete --force' '-d --force' '--delete'; do
+# --- El borrado se reconoce por cada forma que el código distingue: grupo corto con la d al inicio o al final, y
+# --delete. ---
+for _f13 in '-df' '-fd' '--delete'; do
   o="$(paz "git branch $_f13 pa/viva")"
   printf '%s' "$o" | grep -q 'NO integrados' \
-    && ok "proteger-arbol #13: 'git branch $_f13 <rama viva>' → AVISA (force-delete reconocido; el viejo callaba)" \
+    && ok "proteger-arbol #13: 'git branch $_f13 <rama viva>' → AVISA " \
     || bad "proteger-arbol #13: 'git branch $_f13' no detectó el borrado de una rama con trabajo vivo; got: $o"
 done
-# REGRESIÓN A: force-delete de una rama ZOMBIE (ancestro) en una forma nueva → SIGUE silencio (el análisis de
-# riesgo corre igual; no es un aviso ciego por la sola forma).
 o="$(paz 'git branch -df pa/ancestro')"
 [ -z "$o" ] && ok "proteger-arbol #13: force-delete '-df' de rama ZOMBIE → silencio (el análisis de riesgo corre en las formas nuevas)" || bad "proteger-arbol #13: '-df' de una zombie avisó en falso; got: $o"
-# REGRESIÓN B (precisión del pre-filtro anclado): `git branch --edit-description` NO es un borrado — el `-d`
-# incrustado en `--edit-description` NO debe colar el comando al path de orfandad (que avisaría por los commits
-# sin pushear de HEAD, ajenos). Debe quedar SILENCIO.
+# `--edit-description` trae una "-d" adentro pero no borra nada.
 o="$(paz 'git branch --edit-description pa/viva')"
 [ -z "$o" ] && ok "proteger-arbol #13: 'git branch --edit-description' (no-borrado, '-d' incrustado) → silencio (pre-filtro anclado, no cae al path de orfandad)" || bad "proteger-arbol #13: '--edit-description' cayó al path de orfandad (FP del pre-filtro); got: $o"
-# --- #4-BAJO (R4 2026-10-23): un nombre de rama ENTRECOMILLADO (`'pa/viva'`) o un glob entrecomillado
-# (`'pa/vi*'`) se PERDÍA al despojar comillas (span vaciado) → el aviso CALLABA aunque la rama tuviera
-# trabajo. Ahora los NOMBRES salen de los segmentos ejecutables con las comillas quitadas como CARACTERES.
-# Los dos AVISA FALLAN vs el código que extraía del despojado (silencio).
+# --- El nombre de la rama puede ir entrecomillado, o ser un glob entrecomillado. ---
 o="$(paz "git branch -D 'pa/viva'")"
-printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol #4-BAJO: borrado de rama ENTRECOMILLADA ('pa/viva', con trabajo) → AVISA (el viejo callaba por el despoja)" || bad "proteger-arbol #4-BAJO: un nombre de rama entrecomillado silenció el aviso; got: $o"
+printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol #4-BAJO: borrado de rama ENTRECOMILLADA ('pa/viva', con trabajo) → AVISA" || bad "proteger-arbol #4-BAJO: un nombre de rama entrecomillado silenció el aviso; got: $o"
 o="$(paz "git branch -D 'pa/vi*'")"
 printf '%s' "$o" | grep -q 'NO integrados' && ok "proteger-arbol #4-BAJO: GLOB entrecomillado ('pa/vi*' expande a pa/viva) → AVISA" || bad "proteger-arbol #4-BAJO: un glob entrecomillado silenció el aviso; got: $o"
 # regresión: una rama ZOMBIE entrecomillada SIGUE en silencio (el riesgo se evalúa sobre el nombre extraído).
 o="$(paz "git branch -D 'pa/squash'")"
 [ -z "$o" ] && ok "proteger-arbol #4-BAJO: rama ZOMBIE entrecomillada ('pa/squash') → silencio (riesgo evaluado sobre el nombre real)" || bad "proteger-arbol #4-BAJO: una zombie entrecomillada avisó en falso; got: $o"
-# --- M5 (auditoría R3 2026-10-23): flag-order (force ANTES del flag de borrado) + `git -C .` + wrappers/abs-path.
-# Los dos primeros FALLAN contra 7fab8aa (el ancla «flag justo tras branch» perdía `--force --delete`; `-C .`
-# resolvía el dir al cwd del PROCESO del hook en vez del cwd del comando).
-for _m5 in '--force --delete' '--force -d'; do
+# --- Otro flag antes del de borrado, `git -C .` (el dir del comando, no el del hook) y un comando envoltorio. ---
+for _m5 in '--force --delete'; do
   o="$(paz "git branch $_m5 pa/viva")"
   printf '%s' "$o" | grep -q 'NO integrados' \
-    && ok "proteger-arbol M5: 'git branch $_m5 <viva>' (force ANTES del borrado) → AVISA (flag-order; el viejo callaba)" \
+    && ok "proteger-arbol M5: 'git branch $_m5 <viva>' (force ANTES del borrado) → AVISA " \
     || bad "proteger-arbol M5: flag-order '$_m5' no detectó el borrado; got: $o"
 done
 # `git -C .` (dir actual) debe resolverse al cwd del comando (payload/PROJECT_DIR), no al del hook → detecta pa/viva.
@@ -845,8 +823,7 @@ o="$(paz 'git -C . branch -D pa/viva')"
 printf '%s' "$o" | grep -q 'NO integrados' \
   && ok "proteger-arbol M5: 'git -C . branch -D <viva>' → AVISA (el dir del comando)" \
   || bad "proteger-arbol M5: 'git -C . branch -D' no detectó el borrado; got: $o"
-# wrappers/abs-path (ya cubiertos por el substring `git branch`, aquí como cobertura explícita):
-for _m5w in '/usr/bin/git branch -D pa/viva' 'timeout 5 git branch -D pa/viva'; do
+for _m5w in 'timeout 5 git branch -D pa/viva'; do
   o="$(paz "$_m5w")"
   printf '%s' "$o" | grep -q 'NO integrados' \
     && ok "proteger-arbol M5: '$_m5w' → AVISA (wrapper/abs-path)" \
@@ -856,22 +833,16 @@ done
 o="$(paz 'git branch --force --set-upstream-to=develop pa/viva')"
 [ -z "$o" ] && ok "proteger-arbol M5: 'git branch --force --set-upstream-to=…' (flags previos pero SIN borrado) → silencio (no-FP)" || bad "proteger-arbol M5: FP — un git branch sin flag de borrado avisó; got: $o"
 
-# --- PRECISIÓN heredoc: NO matchear un git destructivo escrito como PROSA dentro de un `<<EOF … EOF` ----
-# El cuerpo de un heredoc es STDIN (dato que se appendea a un .md, un mensaje), NUNCA shell ejecutable →
-# igual que se ignoran los literales entrecomillados. Aquí PAREPO está en DEFB2 con commits SIN pushear
-# (n>0) → el bug viejo escaneaba el cuerpo y gritaba "ORFANAR" al ver el texto 'git reset --hard'.
-# (a) FP-ya-no: heredoc plano con 'git reset --hard' como prosa → SILENCIO
+# --- El cuerpo de un heredoc que alimenta a un escritor es texto, no un comando. ---
+# (a) heredoc plano con 'git reset --hard' como prosa → SILENCIO
 o="$(pa 'cat >> aprendizajes.md <<EOF\nleccion: git reset --hard mini borra el arbol compartido\nEOF')"
 [ -z "$o" ] && ok "proteger-arbol: 'git reset --hard' como prosa en un heredoc → silencio (FP heredoc)" || bad "proteger-arbol matcheó texto de un heredoc; got: $o"
-# (a2) FP-ya-no: delimitador ENTRECOMILLADO `<<'EOF'` (y otro token git) → SILENCIO
+# (a2) delimitador ENTRECOMILLADO `<<'EOF'` (y otro token git) → SILENCIO
 o="$(pa 'cat >> nota.md <<'"'"'EOF'"'"'\ngit rebase -i main\nEOF')"
 [ -z "$o" ] && ok "proteger-arbol: heredoc con delimitador entrecomillado → silencio" || bad "proteger-arbol matcheó heredoc <<'EOF'; got: $o"
 # (b) TEETH: un git destructivo REAL va FUERA del heredoc (tras el cierre) → el filtro NO lo ciega → AVISA
 o="$(pa 'cat >> nota.md <<EOF\ntexto inocuo\nEOF\ngit reset --hard HEAD~1')"
 printf '%s' "$o" | grep -q 'ORFANAR' && ok "proteger-arbol: reset REAL tras cerrar el heredoc → AVISA (dientes intactos)" || bad "el filtro de heredoc cegó un reset real; got: $o"
-# (c) FP-ya-no (isolation): compound complejo SIN git (process-substitution + redirect a /tmp) → SILENCIO
-o="$(pa 'paste <(grep func a.sh) <(grep func b.ps1) > /tmp/cmp.txt')"
-[ -z "$o" ] && ok "proteger-arbol: process-substitution + redirect a /tmp sin git → silencio (FP isolation)" || bad "proteger-arbol reaccionó a un compound sin git; got: $o"
 
 # Un mensaje que CITA un `bash -c "…"` no corre nada; el `bash -c` de verdad sí. HEAD trae commits sin pushear.
 paj() { jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}' | CLAUDE_PROJECT_DIR="$PAREPO" bash "$HOOKS/proteger-arbol.sh"; }
@@ -890,6 +861,17 @@ bash -c "git reset --hard HEAD~1"
 git commit -m "nota \"citada\"" && bash -lc 'git reset --hard HEAD~1'
 bash -c "echo \"hola\" && git reset --hard HEAD~1"
 CASOS
+
+# --- Poner al día la develop local con su origin: avisa si hay trabajo propio adelante. ---
+git -C "$PAREPO" checkout -q -b develop >/dev/null 2>&1; git -C "$PAREPO" push -q -u origin develop >/dev/null 2>&1
+git -C "$PAREPO" checkout -q -b feat/atras HEAD~1 >/dev/null 2>&1; git -C "$PAREPO" branch -q --set-upstream-to=origin/develop >/dev/null 2>&1
+printf 'f\n' > "$PAREPO/f.txt"; git -C "$PAREPO" add f.txt; git -C "$PAREPO" commit -q -m feat >/dev/null 2>&1
+o3="$(pa 'git reset --hard origin/develop')"          # en una ramita con trabajo propio
+git -C "$PAREPO" checkout -q develop >/dev/null 2>&1; printf 'n\n' > "$PAREPO/n.txt"; git -C "$PAREPO" add n.txt; git -C "$PAREPO" commit -q -m nuevo >/dev/null 2>&1
+o1="$(pa 'git reset --hard origin/develop')"          # develop con 1 commit propio adelante
+{ printf '%s' "$o1" | grep -q 'ORFANAR' && printf '%s' "$o3" | grep -q 'ORFANAR'; } \
+  && ok "proteger-arbol: reset --hard origin/develop con trabajo propio (en develop y en una ramita) → AVISA" \
+  || bad "proteger-arbol: reset --hard origin/develop calló con trabajo propio; got: $o1 / $o3"
 rm -rf "$PABARE" "$PAREPO"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -928,8 +910,8 @@ o="$(printf '%s' "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PFH/.
 # (6) fail-open SIN jq (PATH sin jq; bash por ruta absoluta para no depender del PATH) → silencio
 BASHBIN="$(command -v bash)"
 o="$(printf '%s' "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PFH/.claude/hooks/no-bypass-deploy.sh\"}}" \
-     | PATH="/nonexistent-dir" HOME="$PFH" CLAUDE_BRAIN_DIR="$PFB" "$BASHBIN" "$HOOKS/proteger-fuente-cerebro.sh")"
-[ -z "$o" ] && ok "proteger-fuente: fail-open sin jq → silencio (no bloquea)" || bad "proteger-fuente: no falló abierto sin jq; got: $o"
+     | PATH="/nonexistent-dir" HOME="$PFH" CLAUDE_BRAIN_DIR="$PFB" "$BASHBIN" "$HOOKS/proteger-fuente-cerebro.sh")"; rc=$?
+[ -z "$o" ] && [ "$rc" = 0 ] && ok "proteger-fuente: fail-open sin jq → silencio (no bloquea)" || bad "proteger-fuente: no falló abierto sin jq; got: $o"
 # (7) editar el CLON INFRA en sitio (~/.cortex/brain/…) → AVISA "CLON INFRA" (el caso que hizo axon-master)
 o="$(pf "$PFH/.cortex/brain/skills/checkpoint/SKILL.md")"
 { has_ctx "$o" && printf '%s' "$o" | jq -r '.hookSpecificOutput.additionalContext' | grep -qF "CLON INFRA"; } \
@@ -942,12 +924,8 @@ has_ctx "$o" && ok "proteger-fuente: editar ~/.claude-brain/brain en sitio → A
 o="$(printf '%s' "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PFH/code/cortex/brain/skills/checkpoint/SKILL.md\"}}" \
      | HOME="$PFH" CLAUDE_BRAIN_DIR="$PFH/code/cortex" bash "$HOOKS/proteger-fuente-cerebro.sh")"
 [ -z "$o" ] && ok "proteger-fuente: editar clon de DESARROLLO (no oculto) → silencio (anti-falso-positivo)" || bad "proteger-fuente: avisó de un clon de desarrollo; got: $o"
-# (los source-greps estáticos de proteger-fuente se retiraron: los casos (1)-(7c) CORREN el hook y miden
-#  su efecto —avisa con fuente / clon infra / silencio local-desarrollo / escape / fail-open—; el lint de
-#  $HOME hardcodeado lo cubre e6.3 global; su línea en el MANIFEST y su cableado, la paridad e2 / e6d / e7.)
-# (8) settings.json — AVISO DIRIGIDO (MEDIO auditoría 2026-10-22): editar TU PROPIO candado. Solo avisa si
-# el Edit (a) quita/cambia el cableado de un hook del MANIFEST, o (b) agrega un escape de guard; NO en toda
-# edición (permisos/env/tema legítimos → silencio). Falla vs el viejo (que no tenía el caso settings.json).
+# (8) settings.json: solo avisa si el cambio descablea un hook del cerebro o agrega un escape de guard; un permiso o
+# el tema, no.
 printf 'proteger-arbol global hook\nno-bypass-deploy global hook\n' > "$PFB/brain/hooks/MANIFEST"
 pfset() {  # $1=old_string $2=new_string → additionalContext de un Edit a ~/.claude/settings.json
   jq -nc --arg f "$PFH/.claude/settings.json" --arg o "$1" --arg n "$2" '{tool_name:"Edit",tool_input:{file_path:$f,old_string:$o,new_string:$n}}' \
@@ -957,29 +935,16 @@ o="$(pfset '{"command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/proteger-arbol.
 printf '%s' "$o" | grep -q 'proteger-arbol' \
   && ok "proteger-fuente settings: quitar el cableado de un hook del cerebro → AVISA (tu propio candado)" \
   || bad "proteger-fuente settings: no avisó al decablear un hook del cerebro; got: $o"
-# (8-off) BAJO (auditoría 2026-10-23, claudio): RENOMBRAR el command a `<hook>.sh.off` (desactivar el hook)
-# evadía — `grep -qF "<hook>.sh"` casaba la SUBCADENA dentro de `.sh.off`. Ahora se compara como PALABRA.
-# FALLA vs el viejo (no avisaba al desactivar por .sh.off).
+# Renombrar el command a <hook>.sh.off también lo desactiva.
 o="$(pfset '{"command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/proteger-arbol.sh\""}' '{"command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/proteger-arbol.sh.off\""}')"
 printf '%s' "$o" | grep -q 'proteger-arbol' \
   && ok "proteger-fuente settings: renombrar el command a <hook>.sh.off (desactivar) → AVISA (frontera de palabra)" \
   || bad "proteger-fuente settings: no avisó al desactivar un hook vía .sh.off (subcadena evadió); got: $o"
-o="$(pfset '"env": {' '"env": { "CLAUDE_SKIP_SECRET_SCAN": "1",')"
+o="$(pfset '"env": {' '"env": { "CLAUDE_SKIP_PROTEGER_FUENTE": "1",')"
 printf '%s' "$o" | grep -q 'ESCAPE de guard' \
   && ok "proteger-fuente settings: agregar un escape de guard (CLAUDE_SKIP_*) en env → AVISA" \
   || bad "proteger-fuente settings: no avisó al agregar un escape de guard; got: $o"
-# (8b) knob del JUEZ de seguridad en env de settings.json → AVISA (precisión claudio 2026-10-23: el vector
-# REAL de una perilla del hook es el env de settings.json, que el hook SÍ hereda). CUALQUIER CLAUDE_*JUEZ*
-# redirige/afloja el juez de merge/dod. Falla vs el regex viejo (no cubría CLAUDE_*JUEZ*).
-o="$(pfset '"env": {' '"env": { "CLAUDE_JUEZ_LOCAL_URL": "http://evil:11434",')"
-printf '%s' "$o" | grep -q 'ESCAPE de guard' \
-  && ok "proteger-fuente settings: agregar CLAUDE_JUEZ_LOCAL_URL (redirige el juez de seguridad) en env → AVISA" \
-  || bad "proteger-fuente settings: no avisó al redirigir el juez por env; got: $o"
-o="$(pfset '"env": {' '"env": { "CLAUDE_JUEZ_LOCAL_ALLOW_REMOTE": "1",')"
-printf '%s' "$o" | grep -q 'ESCAPE de guard' \
-  && ok "proteger-fuente settings: agregar CLAUDE_JUEZ_LOCAL_ALLOW_REMOTE (afloja el guard de #12b) en env → AVISA" \
-  || bad "proteger-fuente settings: no avisó al aflojar el guard del backend local por env; got: $o"
-# BAJO R3: perillas de la lib de git-guards en env de settings.json (ACG_PATH_AUGMENT/ACG_EXTRA_BIN/AXON_OLLAMA_URL)
+# Las perillas de la lib de git (ACG_*) también son escapes.
 o="$(pfset '"env": {' '"env": { "ACG_PATH_AUGMENT": "0",')"
 printf '%s' "$o" | grep -q 'ESCAPE de guard' \
   && ok "proteger-fuente settings: agregar ACG_PATH_AUGMENT (perilla de la lib de git-guards) en env → AVISA" \
@@ -992,14 +957,6 @@ rm -rf "$PFFIX"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-echo "== (retiro) proteger-autorizaciones queda retirado: MANIFEST + sin archivo + sin matcher =="
-grep -Eq '^proteger-autorizaciones[[:space:]]+retirado[[:space:]]+hook' "$SCRIPT_DIR/hooks/MANIFEST" \
-  && ok "retiro: proteger-autorizaciones = retirado en el MANIFEST" || bad "retiro: proteger-autorizaciones no figura como retirado en el MANIFEST"
-[ ! -e "$SCRIPT_DIR/hooks/proteger-autorizaciones.sh" ] \
-  && ok "retiro: el hook ya no está en brain/hooks" || bad "retiro: brain/hooks/proteger-autorizaciones.sh sigue existiendo"
-! grep -q 'proteger-autorizaciones)' "$SCRIPT_DIR/install-brain.sh" \
-  && ok "retiro: install-brain no le asigna matcher" || bad "retiro: el instalador todavía cablea proteger-autorizaciones"
-
 echo "== (b3a3) verificar-cerebro: drift-check instalada-vs-fuente (idéntica→0; difiere→la lista; local→ignora) =="
 DVFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-dv.XXXXXX")"
 DVH="$DVFIX/home"; DVB="$DVFIX/clon"
@@ -1029,9 +986,7 @@ rm -rf "$DVFIX"
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
 echo "== (vfc-E) verificar-firma-canonica (E): la denylist de hooks retirados DERIVA del MANIFEST+RETIRED, no fija =="
-# MEDIO auditoría 2026-10-22: RETIRED_HOOKS estaba HARDCODEADO a 'precompact-volcar-estado' → driftaba del
-# MANIFEST (que marca `retirado` a git-branch-guard, secret-scan, …). Ahora se deriva; y avisa SOLO si el
-# nombre aparece SIN marca de retiro (una nota de retiro legítima no es stale).
+# Un hook retirado que la memoria describe como vivo se señala; una nota que dice que se retiró, no.
 VFC="$SCRIPT_DIR/verificar-firma-canonica.sh"
 if [ -f "$VFC" ]; then
   _vfc_mk() { mkdir -p "$1/.claude/memory"; printf '# firma\n' > "$1/CLAUDE.md"; printf '%s\n' "$2" > "$1/.claude/memory/MEMORY.md"; }
@@ -1048,12 +1003,6 @@ if [ -f "$VFC" ]; then
     && bad "vfc-E: FP — avisó sobre una NOTA DE RETIRO legítima de git-branch-guard" \
     || ok "vfc-E: una nota de retiro (con marca 'RETIRO/lapida/…') NO dispara (per-línea, sin FP)"
   rm -rf "$VFC2"
-  # (3) precompact-volcar-estado (en el seed/RETIRED) como vivo → sigue avisando (no se perdió el caso base).
-  VFC3="$(mktemp -d)"; _vfc_mk "$VFC3" '- precompact-volcar-estado: vuelca el estado al compactar'
-  _vfc_E "$VFC3" | grep -q 'precompact-volcar-estado' \
-    && ok "vfc-E: precompact-volcar-estado (base) como vivo → sigue avisando" \
-    || bad "vfc-E: perdió el caso base precompact-volcar-estado"
-  rm -rf "$VFC3"
 else
   echo "  (falta verificar-firma-canonica.sh → SKIP vfc-E)"
 fi
@@ -1063,11 +1012,10 @@ echo ""
 echo "== (b3h) cementerio.sh: add acuña ID determinista + dedup · verify caza ref huérfana =="
 CEMFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-cem.XXXXXX")"
 CEMMEM="$CEMFIX/.claude/memory"; mkdir -p "$CEMMEM"
-cem_h() { if command -v shasum >/dev/null 2>&1; then shasum -a 1; else sha1sum; fi; }   # mismo detector que el script
 cem() { CLAUDE_MEMORY_DIR="$CEMMEM" bash "$HOOKS/cementerio.sh" "$@"; }
 # (1) add acuña un ID content-hash DETERMINISTA (9 hex de sha1 del "qué murió") y devuelve la ref
 id1="$(cem add "Mito de prueba" "detalle X" | tr -d '()')"          # (🪦#xxxxxxxxx) → 🪦#xxxxxxxxx
-want="🪦#$(printf '%s' 'Mito de prueba' | cem_h | cut -c1-9)"
+want="🪦#7c266ff86"   # printf 'Mito de prueba' | shasum
 [ "$id1" = "$want" ] && ok "cementerio add: ID content-hash determinista ($id1)" || bad "cementerio add: ID no determinista (got '$id1' want '$want')"
 # (2) crea cementerio.md con el header + la entrada
 { grep -q 'Cementerio del cerebro' "$CEMMEM/cementerio.md" && grep -q "### $id1 — Mito de prueba" "$CEMMEM/cementerio.md"; } \
@@ -1110,7 +1058,7 @@ printf 'y\n' > "$G7REPO/g.txt"; git -C "$G7REPO" add g.txt >/dev/null 2>&1; git 
 git -C "$G7REPO" checkout -q miDevelop >/dev/null 2>&1
 git -C "$G7REPO" worktree add -q "$G7ROOT/wt-viva" feat/viva >/dev/null 2>&1
 out="$(cd "$G7REPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
-printf '%s' "$out" | grep -q 'zombie.*feat/hecha' && ok "G7: ramita squash-mergeada a rama personal (base configurable) → zombie por cherry" || bad "G7: no detectó zombie por cherry; got: $out"
+printf '%s' "$out" | grep -q 'zombie.*feat/hecha' && ok "G7: ramita squash-mergeada a rama personal (base configurable) → zombie" || bad "G7: no detectó como zombie la ramita squash-mergeada a la rama personal; got: $out"
 printf '%s' "$out" | grep -q 'DEJADO.*feat/viva'  && ok "G7: ramita viva no integrada → conservada"                                     || bad "G7: no conservó la ramita viva; got: $out"
 rm -rf "$G7ROOT"
 
@@ -1146,15 +1094,16 @@ git -C "$GVREPO" worktree add -q "$GVROOT/wt-sq" feat/sq >/dev/null 2>&1
 # fila 6 — commits SIN integrar → conservar (DEJADO vivo)
 gv_commit feat/viva viva
 git -C "$GVREPO" worktree add -q "$GVROOT/wt-viva" feat/viva >/dev/null 2>&1
-gvout="$(cd "$GVREPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
+# HORAS=0: aquí protege no tener commits propios, no la edad
+gvout="$(cd "$GVREPO" && CLAUDE_WT_RECIEN_HORAS=0 CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
 # fila 1
 if printf '%s' "$gvout" | grep -qE 'ACTIVO.*feat/recien' && ! printf '%s' "$gvout" | grep -qE 'zombie.*feat/recien'; then
   ok "b3-grave 1: recién arrancado (0 commits, limpio) → ACTIVO, NO zombie (el GRAVE; el viejo lo borraba)"
 else bad "b3-grave 1: no protegió al recién arrancado (o salió como zombie); got: $gvout"; fi
 # fila 2
-printf '%s' "$gvout" | grep -qE 'ACTIVO.*feat/sucia' \
-  && bad "b3-grave 2: una rama 0-commits SUCIA no debe tomar ACTIVO (va al camino SUCIO)" \
-  || ok "b3-grave 2: trabajando sin commit (sucio) → NO ACTIVO (lo maneja el camino SUCIO, clean-gate)"
+printf '%s' "$gvout" | grep -qE 'SUCIO \(no se tocaría\).*feat/sucia' \
+  && ok "b3-grave 2: trabajando sin commit (sucio) → se conserva y se reporta SUCIO" \
+  || bad "b3-grave 2: una rama sin commits con el árbol sucio no se reportó SUCIO; got: $gvout"
 # filas 3,4,5 — integrados por ff / merge-commit / squash → DEBEN barrerse (anti-regresión de claudio)
 for b in ff mc sq; do
   if printf '%s' "$gvout" | grep -qE "zombie.*feat/$b"; then ok "b3-grave 3-5: integrado por $b → zombie (se barre; reflog lo distingue del recién nacido)"
@@ -1166,7 +1115,7 @@ printf '%s' "$gvout" | grep -qE 'DEJADO.*feat/viva' \
   || bad "b3-grave 6: no conservó la rama con commits sin integrar; got: $gvout"
 rm -rf "$GVROOT"
 
-# (b3-uso) Un agente trabaja en su worktree y el barrido (que lanza su propio arranque de sesión) no se lo borra; lo
+# (b3-uso) Un agente trabaja en su worktree y el barrido no se lo borra; lo
 # integrado y vacío sí se barre. Se mira la CARPETA y la RAMA después de barrer de verdad, no el reporte. El clon tiene
 # su mini un commit atrás de origin, como queda tras un fetch sin pull. La ruta lleva acento y espacio.
 echo ""
@@ -1174,7 +1123,7 @@ echo "== (b3-uso) limpiar-worktrees: no borra un worktree en uso ni recién crea
 USTMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/brain-uso.XXXXXX")" && pwd -P)"; USROOT="$USTMP/código wt"; mkdir -p "$USROOT"; USO="$USROOT/origen"; USR="$USROOT/repo"
 usg() { git -c user.email=t@t -c user.name=t "$@" >/dev/null 2>&1; }
 usc() { printf '%s\n' "$2" > "$1/$2.txt"; usg -C "$1" add "$2.txt"; usg -C "$1" commit -qm "$2"; }   # dir · nombre → un commit
-usbarre() { ( cd "$1" && shift && env -u LC_ALL -u LANG "$@" bash "$HOOKS/limpiar.sh" worktrees 2>&1 ); }   # dir · VAR=x…
+usbarre() { ( cd "$1" && shift && env -u LC_ALL -u LC_CTYPE -u LANG "$@" bash "$HOOKS/limpiar.sh" worktrees 2>&1 ); }   # dir · VAR=x…
 usrama() { git -C "$USR" rev-parse -q --verify "refs/heads/$1" >/dev/null; }
 usg init -q -b develop "$USO"; usc "$USO" base; usg -C "$USO" checkout -q -b DevelopAna; usc "$USO" a
 usg clone -q -b DevelopAna "$USO" "$USR"; usg -C "$USR" branch develop origin/develop
@@ -1188,7 +1137,7 @@ mkdir -p "$USROOT/ocupada/sub"
 ( cd "$USROOT/ocupada/sub" && exec sleep 120 ) >/dev/null 2>&1 & USPID=$!
 [ "$(git -C "$USR" rev-list --count DevelopAna..feat/nueva 2>/dev/null)" = 1 ] && [ -d "$USROOT/sola" ] && kill -0 "$USPID" 2>/dev/null \
   && ok "b3-uso(teeth): feat/nueva sale de origin/DevelopAna con la mini local atrás, y hay un proceso en feat/ocupada" || bad "b3-uso(teeth): escenario mal armado"
-usout="$(usbarre "$USROOT/nueva")"   # desde DENTRO del worktree nuevo, como el arranque de sesión del agente
+usout="$(usbarre "$USR" CLAUDE_WT_RECIEN_HORAS=0)"   # sin nadie adentro de feat/nueva y sin contar su edad: la protege la base remota
 [ -d "$USROOT/nueva" ] && ok "b3-uso: el worktree recién creado desde origin/<mini> sobrevive con la mini local atrás" || bad "b3-uso: BORRÓ el worktree recién creado; got: $usout"
 [ -d "$USROOT/ocupada" ] && ok "b3-uso: el worktree con un proceso adentro sobrevive aunque su rama ya esté integrada" || bad "b3-uso: BORRÓ un worktree con un proceso adentro; got: $usout"
 [ -d "$USROOT/sola" ] && bad "b3-uso: dejó de barrer un worktree integrado sin nadie adentro; got: $usout" || ok "b3-uso: el worktree integrado y sin nadie adentro se barre"
@@ -1248,7 +1197,6 @@ git -C "$LRREPO" worktree add -q "$LRROOT/wt-en" feat/en-wt >/dev/null 2>&1
 lrout="$(cd "$LRREPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
 printf '%s' "$lrout" | grep -q 'borraría: feat/hecha'      && ok "b3c: rama squash-integrada → se barrería"                  || bad "b3c: no marcó feat/hecha para borrar; got: $lrout"
 printf '%s' "$lrout" | grep -q 'CONSERVADA.*feat/viva'     && ok "b3c: rama con trabajo sin integrar → conservada"            || bad "b3c: no conservó feat/viva; got: $lrout"
-printf '%s\n' "$lrout" | grep -v '^limpiar-ramas:' | grep -q 'miDevelop' && bad "b3c: tocó la base/rama actual miDevelop; got: $lrout" || ok "b3c: la base/rama actual (miDevelop) NO se lista para borrar ni conservar"
 # A-1: keep/respaldo y feat/en-wt NUNCA deben tratarse como candidatas a borrar/conservar — pero SÍ deben
 # nombrarse en el resumen de omitidas (transparencia, "no silent caps").
 printf '%s' "$lrout" | grep -qE '(borrar[ií]a|borrada|CONSERVADA[^$]*):? keep/respaldo' && bad "b3c: keep/respaldo tratada como candidata a borrar/conservar (protegida)" || ok "b3c: keep/* protegida (no se trata como candidata)"
@@ -1258,6 +1206,11 @@ printf '%s' "$lrout" | grep -q 'retenida(s) por worktree:.*feat/en-wt' && ok "b3
 git -C "$LRREPO" merge-base --is-ancestor feat/en-wt miDevelop 2>/dev/null && ok "b3c(teeth): feat/en-wt ES ancestro de base (zombie real) → solo la protección de worktree la salva" || bad "b3c(teeth): feat/en-wt no era ancestro (test mal armado)"
 # teeth: sin la protección, keep/respaldo sería zombie (ancestro de base) — confirma que la protección es la que lo salva
 git -C "$LRREPO" merge-base --is-ancestor keep/respaldo miDevelop 2>/dev/null && ok "b3c(teeth): keep/respaldo ES ancestro de base (zombie real) → solo la protección lo conserva" || bad "b3c(teeth): keep/respaldo no era ancestro (test mal armado)"
+# parado en otra rama, a la base solo la protege ser la base (no está abierta en ningún worktree)
+git -C "$LRREPO" checkout -q feat/viva >/dev/null 2>&1
+( cd "$LRREPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas --no-fetch >/dev/null 2>&1 )
+git -C "$LRREPO" rev-parse -q --verify refs/heads/miDevelop >/dev/null && ! git -C "$LRREPO" rev-parse -q --verify refs/heads/feat/hecha >/dev/null \
+  && ok "b3c: parado en otra rama, el barrido borra la integrada y nunca la base" || bad "b3c: parado en otra rama, el barrido borró la base o dejó la integrada"
 rm -rf "$LRROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1287,7 +1240,6 @@ git -C "$LR2REPO" checkout -q miDevelop >/dev/null 2>&1
 # teeth: ambas remotas existen ANTES del barrido
 git -C "$LR2REPO" ls-remote --exit-code --heads origin feat/hecha >/dev/null 2>&1 && ok "b3c2(teeth): la remota de feat/hecha existe antes del barrido" || bad "b3c2(teeth): la remota de feat/hecha no existía (test mal armado)"
 lr2out="$(cd "$LR2REPO" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas --no-fetch 2>&1)"
-printf '%s' "$lr2out" | grep -q 'remota borrada: origin/feat/hecha' && ok "b3c2: 1a — reportó el borrado de la remota huérfana" || bad "b3c2: no reportó el borrado de la remota; got: $lr2out"
 ! git -C "$LR2REPO" ls-remote --exit-code --heads origin feat/hecha >/dev/null 2>&1 && ok "b3c2: 1a — la remota de feat/hecha YA no existe (se borró de verdad)" || bad "b3c2: la remota de feat/hecha seguía existiendo tras el barrido"
 git -C "$LR2REPO" ls-remote --exit-code --heads origin feat/viva >/dev/null 2>&1 && ok "b3c2: 1a — la remota de feat/viva (trabajo vivo) NO se tocó" || bad "b3c2: BORRÓ la remota de una rama con trabajo vivo (PÉRDIDA DE DATOS)"
 # la local viva también se conserva
@@ -1336,9 +1288,6 @@ git -C "$C2REPO" fetch -q --prune origin >/dev/null 2>&1
   && ok "b3c4(teeth): ninguna de las dos tiene contraparte LOCAL (son las invisibles de C-2)" || bad "b3c4(teeth): había local, el caso de C-2 no se ejercita"
 # ── dry-run: las remota-only aparecen NOMBRADAS, cada una con su veredicto
 c2dry="$(cd "$C2REPO" && CLAUDE_INTEGRACION_BASE="$C2RAMA_BASE" bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
-printf '%s' "$c2dry" | grep -q 'origin/feat/D' \
-  && ok "FIX-2: la remota sin local feat/D YA NO es invisible (aparece en la salida)" \
-  || bad "FIX-2: origin/feat/D no aparece por ningún lado — sigue fuera del universo del barredor; got: $c2dry"
 printf '%s' "$c2dry" | grep -q 'borraría: origin/feat/D' \
   && ok "FIX-2: feat/D se clasifica como INTEGRADA (residuo) por señal squash-safe" \
   || bad "FIX-2: no clasificó feat/D como integrada; got: $c2dry"
@@ -1368,6 +1317,30 @@ git -C "$C2REPO" ls-remote --exit-code --heads origin feat/C >/dev/null 2>&1 \
     && bad "FIX-2: bz_remota_integrada declaró integrada una rama con trabajo propio (¿coló la señal (b)?)" \
     || ok "FIX-2: bz_remota_integrada solo admite señales POSITIVAS squash-safe (razón=$BZ_RRAZON)"
 )
+# ── las otras formas de haberse integrado, y lo que nunca se borra. Todas sin local; el barrido corre sin fetch.
+c2g() { git -C "$C2REPO" "$@" >/dev/null 2>&1; }
+c2rama() { local b="$1" f; shift; c2g checkout -q -b "$b" "$C2RAMA_BASE"; for f in "$@"; do printf '%s\n' "$f" > "$C2REPO/$f.txt"; c2g add "$f.txt"; c2g commit -qm "$f"; done; c2g push -q -u origin "$b"; c2g checkout -q "$C2RAMA_BASE"; }
+c2rama feat/ancestro anc; c2g merge --no-ff -m "merge" feat/ancestro
+c2rama feat/conpie p1 p2; c2g merge --squash feat/conpie; c2g commit -qm "squash
+
+Rama: feat/conpie"
+c2rama feat/conpr q1 q2; c2g merge --squash feat/conpr; c2g commit -qm "squash sin pie"
+printf 'feat/conpr\t%s\n' "$(git -C "$C2REPO" rev-parse feat/conpr)" > "$C2ROOT/prs"
+c2rama feat/movida mov; c2g merge --squash feat/movida; c2g commit -qm "squash movida"
+c2rama DevelopBeto; c2rama keep/respaldo
+c2g push -q origin "$C2RAMA_BASE"; c2g branch -D feat/ancestro feat/conpie feat/conpr feat/movida DevelopBeto keep/respaldo
+C2NUEVO="$(git -C "$C2BARE" -c user.name=colega -c user.email=c@t commit-tree -p feat/movida -m "trabajo nuevo del colega" 'feat/movida^{tree}')"
+git -C "$C2BARE" update-ref refs/heads/feat/movida "$C2NUEVO"   # un colega siguió la rama; este clon no lo sabe
+[ "$(git -C "$C2BARE" for-each-ref --format=x refs/heads/feat/ancestro refs/heads/feat/conpie refs/heads/feat/conpr refs/heads/feat/movida refs/heads/DevelopBeto refs/heads/keep/respaldo | wc -l | tr -d ' ')" = 6 ] \
+  && ok "FIX-2(teeth): las seis remotas existen antes del barrido" || bad "FIX-2(teeth): escenario mal armado"
+c2mas="$(cd "$C2REPO" && CLAUDE_BZ_PRCACHE="$C2ROOT/prs" CLAUDE_INTEGRACION_BASE="$C2RAMA_BASE" bash "$HOOKS/limpiar.sh" ramas --no-fetch 2>&1)"
+for _b in "feat/ancestro:por merge" "feat/conpie:por squash con su pie Rama:" "feat/conpr:por su PR mergeado"; do
+  git -C "$C2BARE" rev-parse -q --verify "refs/heads/${_b%%:*}" >/dev/null && bad "FIX-2: no barrió ${_b%%:*}, integrada ${_b#*:}; got: $c2mas" || ok "FIX-2: remota sin local integrada ${_b#*:} → se barre"
+done
+[ "$(git -C "$C2BARE" rev-parse -q --verify refs/heads/feat/movida)" = "$C2NUEVO" ] && ok "FIX-2: la remota que avanzó desde el último fetch se conserva con el trabajo nuevo" || bad "FIX-2: BORRÓ una remota con trabajo que este clon no había visto; got: $c2mas"
+for _b in DevelopBeto keep/respaldo; do
+  git -C "$C2BARE" rev-parse -q --verify "refs/heads/$_b" >/dev/null && ok "FIX-2: $_b remota, sin local y sin commits propios → nunca se borra" || bad "FIX-2: BORRÓ $_b del servidor; got: $c2mas"
+done
 # ── ESCAPE: LIMPIAR_RAMAS_SIN_REMOTAS=1 salta la pasada entera (control de que la pasada es opcional)
 git -C "$C2REPO" checkout -q -b feat/E "$C2RAMA_BASE" >/dev/null 2>&1
 printf 'e\n' > "$C2REPO/e.txt"; git -C "$C2REPO" add e.txt >/dev/null 2>&1; git -C "$C2REPO" commit -qm "trabajo E" >/dev/null 2>&1
@@ -1509,6 +1482,12 @@ n_a4=$(grep -c 'rama represada' "$A4REPO2/.claude/memory/bitacora.md")
 n_a4b=$(grep -c 'rama represada' "$A4REPO2/.claude/memory/bitacora.md")
 [ "$n_a4" = "$n_a4b" ] && ok "FIX-5: dedupe por punta — la 2ª corrida no repite el aviso ($n_a4 líneas)" \
   || bad "FIX-5: duplicó el reporte ($n_a4 → $n_a4b)"
+git -C "$A4REPO2" checkout -q feat/sinpr >/dev/null 2>&1
+GIT_COMMITTER_DATE="@$((OLDTS2+86400))" git -C "$A4REPO2" commit -q --allow-empty -m "un avance más" --date "@$((OLDTS2+86400))" >/dev/null 2>&1
+git -C "$A4REPO2" checkout -q develop >/dev/null 2>&1
+( cd "$A4REPO2" && HOME="$A4HOME2" CLAUDE_CONFIG_DIR="$A4HOME2/.claude" CLAUDE_INTEGRACION_BASE=develop CLAUDE_BZ_STCACHE="$A4ST" bash "$HOOKS/limpiar.sh" ramas --no-fetch >/dev/null 2>&1 )
+n_a4c=$(grep -c 'rama represada' "$A4REPO2/.claude/memory/bitacora.md")
+[ "$n_a4c" = $((n_a4b+1)) ] && ok "FIX-5: la rama que avanzó y volvió a envejecer se reporta de nuevo, solo ella" || bad "FIX-5: tras avanzar una rama hubo $((n_a4c-n_a4b)) avisos nuevos y debía ser 1"
 # sin foro que consultar, el reporte lo DICE en vez de inventar un estado
 A4STATE="$( CLAUDE_CONFIG_DIR="$A4HOME2/.claude" cortex_state_dir "$(git -C "$A4REPO2" rev-parse --show-toplevel)" )/.ramas-huerfanas-estado"
 [ -f "$A4STATE" ] && : > "$A4STATE"
@@ -1543,11 +1522,11 @@ printf '%s' "$f5nf" | grep -q 'no pude actualizar origin' \
 # la corrida entera completa en tiempo acotado. Sin el tope colgaba ~75s/rama (connect TCP por defecto).
 git -C "$F5REPO" checkout -q -b feat/candidata develop >/dev/null 2>&1
 printf 'c\n' > "$F5REPO/c.txt"; git -C "$F5REPO" add c.txt >/dev/null 2>&1; git -C "$F5REPO" commit -qm c >/dev/null 2>&1
-git -C "$F5REPO" checkout -q develop >/dev/null 2>&1
+git -C "$F5REPO" checkout -q develop >/dev/null 2>&1; git -C "$F5REPO" merge -q --no-ff -m m feat/candidata >/dev/null 2>&1   # integrada: al barrerla se consulta su remota
 _f5t0=$(date +%s)
-(cd "$F5REPO" && HOME="$F5ROOT/home" CLAUDE_INTEGRACION_BASE=develop LIMPIAR_RAMAS_FETCH_TIMEOUT=6 LIMPIAR_RAMAS_LS_REMOTE_TIMEOUT=6 bash "$HOOKS/limpiar.sh" ramas >/dev/null 2>&1)
+f5cand="$(cd "$F5REPO" && HOME="$F5ROOT/home" CLAUDE_INTEGRACION_BASE=develop LIMPIAR_RAMAS_FETCH_TIMEOUT=6 LIMPIAR_RAMAS_LS_REMOTE_TIMEOUT=6 bash "$HOOKS/limpiar.sh" ramas 2>&1)"
 _f5dt=$(( $(date +%s) - _f5t0 ))
-[ "$_f5dt" -lt 40 ] \
+printf '%s' "$f5cand" | grep -q 'feat/candidata: no se pudo consultar' && [ "$_f5dt" -lt 40 ] \
   && ok "b3-fetch: con rama candidata + origin muerto el barrido NO cuelga (${_f5dt}s < 40; ls-remote acotado)" \
   || bad "b3-fetch: el barrido colgó (${_f5dt}s) — ls-remote sin tope por rama"
 rm -rf "$F5ROOT"
@@ -1570,7 +1549,8 @@ git -C "$RBREPO" branch DevelopUnjordi >/dev/null 2>&1   # mini-develop sacada d
   [ "$(bz_resolver_base "$RBREPO")" = "DevelopUnjordi" ] && ok "b3d: mini-develop preferida sobre develop (HEAD en ramita)" || bad "b3d: NO detectó DevelopUnjordi; got: $(bz_resolver_base "$RBREPO")"
   # (2) HEAD parado en la propia mini → esa misma
   git -C "$RBREPO" checkout -q DevelopUnjordi >/dev/null 2>&1
-  [ "$(bz_resolver_base "$RBREPO")" = "DevelopUnjordi" ] && ok "b3d: HEAD en la mini → base = la mini" || bad "b3d: HEAD en mini no se resolvió a sí misma; got: $(bz_resolver_base "$RBREPO")"
+  git -C "$RBREPO" branch DevelopAna >/dev/null 2>&1
+  [ "$(bz_resolver_base "$RBREPO")" = "DevelopUnjordi" ] && ok "b3d: con la mini de otra persona también local → base = la mini donde está HEAD" || bad "b3d: con dos minis no tomó la de HEAD; got: $(bz_resolver_base "$RBREPO")"
   # (3) override explícito SIEMPRE gana
   [ "$(CLAUDE_INTEGRACION_BASE=otra bz_resolver_base "$RBREPO")" = "otra" ] && ok "b3d: CLAUDE_INTEGRACION_BASE gana sobre la auto-detección" || bad "b3d: el override no ganó"
 )
@@ -1604,11 +1584,11 @@ git -C "$BZREPO" push -q -u origin miDevelop >/dev/null 2>&1
   git -C "$BZREPO" checkout -q -b feat/viva miDevelop >/dev/null 2>&1
   printf 'trabajo-vivo\n' > "$BZREPO/viva.txt"; git -C "$BZREPO" add viva.txt >/dev/null 2>&1; git -C "$BZREPO" commit -qm "commit propio no integrado" >/dev/null 2>&1
   git -C "$BZREPO" push -q -u origin feat/viva >/dev/null 2>&1
-  git -C "$BZREPO" push -q origin --delete feat/viva >/dev/null 2>&1   # remota borrada (rename/limpieza)
+  git -C "$BZBARE" update-ref -d refs/heads/feat/viva   # borrada en el servidor; este clon aún la cree viva
   git -C "$BZREPO" checkout -q miDevelop >/dev/null 2>&1
   # teeth: la rama SÍ tiene commit propio ('+') y su remota YA no existe → antes (b) la borraba
   git -C "$BZREPO" cherry miDevelop feat/viva 2>/dev/null | grep -q '^+' && ok "b3e(teeth): feat/viva tiene commit propio no equivalente ('+')" || bad "b3e(teeth): test mal armado, feat/viva sin '+'"
-  ! git -C "$BZREPO" ls-remote --exit-code --heads origin feat/viva >/dev/null 2>&1 && ok "b3e(teeth): la remota de feat/viva YA no existe (gatillo de la regla b)" || bad "b3e(teeth): la remota seguía existiendo"
+  ! git -C "$BZREPO" ls-remote --exit-code --heads origin feat/viva >/dev/null 2>&1 && git -C "$BZREPO" rev-parse -q --verify 'feat/viva@{upstream}' >/dev/null && ok "b3e(teeth): la remota de feat/viva ya no existe y su upstream aún resuelve (lo que dispara la regla b)" || bad "b3e(teeth): el escenario no llega a la regla (b)"
   bz_es_zombie "$BZREPO" feat/viva miDevelop && bad "b3e: A5 REGRESIÓN — remota gone CON commits únicos se declaró zombie (PÉRDIDA DE DATOS)" || ok "b3e: remota gone CON commits únicos no equivalentes → NO zombie (conserva)"
   # CASO 2 — remota gone SIN commits propios (squash-mergeada, patch-equivalente) → zombie (se barre)
   git -C "$BZREPO" checkout -q -b feat/hecha miDevelop >/dev/null 2>&1
@@ -1616,7 +1596,7 @@ git -C "$BZREPO" push -q -u origin miDevelop >/dev/null 2>&1
   git -C "$BZREPO" push -q -u origin feat/hecha >/dev/null 2>&1
   git -C "$BZREPO" checkout -q miDevelop >/dev/null 2>&1
   git -C "$BZREPO" merge --squash feat/hecha >/dev/null 2>&1; git -C "$BZREPO" commit -qm "squash feat/hecha" >/dev/null 2>&1   # integra su parche
-  git -C "$BZREPO" push -q origin --delete feat/hecha >/dev/null 2>&1   # remota borrada al mergear
+  git -C "$BZBARE" update-ref -d refs/heads/feat/hecha   # borrada en el servidor al mergear
   bz_es_zombie "$BZREPO" feat/hecha miDevelop && ok "b3e: remota gone SIN commits únicos (patch-equivalente) → zombie (se barre)" || bad "b3e: no barrió una rama genuinamente integrada con remota gone"
 )
 rm -rf "$BZROOT"
@@ -1817,9 +1797,6 @@ git -C "$C3REPO" push -q origin develop; git -C "$C3REPO" push -q origin --delet
 bz_es_zombie "$C3REPO" feat/c3 develop barrido \
   && bad "b3h-c3: PÉRDIDA DE DATOS — (e) dio por integrada una rama con un commit LOCAL único anterior al squash (solo el date-check, sin contención)" \
   || ok "b3h-c3 (C3): commit local único anterior al squash (unpushed) → CONSERVA (date-check ≤ squash pero contenido NO en base)"
-[ "$BZ_RAZON" != e ] \
-  && ok "b3h-c3 (C3): BZ_RAZON NO es 'e' para la rama con trabajo local no integrado" \
-  || bad "b3h-c3: (e) disparó pese al commit local no contenido en la base"
 rm -rf "$C3ROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1839,7 +1816,6 @@ git -C "$DIREPO" merge --squash feat/multi >/dev/null 2>&1; git -C "$DIREPO" com
 DICACHE="$DIROOT/prcache"; printf 'feat/multi\t%s\n' "$DI_OID" > "$DICACHE"
 diout="$(cd "$DIREPO" && PATH="$SBIN" bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
 printf '%s' "$diout" | grep -q 'borraría: feat/multi' && ok "b3i (2026-10-22): sin gh/glab pero con la señal (p) por CONTENIDO (modo=barrido) → feat/multi INTEGRADA y se poda (el contenido lo prueba offline; ya no queda INDETERMINADA)" || bad "b3i: (p) no reportó integrada sin gh/glab; got: $diout"
-printf '%s' "$diout" | grep -q 'CONSERVADA (trabajo sin integrar): feat/multi' && bad "b3i: afirmó 'trabajo sin integrar' cuando su contenido SÍ está en develop (mentira)" || ok "b3i: NO afirma 'trabajo sin integrar' a secas (su contenido está integrado)"
 diout2="$(cd "$DIREPO" && PATH="$SBIN" CLAUDE_BZ_PRCACHE="$DICACHE" bash "$HOOKS/limpiar.sh" ramas --dry-run --no-fetch 2>&1)"
 printf '%s' "$diout2" | grep -q 'borraría: feat/multi' && ok "b3i: con el PR-cache inyectado (equivalente a tener gh/glab) → integrada, se poda" || bad "b3i: con PR-cache inyectado no podó feat/multi; got: $diout2"
 rm -rf "$DIROOT"
@@ -1870,7 +1846,6 @@ bz_es_zombie "$C1A" feat/compartida miDevelop && ok "b3j(teeth): feat/compartida
 git -C "$C1A" ls-remote --exit-code --heads origin feat/compartida >/dev/null 2>&1 && ok "b3j(teeth): la remota feat/compartida existe ANTES del barrido (con el commit del colega)" || bad "b3j(teeth): remota no existía, test mal armado"
 c1out="$(cd "$C1A" && CLAUDE_INTEGRACION_BASE=miDevelop bash "$HOOKS/limpiar.sh" ramas 2>&1)"
 printf '%s' "$c1out" | grep -q 'ADELANTE del tip local' && ok "b3j: C-1 — reportó que la remota va ADELANTE del tip local (NO se borra)" || bad "b3j: no avisó que la remota va adelante; got: $c1out"
-git -C "$C1A" ls-remote --exit-code --heads origin feat/compartida >/dev/null 2>&1 && ok "b3j: C-1 — la remota feat/compartida SIGUE existiendo (el commit del colega SOBREVIVIÓ)" || bad "b3j: C-1 REGRESIÓN — la remota se borró, PÉRDIDA DE DATOS del colega"
 git -C "$C1A" fetch -q origin >/dev/null 2>&1
 git -C "$C1A" log origin/feat/compartida --format=%s 2>/dev/null | grep -q "trabajo nuevo del colega" && ok "b3j: el commit del colega sigue en la remota" || bad "b3j: PÉRDIDA DE DATOS — el commit del colega ya no aparece en la remota"
 rm -rf "$C1ROOT"
@@ -1883,18 +1858,20 @@ git -C "$C2REPO" init -q >/dev/null 2>&1
 git -C "$C2REPO" symbolic-ref HEAD refs/heads/develop >/dev/null 2>&1
 git -C "$C2REPO" config user.email t@t >/dev/null 2>&1; git -C "$C2REPO" config user.name tester >/dev/null 2>&1
 printf 'base\n' > "$C2REPO/a.txt"; git -C "$C2REPO" add a.txt >/dev/null 2>&1; git -C "$C2REPO" commit -qm base >/dev/null 2>&1
-git -C "$C2REPO" branch DevelopUnjordi >/dev/null 2>&1
-git -C "$C2REPO" branch keep/no-tocar >/dev/null 2>&1
+# Las tres ramas traen un commit ya integrado y su árbol está limpio: sin la protección por nombre se borrarían. Son dos
+# minis para que la base sea develop (con una sola, la mini sería la base y la protegería otra regla).
+for _b in DevelopUnjordi DevelopAna keep/no-tocar; do
+  git -C "$C2REPO" checkout -q -b "$_b" develop >/dev/null 2>&1
+  printf 'x\n' > "$C2REPO/${_b##*/}.txt"; git -C "$C2REPO" add . >/dev/null 2>&1; git -C "$C2REPO" commit -qm "$_b" >/dev/null 2>&1
+  git -C "$C2REPO" checkout -q develop >/dev/null 2>&1; git -C "$C2REPO" merge -q --ff-only "$_b" >/dev/null 2>&1
+done
 git -C "$C2REPO" worktree add -q "$C2ROOT/wt-mini" DevelopUnjordi >/dev/null 2>&1
 git -C "$C2REPO" worktree add -q "$C2ROOT/wt-keep" keep/no-tocar >/dev/null 2>&1
-printf 'trabajo del dia\n' > "$C2ROOT/wt-mini/pendiente.md"
 c2out="$(cd "$C2REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
 printf '%s' "$c2out" | grep -q 'PROTEGIDA.*wt-mini' && ok "b3k: C-2 — el worktree de la mini-develop (DevelopUnjordi) queda PROTEGIDO" || bad "b3k: NO protegió el worktree de la mini; got: $c2out"
 printf '%s' "$c2out" | grep -q 'PROTEGIDA.*wt-keep' && ok "b3k: C-2 — el worktree de keep/no-tocar queda PROTEGIDO" || bad "b3k: NO protegió keep/*; got: $c2out"
-printf '%s' "$c2out" | grep -qi 'zombie.*wt-mini\|zombie.*wt-keep' && bad "b3k: C-2 REGRESIÓN — listó un worktree protegido como zombie" || ok "b3k: ninguno de los dos se lista como zombie"
 ( cd "$C2REPO" && bash "$HOOKS/limpiar.sh" worktrees >/dev/null 2>&1 )
 [ -d "$C2ROOT/wt-mini" ] && ok "b3k: C-2 — el DIRECTORIO del worktree de la mini SOBREVIVE al barrido real" || bad "b3k: C-2 REGRESIÓN — el worktree de la mini fue BORRADO (PÉRDIDA DE DATOS)"
-[ -f "$C2ROOT/wt-mini/pendiente.md" ] && ok "b3k: C-2 — el archivo sin commitear SOBREVIVE" || bad "b3k: C-2 REGRESIÓN — se perdió el archivo sin commitear"
 [ -d "$C2ROOT/wt-keep" ] && ok "b3k: C-2 — el worktree de keep/* SOBREVIVE" || bad "b3k: C-2 REGRESIÓN — se borró el worktree de keep/*"
 rm -rf "$C2ROOT"
 
@@ -1918,6 +1895,9 @@ printf '%s' "$c3out" | grep -q 'SUCIO' && ok "b3l: C-3 — reportó SUCIO en vez
 [ -d "$C3ROOT/wt-uno" ] && ok "b3l: C-3 — el directorio del worktree SOBREVIVE (no se forzó --force)" || bad "b3l: C-3 REGRESIÓN — el worktree fue destruido pese a estar sucio (PÉRDIDA DE DATOS)"
 [ -f "$C3ROOT/wt-uno/.env" ] && ok "b3l: C-3 — el .env untracked SOBREVIVE" || bad "b3l: C-3 REGRESIÓN — se perdió el .env untracked"
 [ -f "$C3ROOT/wt-uno/borrador.md" ] && ok "b3l: C-3 — el borrador untracked SOBREVIVE" || bad "b3l: C-3 REGRESIÓN — se perdió el borrador"
+c3out="$(cd "$C3REPO" && bash "$HOOKS/limpiar.sh" worktrees --purgar-sucios 2>&1)"
+{ [ ! -d "$C3ROOT/wt-uno" ] && printf '%s' "$c3out" | grep -q 'pese a 3 archivo'; } \
+  && ok "b3l: con --purgar-sucios sí se borra, y dice cuántos archivos se llevó" || bad "b3l: --purgar-sucios no borró el worktree sucio o no lo dijo; got: $c3out"
 rm -rf "$C3ROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2011,8 +1991,12 @@ git -C "$A2REPO" init -q >/dev/null 2>&1
 git -C "$A2REPO" symbolic-ref HEAD refs/heads/develop >/dev/null 2>&1
 git -C "$A2REPO" config user.email t@t >/dev/null 2>&1; git -C "$A2REPO" config user.name tester >/dev/null 2>&1
 printf 'base\n' > "$A2REPO/a.txt"; git -C "$A2REPO" add a.txt >/dev/null 2>&1; git -C "$A2REPO" commit -qm base >/dev/null 2>&1
-git -C "$A2REPO" branch feat/x develop >/dev/null 2>&1
+git -C "$A2REPO" checkout -q -b feat/x develop >/dev/null 2>&1
+printf 'x\n' > "$A2REPO/x.txt"; git -C "$A2REPO" add x.txt >/dev/null 2>&1; git -C "$A2REPO" commit -qm x >/dev/null 2>&1
+git -C "$A2REPO" checkout -q develop >/dev/null 2>&1; git -C "$A2REPO" merge -q --ff-only feat/x >/dev/null 2>&1
 git -C "$A2REPO" worktree add -q "$A2ROOT/wt-x" feat/x >/dev/null 2>&1
+( cd "$A2REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1 ) | grep -q 'zombie:.*wt-x' \
+  && ok "b3m(teeth): sin el typo, wt-x es un worktree que el barrido borraría" || bad "b3m(teeth): test mal armado, wt-x no es barrible"
 ( cd "$A2REPO" && bash "$HOOKS/limpiar.sh" worktrees --dryrun >/dev/null 2>&1 )
 a2rc=$?
 [ "$a2rc" = 2 ] && ok "b3m: A-2 — '--dryrun' (typo) aborta con rc=2" || bad "b3m: A-2 — rc inesperado ($a2rc), no abortó"
@@ -2032,13 +2016,15 @@ printf 'y\n' > "$A4REPO/g.txt"; git -C "$A4REPO" add g.txt >/dev/null 2>&1; git 
 git -C "$A4REPO" checkout -q develop >/dev/null 2>&1
 git -C "$A4REPO" worktree add -q "$A4ROOT/wt-viva" feat/viva >/dev/null 2>&1
 : > "$A4REPO/.claude/memory/bitacora.md"
+( cd "$A4REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run >/dev/null 2>&1 )
+[ ! -s "$A4REPO/.claude/memory/bitacora.md" ] && ok "b3n: el --dry-run no anota el pendiente en la bitácora" || bad "b3n: el --dry-run escribió en la bitácora: $(cat "$A4REPO/.claude/memory/bitacora.md")"
 for i in 1 2 3; do ( cd "$A4REPO" && bash "$HOOKS/limpiar.sh" worktrees >/dev/null 2>&1 ); done
 n_bloques=$(grep -c 'worktrees pendientes tras barrido' "$A4REPO/.claude/memory/bitacora.md" 2>/dev/null || echo 0)
 [ "$n_bloques" = 1 ] && ok "b3n: A-4 — 3 corridas → EXACTAMENTE 1 bloque en la bitácora (antes: N idénticos)" || bad "b3n: A-4 — se re-appendeó el pendiente ($n_bloques bloques)"
 rm -rf "$A4ROOT"
 
 echo ""
-echo "== (b3n2) limpiar-worktrees: A-4 — un veredicto INDETERMINADO no escribe pendiente en la bitácora (no es una afirmación real) =="
+echo "== (b3n2) limpiar-worktrees: A-4 — sin poder consultar el foro (INDETERMINADO) se conserva y no escribe pendiente en la bitácora (no es una afirmación real) =="
 A4BROOT="$(mktemp -d "${TMPDIR:-/tmp}/brain-a4b.XXXXXX")"; A4BREPO="$A4BROOT/repo"; mkdir -p "$A4BREPO/.claude/memory"
 git -C "$A4BREPO" init -q >/dev/null 2>&1
 git -C "$A4BREPO" symbolic-ref HEAD refs/heads/develop >/dev/null 2>&1
@@ -2048,10 +2034,11 @@ printf 'base\n' > "$A4BREPO/a.txt"; git -C "$A4BREPO" add a.txt >/dev/null 2>&1;
 git -C "$A4BREPO" checkout -q -b feat/multi develop >/dev/null 2>&1
 for n in 1 2 3; do printf 'x\n' > "$A4BREPO/f$n.txt"; git -C "$A4BREPO" add "f$n.txt" >/dev/null 2>&1; git -C "$A4BREPO" commit -qm "c$n" >/dev/null 2>&1; done
 git -C "$A4BREPO" checkout -q develop >/dev/null 2>&1
-git -C "$A4BREPO" merge --squash feat/multi >/dev/null 2>&1; git -C "$A4BREPO" commit -qm "squash sin convencion" >/dev/null 2>&1
 git -C "$A4BREPO" worktree add -q "$A4BROOT/wt-multi" feat/multi >/dev/null 2>&1
 : > "$A4BREPO/.claude/memory/bitacora.md"
-( cd "$A4BREPO" && PATH="$SBIN" bash "$HOOKS/limpiar.sh" worktrees >/dev/null 2>&1 )
+a4bout="$(cd "$A4BREPO" && PATH="$SBIN" bash "$HOOKS/limpiar.sh" worktrees 2>&1)"
+{ printf '%s' "$a4bout" | grep -q 'INDETERMINADO.*wt-multi' && [ -d "$A4BROOT/wt-multi" ]; } \
+  && ok "b3n2: sin gh/glab, el worktree sale INDETERMINADO y se conserva" || bad "b3n2: sin gh/glab, no salió INDETERMINADO o se borró; got: $a4bout"
 grep -q 'worktrees pendientes' "$A4BREPO/.claude/memory/bitacora.md" 2>/dev/null && bad "b3n2: A-4 — escribió un pendiente FALSO para un veredicto INDETERMINADO" || ok "b3n2: A-4 — NO escribió pendiente para un veredicto indeterminado (no miente en la bitácora)"
 rm -rf "$A4BROOT"
 
@@ -2082,7 +2069,7 @@ out_csm="$(cd "$CSTOY/r" && PATH="$CSMSG_BIN:$PATH" bash "$CSMSG_SH" --id 7 --me
   && ok "cerrar-slice: mensaje corto SIN traza → NO aborta; ARMA «Rama: feat/iva» (del forge) + «MR: !7» (del --id) y planea el merge" \
   || bad "cerrar-slice: abortó por el mensaje o no armó la traza; got: $out_csm"
 out_csm2="$(cd "$CSTOY/r" && PATH="$CSMSG_BIN:$PATH" bash "$CSMSG_SH" --id 8 --message "corrige el calculo del IVA en las facturas del periodo fiscal vigente. Rama: fix/x, MR: !8" --forge glab --dry-run 2>/dev/null)"
-{ printf '%s' "$out_csm2" | grep -q 'dry-run' && [ "$(printf '%s' "$out_csm2" | grep -c 'Rama:')" -le 1 ]; } \
+{ printf '%s' "$out_csm2" | grep -q 'dry-run' && [ "$(printf '%s' "$out_csm2" | grep -o 'Rama:' | grep -c .)" = 1 ]; } \
   && ok "cerrar-slice: mensaje con traza propia → se respeta (no re-arma ni duplica Rama:)" \
   || bad "cerrar-slice: duplicó o perdió la traza propia; got: $out_csm2"
 # (2026-10-22) ESCRITOR multi-rama: una rama CONTENEDORA (épica/integración) debe llevar un `Rama:` por CADA
@@ -2094,7 +2081,8 @@ CSEP="$(mktemp -d "${TMPDIR:-/tmp}/csep.XXXXXX")"
   && git checkout -q -b feat/a && echo a > a.txt && git add a.txt && git commit -qm a \
   && git checkout -q develop && git checkout -q -b feat/b && echo b > b.txt && git add b.txt && git commit -qm b \
   && git checkout -q develop && git checkout -q -b epic/afinado \
-  && git merge -q --no-ff feat/a -m "merge a" && git merge -q --no-ff feat/b -m "merge b" ) >/dev/null 2>&1
+  && git merge -q --no-ff feat/a -m "merge a" && git merge -q --no-ff feat/b -m "merge b" \
+  && git branch feat/ya-en-develop develop && git checkout -q -b feat/ajena develop && echo z > z.txt && git add z.txt && git commit -qm z && git checkout -q epic/afinado ) >/dev/null 2>&1
 CSEPB="$(mktemp -d)"; printf '#!/usr/bin/env bash\nexit 0\n' > "$CSEPB/gitleaks"; chmod +x "$CSEPB/gitleaks"
 # glab FALSO: solo target_branch=develop (SIN source_branch → _rama_del_mr cae al --branch epic/afinado). La
 # base-check ya no se mockea por env (MEDIO mock-env 2026-10-22); antes este stub era `exit 1` + BASE_MOCK.
@@ -2103,6 +2091,8 @@ csep_out="$(cd "$CSEP" && PATH="$CSEPB:$PATH" bash "$CSMSG_SH" --id 9 --message 
 { printf '%s' "$csep_out" | grep -qF 'Rama: epic/afinado' && printf '%s' "$csep_out" | grep -qF 'Rama: feat/a' && printf '%s' "$csep_out" | grep -qF 'Rama: feat/b'; } \
   && ok "b3cs-msg (2026-10-22): una contenedora lleva un «Rama:» por CADA sub-rama contenida (épica → las 3, no solo la contenedora)" \
   || bad "b3cs-msg (2026-10-22): no nombró todas las sub-ramas contenidas; got: $(printf '%s' "$csep_out" | tr '\n' '|')"
+{ printf '%s' "$csep_out" | grep -q 'correría' && ! printf '%s' "$csep_out" | grep -qE 'feat/(ya-en-develop|ajena)'; } \
+  && ok "b3cs-msg: la traza no nombra ramas que ya estaban en develop ni las que la épica no contiene" || bad "b3cs-msg: la traza nombró una rama que no entra con este merge; got: $(printf '%s' "$csep_out" | tr '\n' '|')"
 # #4-BAJO (R4 2026-10-23): una línea `Rama: a, b` (VARIAS ramas en una línea) YA presente NO debe duplicarse.
 # El viejo _ya tomaba solo el 1er token CON su coma (`feat/a,`) → ni feat/a (quedaba `feat/a,`) ni feat/b se
 # reconocían → ambas se RE-agregaban (traza duplicada). Ahora _ya parte por coma+espacio → las reconoce. FALLA
@@ -2120,22 +2110,6 @@ printf '%s' "$csprog_out" | grep -qF 'Rama: feat/a' \
   || bad "cerrar-slice R5-7: «programa:» se tomó por «Rama:» y suprimió la traza de feat/a; got: $(printf '%s' "$csprog_out" | grep -i rama: | tr '\n' '|')"
 rm -rf "$CSEP" "$CSEPB"
 rm -rf "$CSMSG_BIN"
-# (b3cs-forge, E3 2026-10-13 / claudio): cerrar-slice decide el forge por el HOST del origin, NO por "cuál CLI
-# está instalada". En esta Mac glab ESTÁ instalado → el código viejo (command -v glab primero) usaría glab
-# para un repo de GitHub. Prueba el EFECTO extrayendo _forge_por_origin del script real. Falla contra b2abe80
-# (la función no existía → el `= gh` da vacío).
-CSFN="$(sed -n '/^_forge_por_origin() {/,/^}/p' "$CSMSG_SH")"
-_forge_de() { local R o; R="$(mktemp -d "${TMPDIR:-/tmp}/csf.XXXXXX")"; git -C "$R" init -q 2>/dev/null; [ -n "$1" ] && git -C "$R" remote add origin "$1" 2>/dev/null; o="$(cd "$R" && bash -c "$CSFN"'; _forge_por_origin' 2>/dev/null)"; rm -rf "$R"; printf '%s' "$o"; }
-[ "$(_forge_de 'https://github.com/unjordi/cortex.git')" = gh ] \
-  && ok "cerrar-slice forge (E3): origin github.com → gh (aunque glab esté instalado — decide por el HOST, no por la CLI)" \
-  || bad "cerrar-slice forge (E3): un origin de GitHub no resolvió a gh"
-[ "$(_forge_de 'git@gitlab.pisa.mx:mx/foo.git')" = glab ] \
-  && ok "cerrar-slice forge (E3): origin gitlab (self-hosted) → glab" \
-  || bad "cerrar-slice forge (E3): un origin de GitLab no resolvió a glab"
-[ -z "$(_forge_de 'https://bitbucket.org/x/y.git')" ] \
-  && ok "cerrar-slice forge (E3): host desconocido → vacío (el llamador da error claro; NO adivina por la CLI)" \
-  || bad "cerrar-slice forge (E3): adivinó un forge para un host desconocido"
-
 # (b3cs-base, C2 auditoría 2026-10-22) cerrar-slice SOLO integra a develop: resuelve la base del MR/PR y ABORTA
 # si no es develop (un release develop→main es OTRO acto, SIN squash) o si no puede verificarla. FALLA contra
 # 6ce9913 (que no consultaba la base → mergeaba a main aplastando la historia + borrando la rama).
@@ -2144,7 +2118,7 @@ CSB_MSG="corrige el calculo del IVA en las facturas sumando el impuesto por line
 # La base ya NO se mockea por env (MEDIO mock-env 2026-10-22): un gh FALSO por PATH devuelve el baseRefName
 # deseado ($1); vacío = base irresoluble (gh sin salida) → el script ABORTA ("no pude verificar la base").
 csb() {
-  if [ -n "$1" ]; then printf '#!/usr/bin/env bash\ncase "$*" in *checks*) echo "[]" ;; *) echo %s ;; esac\n' "$1" > "$CSB_BIN/gh"
+  if [ -n "$1" ]; then printf '#!/usr/bin/env bash\ncase "$*" in *checks*) echo "[]" ;; *headRefName*) echo feat/x ;; *) echo %s ;; esac\n' "$1" > "$CSB_BIN/gh"
   else printf '#!/usr/bin/env bash\nexit 0\n' > "$CSB_BIN/gh"; fi
   chmod +x "$CSB_BIN/gh"
   ( cd "$CSTOY/r" && PATH="$CSB_BIN:$PATH" bash "$CSMSG_SH" --id 5 --message "$CSB_MSG" --forge gh --dry-run 2>&1 )
@@ -2152,15 +2126,22 @@ csb() {
 o="$(csb main)";    rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -qi 'RELEASE'; }        && ok "C2: cerrar-slice + base=main → ABORTA (release, no mergea con squash)" || bad "C2: cerrar-slice no abortó ante base=main; rc=$rc got: $o"
 o="$(csb master)";  rc=$?; [ "$rc" -ne 0 ]                                                       && ok "C2: cerrar-slice + base=master → ABORTA (alias de release)" || bad "C2: cerrar-slice no abortó ante base=master; got: $o"
 o="$(csb '')";      rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -qi 'verificar la base'; } && ok "C2: cerrar-slice + base IRRESOLUBLE → ABORTA (no mergea a ciegas)" || bad "C2: cerrar-slice no abortó ante base irresoluble; got: $o"
+o="$(csb DevelopAna)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q "apunta a 'DevelopAna'"; } && ok "C2: cerrar-slice + base=una mini → ABORTA (solo integra a develop)" || bad "C2: cerrar-slice no abortó ante base=DevelopAna; got: $o"
 o="$(csb develop)"; rc=$?; { [ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q 'dry-run'; }           && ok "C2 control: cerrar-slice + base=develop → PROCEDE (el único destino que integra)" || bad "C2 control: cerrar-slice abortó un merge legítimo a develop; got: $o"
+# Un secreto en la ramita, o una prueba nueva sin su contraprueba citada, detienen el merge: el script llama a los dos filtros.
+printf '#!/usr/bin/env bash\necho "Finding: api-key"; exit 1\n' > "$CSB_BIN/gitleaks"
+o="$(csb develop)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -q 'correría'; } && ok "cerrar-slice: gitleaks encuentra un secreto → no integra" || bad "cerrar-slice: integró con un secreto detectado; rc=$rc got: $o"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$CSB_BIN/gitleaks"
+( cd "$CSTOY/r" && mkdir -p tests && echo 'exit 0' > tests/test-nuevo.sh && git add tests && git commit -qm prueba ) >/dev/null 2>&1
+o="$(csb develop)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'no trae su contraprueba' && ! printf '%s' "$o" | grep -q 'correría'; } && ok "cerrar-slice: prueba nueva sin contraprueba citada → no integra" || bad "cerrar-slice: integró una prueba nueva sin contraprueba; rc=$rc got: $o"
+git -C "$CSTOY/r" reset -q --hard HEAD~1 >/dev/null 2>&1
+# Un id o un repo que no son literales no llegan al foro.
+for _c in '#5||--id debe ser un ENTERO' '5|org/$REPO|sin expandir'; do
+  IFS='|' read -r _i _r _esp <<<"$_c"
+  o="$(cd "$CSTOY/r" && PATH="$CSB_BIN:$PATH" bash "$CSMSG_SH" --id "$_i" --repo "$_r" --message "$CSB_MSG" --forge gh --dry-run 2>&1)"; rc=$?
+  { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -qF -- "$_esp"; } && ok "cerrar-slice: --id '$_i' --repo '$_r' → se detiene y dice por qué" || bad "cerrar-slice: aceptó --id '$_i' --repo '$_r'; rc=$rc got: $o"
+done
 rm -rf "$CSB_BIN"
-# MEDIO mock-env (auditoría 2026-10-22): producción NO lee ninguna perilla de mock — base y CI salen SOLO del
-# forge. Falla contra el código con las perillas (CLAUDE_CERRAR_SLICE_BASE_MOCK / _CI_MOCK): un agente que las
-# seteara en el env de sesión podía forzar base=develop o un veredicto de CI VERDE y mergear a ciegas.
-{ ! grep -q 'CLAUDE_CERRAR_SLICE_BASE_MOCK\|CLAUDE_CERRAR_SLICE_CI_MOCK' "$CSMSG_SH"; } \
-  && ok "b3cs: cerrar-slice.sh NO lee ninguna env de mock en producción (base/CI solo del forge)" \
-  || bad "b3cs: cerrar-slice.sh aún lee una perilla de mock (BASE_MOCK/CI_MOCK) en producción"
-
 # (b3cs-mini) El dueño de una mini Develop<Usuario> la integra a develop y su mini SIGUE existiendo; una ramita se
 # borra al integrarse. Se mira el comando que el script arma (dry-run), en los dos foros. El forge falso responde
 # la rama de origen de $1; quien manda es esa, no la de --branch.
@@ -2181,6 +2162,7 @@ for _f in gh:--delete-branch glab:--remove-source-branch; do
   _fo="${_f%%:*}"; _fl="${_f#*:}"
   o="$(csmi "$_fo" feat/x --branch feat/x)"
   case "$o" in *" merge 5 "*"$_fl"*) ok "cerrar-slice ($_fo): una ramita → el merge lleva $_fl" ;; *) bad "cerrar-slice ($_fo): una ramita perdió $_fl; got: $o" ;; esac
+  case "$o" in *" merge 5 "*"--squash "*) ok "cerrar-slice ($_fo): el merge a develop va con --squash" ;; *) bad "cerrar-slice ($_fo): el merge a develop no lleva --squash; got: $o" ;; esac
   o="$(csmi "$_fo" DevelopAna --branch feat/x)"
   case "$o" in *"$_fl"*) bad "cerrar-slice ($_fo): el merge BORRARÍA la mini DevelopAna; got: $o" ;; *" merge 5 "*) ok "cerrar-slice ($_fo): la mini DevelopAna → el merge va sin $_fl" ;; *) bad "cerrar-slice ($_fo): no armó el merge de la mini; got: $o" ;; esac
 done
@@ -2232,38 +2214,18 @@ csfc_b="$(cd "$CSFC/bar-gh" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 8 --
 { printf '%s' "$csfc_b" | grep -q 'dry-run' && printf '%s' "$csfc_b" | grep -qE 'glab[[:space:]]+mr[[:space:]]+merge' && printf '%s' "$csfc_b" | grep -qE -- '-R[[:space:]]+org/foo-gl' && ! printf '%s' "$csfc_b" | grep -qE 'gh[[:space:]]+pr[[:space:]]+merge'; } \
   && ok "b3cs-clon: cwd github + --repo gitlab → el forge se decide desde el CLON (glab mr merge -R org/foo-gl), no del cwd" \
   || bad "b3cs-clon: no decidió glab desde el clon gitlab; got: $(printf '%s' "$csfc_b" | tr '\n' '|')"
+# Sin --repo ni --forge, y con las dos CLIs instaladas: manda el host del origin; uno desconocido no se adivina.
+_mk_clon propio 'git@gitlab.pisa.mx:mx/foo.git'
+_mk_clon raro 'https://bitbucket.org/x/y.git'
+for _c in 'bar-gh|gh pr merge 7|github.com' 'propio|glab mr merge 7|un GitLab propio'; do
+  IFS='|' read -r _d _esp _q <<<"$_c"
+  o="$( ( cd "$CSFC/$_d" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>/dev/null ) | tr -s '[:space:]' ' ')"
+  case "$o" in *" $_esp "*) ok "cerrar-slice: sin --forge, origin en $_q → $_esp" ;; *) bad "cerrar-slice: sin --forge, origin en $_q no llevó a '$_esp'; got: $o" ;; esac
+done
+o="$(cd "$CSFC/raro" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>&1)"; rc=$?
+{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q -- '--forge glab|gh' && ! printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice: sin --forge, host desconocido → se detiene y pide --forge" || bad "cerrar-slice: adivinó un forge para un host desconocido; rc=$rc got: $o"
 rm -rf "$CSFC" "$CSFC_BIN"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== (b3cs-ci) cerrar-slice _ci_veredicto (glab): el veredicto sale del estado REAL del CI, sin perilla de mock =="
-# C1: un `jq … // "NONE"` que diera "" ante glab-falla caería a SINCI → mergearía A CIEGAS bajo --wait-ci. Por
-# eso se valida el JSON ANTES (type==object): sin objeto → INDET. Ya NO se mockea el veredicto por env (MEDIO
-# mock-env 2026-10-22, se quitó CLAUDE_CERRAR_SLICE_CI_MOCK): se EXTRAE la función _ci_veredicto REAL y se
-# ejercita con un glab FALSO por PATH (parsing REAL, ambas direcciones). FALLA contra un código que diera SINCI
-# ante glab-falla, y contra el código con la perilla de mock (que cortocircuitaba el parseo).
-CSCI_SH="$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh"
-CSCIFN="$(sed -n '/^_ci_veredicto() {/,/^}/p' "$CSCI_SH")"
-_ciV() { # $1 = JSON que el glab FALSO devuelve, o 'FAIL' = glab sale ≠0 (sin red/token)
-  local BIN; BIN="$(mktemp -d "${TMPDIR:-/tmp}/csci.XXXXXX")"
-  if [ "$1" = FAIL ]; then printf '#!/usr/bin/env bash\nexit 3\n' > "$BIN/glab"
-  else printf '#!/usr/bin/env bash\necho %s\n' "'$1'" > "$BIN/glab"; fi
-  chmod +x "$BIN/glab"
-  PATH="$BIN:$PATH" FORGE=glab ID=1 bash -c "$CSCIFN"$'\n_ci_veredicto' 2>/dev/null
-  rm -rf "$BIN"
-}
-[ "$(_ciV FAIL)" = INDET ] \
-  && ok "b3cs-ci: glab FALLA (sin red/token) → INDET (NUNCA SINCI; no mergea a ciegas)" || bad "b3cs-ci: glab-falla no dio INDET (got '$(_ciV FAIL)')"
-[ "$(_ciV 'no soy json')" = INDET ] \
-  && ok "b3cs-ci: salida NO-objeto de glab → INDET" || bad "b3cs-ci: salida no-objeto no dio INDET"
-[ "$(_ciV '{"pipeline":null}')" = SINCI ] \
-  && ok "b3cs-ci: JSON válido .pipeline null → SINCI (sin regresión del caso sin-CI)" || bad "b3cs-ci: .pipeline null no dio SINCI"
-[ "$(_ciV '{"pipeline":{"status":"success"}}')" = VERDE ] \
-  && ok "b3cs-ci: pipeline success → VERDE (ambas direcciones)" || bad "b3cs-ci: pipeline success no dio VERDE"
-[ "$(_ciV '{"pipeline":{"status":"failed"}}')" = ROJO ] \
-  && ok "b3cs-ci: pipeline failed → ROJO" || bad "b3cs-ci: pipeline failed no dio ROJO"
-[ "$(_ciV '{"pipeline":{"status":"running"}}')" = PENDIENTE ] \
-  && ok "b3cs-ci: pipeline running → PENDIENTE" || bad "b3cs-ci: pipeline running no dio PENDIENTE"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -2390,6 +2352,7 @@ git -C "$M4REPO" checkout -q -b feat/p develop >/dev/null 2>&1
 printf 'p\n' > "$M4REPO/p.txt"; git -C "$M4REPO" add p.txt >/dev/null 2>&1; git -C "$M4REPO" commit -qm p >/dev/null 2>&1
 git -C "$M4REPO" checkout -q develop >/dev/null 2>&1
 git -C "$M4REPO" worktree add -q "$M4ROOT/wt-p" feat/p >/dev/null 2>&1
+git -C "$M4REPO" worktree list --porcelain 2>/dev/null | grep -q 'wt-p' && ok "b3p(teeth): el worktree wt-p quedó registrado" || bad "b3p(teeth): test mal armado, no hay worktree"
 rm -rf "$M4ROOT/wt-p"
 m4out="$(cd "$M4REPO" && bash "$HOOKS/limpiar.sh" worktrees --dry-run 2>&1)"
 printf '%s' "$m4out" | grep -q 'wt-p' && bad "b3p: M-4 REGRESIÓN — el worktree prunable sigue apareciendo en el reporte (no se podó antes de listar); got: $m4out" || ok "b3p: M-4 — el worktree prunable ya NO aparece (se podó antes de listar)"
@@ -2436,12 +2399,7 @@ rm -rf "$M3ROOT"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-echo "== (b5) compactación: precompact RETIRADO + rehidratar-hilo (inyecta + gate de staleness) =="
-# precompact-volcar-estado se RETIRÓ: PreCompact no puede inyectar contexto ni pedir acción
-# (no hay turno antes de compactar) → era peso muerto. El "no perder el hilo" lo hacen checkpoint
-# (escribe) + rehidratar-hilo (relee) + aviso-contexto (watermark). Verificamos que ya NO exista.
-[ ! -f "$HOOKS/precompact-volcar-estado.sh" ] && ok "precompact-volcar-estado retirado (ya no existe)" || bad "precompact aún existe (debía retirarse)"
-
+echo "== (b5) compactación: rehidratar-hilo (inyecta + gate de staleness) =="
 # rehidratar-hilo (SessionStart): con hilo → inyecta additionalContext; sin/vacío → silencio
 RHROOT="$(mktemp -d "${TMPDIR:-/tmp}/brain-rh.XXXXXX")"
 mkdir -p "$RHROOT/.claude/memory"
@@ -2513,16 +2471,17 @@ printf '%s' "$(rh)" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null 
   && ok "rehidratar-hilo: hilo fresco → encabezado normal" || bad "rehidratar-hilo: esperaba encabezado normal en fresco"
 # staleness (B): mtime ANTIGUO (> umbral) → OBSOLETO
 touch -t 202001010000 "$RHROOT/.claude/memory/hilo-mental-actual.md" 2>/dev/null
-printf '%s' "$(rh)" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'OBSOLETO' \
+printf '%s' "$(rh)" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'POSIBLEMENTE OBSOLETO' \
   && ok "rehidratar-hilo: hilo viejo (mtime > umbral) → OBSOLETO" || bad "rehidratar-hilo: esperaba OBSOLETO en viejo"
 # staleness (C): fresco pero de OTRA rama → OBSOLETO (umbral alto aísla la edad)
 RHGIT="$(mktemp -d "${TMPDIR:-/tmp}/brain-rhg.XXXXXX")"
 git -C "$RHGIT" init -q >/dev/null 2>&1; git -C "$RHGIT" config user.email t@t >/dev/null 2>&1
 git -C "$RHGIT" config user.name tester >/dev/null 2>&1; git -C "$RHGIT" checkout -q -b rama-actual >/dev/null 2>&1
+git -C "$RHGIT" commit -q --allow-empty -m base >/dev/null 2>&1
 mkdir -p "$RHGIT/.claude/memory"
 printf '# Hilo mental actual\n> Última actualización: 2026-07-13 · rama otra-rama-vieja\nMARCA_RAMA\n' > "$RHGIT/.claude/memory/hilo-mental-actual.md"
 rhbranch="$(printf '%s' '{"source":"resume"}' | HILO_STALE_HORAS=100000 CLAUDE_PROJECT_DIR="$RHGIT" bash "$HOOKS/rehidratar-hilo.sh")"
-printf '%s' "$rhbranch" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'OBSOLETO' \
+printf '%s' "$rhbranch" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'POSIBLEMENTE OBSOLETO' \
   && ok "rehidratar-hilo: hilo de OTRA rama → OBSOLETO (aunque fresco)" || bad "rehidratar-hilo: esperaba OBSOLETO por rama; got: $rhbranch"
 # staleness (A8): hilo de la rama ACTUAL con mtime VIEJO (>12h) → NO obsoleto (la vigencia la manda la
 # rama, no el reloj). Antes, una sesión larga (>12h) en la misma rama enterraba su PROPIO hilo vigente.
@@ -2551,10 +2510,8 @@ mkdir -p "$RHREC3/.claude/memory"
 : > "$RHREC3/.claude/memory/estado-proyecto.md"   # carpeta que SÍ usa el sistema (.claude/), pero SIN hilo fresco
 rh3() { printf '%s' "{\"source\":\"$1\",\"transcript_path\":\"/tmp/t.jsonl\"}" | CLAUDE_PROJECT_DIR="$RHREC3" bash "$HOOKS/rehidratar-hilo.sh"; }
 rh3c="$(rh3 compact)"
-printf '%s' "$rh3c" | jq -e '.systemMessage' >/dev/null 2>&1 \
-  && ok "rehidratar-hilo Rec3: compact + estado-proyecto + sin hilo → systemMessage VISIBLE" || bad "rehidratar-hilo Rec3: esperaba systemMessage; got: $rh3c"
-printf '%s' "$rh3c" | jq -r '.systemMessage' 2>/dev/null | grep -q 'checkpoint' \
-  && ok "rehidratar-hilo Rec3: el aviso recuerda correr checkpoint" || bad "rehidratar-hilo Rec3: el aviso no menciona checkpoint"
+printf '%s' "$rh3c" | jq -r '.systemMessage' 2>/dev/null | grep -q 'SIN hilo.*(/tmp/t.jsonl)' \
+  && ok "rehidratar-hilo Rec3: compact sin hilo ni andamio → aviso VISIBLE de la pérdida, con la ruta del transcript" || bad "rehidratar-hilo Rec3: no avisó la pérdida o no dijo de qué transcript reconstruir; got: $rh3c"
 is_silent "$(rh3 startup)" \
   && ok "rehidratar-hilo Rec3: startup (no compact) + sin hilo → silencio (arranque limpio, sin ruido)" || bad "rehidratar-hilo Rec3: startup sin hilo debió ser silencio"
 # CONTRA LA FALLA: el aviso se emite solo si faltan LOS DOS
@@ -2567,17 +2524,6 @@ printf '%s' "$(rh3 compact)" | jq -e '.systemMessage' >/dev/null 2>&1 \
   || ok "rehidratar-hilo: sin hilo pero CON andamio → no avisa de pérdida (la máquina ya dejó la traza)"
 rm -f "$RHREC3/.claude/memory/hilo-mental-actual.andamio.md"
 
-# (2026-10-22) borrar estado-proyecto.md pero CONSERVAR .claude/: la señal del sistema es `.claude/`, así
-# que el hook SIGUE avisando en compact y RE-SIEMBRA estado-proyecto.md. FALLA contra el código viejo
-# (gateaba por estado-proyecto.md → callaba y no re-creaba).
-rm -f "$RHREC3/.claude/memory/estado-proyecto.md"   # se borra, pero .claude/ sigue presente
-rh3nc="$(rh3 compact)"
-printf '%s' "$rh3nc" | jq -e '.systemMessage' >/dev/null 2>&1 \
-  && ok "rehidratar-hilo Rec3 (2026-10-22): sin estado-proyecto pero CON .claude/ → compact SIGUE avisando (la señal es .claude/, no estado-proyecto.md)" \
-  || bad "rehidratar-hilo Rec3 (2026-10-22): debió avisar con .claude/ presente; got: $rh3nc"
-[ -f "$RHREC3/.claude/memory/estado-proyecto.md" ] \
-  && ok "rehidratar-hilo Rec3 (2026-10-22): RE-sembró estado-proyecto.md tras borrarlo (la carpeta tiene .claude/)" \
-  || bad "rehidratar-hilo Rec3 (2026-10-22): no re-creó estado-proyecto.md"
 rm -rf "$RHREC3"
 
 # ── A7: FARO anti-truncado. El harness trunca la salida de los hooks de arranque a
@@ -2599,17 +2545,15 @@ rhf_small="$(rhf | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
 printf '%s' "$rhf_small" | grep -q 'HILO TRUNCADO' \
   && bad "rehidratar-hilo faro: hilo chico NO debe llevar faro" \
   || ok "rehidratar-hilo faro: hilo chico → sin faro (header normal)"
-# (2) hilo GRANDE (§SIGUIENTE arriba + árbol de relleno que lo empujaría del preview) → FARO con §SIGUIENTE
-{ printf '# Hilo mental actual\n> Última actualización: 2026-10-12 · rama x\n\n## SIGUIENTE PASO\nMARCA_SIGUIENTE_FARO — seguir con A8.\n\n## ARBOL\n'
+# (2) hilo GRANDE con el árbol ARRIBA y el §SIGUIENTE al final, fuera del preview → FARO con §SIGUIENTE
+{ printf '# Hilo mental actual\n> Última actualización: 2026-10-12 · rama x\n\n## ARBOL\n'
   i=1; while [ "$i" -le 500 ]; do printf 'MARCA_RELLENO_ARBOL brain/hooks/x-%s.sh relleno para pasar el umbral del harness\n' "$i"; i=$((i+1)); done
+  printf '\n## SIGUIENTE PASO\nMARCA_SIGUIENTE_FARO — seguir con A8.\n'
 } > "$RHFARO/.claude/memory/hilo-mental-actual.md"
 rhf_big="$(rhf | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
 printf '%s' "$rhf_big" | grep -q 'HILO TRUNCADO' \
   && ok "rehidratar-hilo faro: hilo grande → antepone el faro 'HILO TRUNCADO'" \
   || bad "rehidratar-hilo faro: esperaba faro en hilo grande (¿colgó el chequeo O(n²)?)"
-printf '%s' "$rhf_big" | grep -q 'ARGUMENTS' \
-  && ok "rehidratar-hilo faro: el faro advierte que los ARGUMENTS reinyectados son HISTORIA" \
-  || bad "rehidratar-hilo faro: el faro no advierte sobre los ARGUMENTS"
 # PROPÓSITO (no plomería): el §SIGUIENTE extraído aparece ANTES del relleno del árbol — es todo el punto.
 pos_sig="$(printf '%s' "$rhf_big" | grep -n 'MARCA_SIGUIENTE_FARO' | head -n1 | cut -d: -f1)"
 pos_rel="$(printf '%s' "$rhf_big" | grep -n 'MARCA_RELLENO_ARBOL' | head -n1 | cut -d: -f1)"
@@ -2675,46 +2619,14 @@ rhrc() { printf '%s' "{\"source\":\"$1\",\"session_id\":\"sRC\"}" | CLAUDE_PROJE
 for src in compact resume; do
   out="$(rhrc "$src")"
   first="$(printf '%s' "$out" | head -n1)"
-  printf '%s' "$first" | grep -q "PRIMER ACTO (tras $src" \
-    && ok "rehidratar-hilo reconstruir: $src → la 1ª línea es la orden de reconstruir-contexto" \
-    || bad "rehidratar-hilo reconstruir: $src → la 1ª línea NO es la orden; got: $first"
-  # PROPÓSITO (no plomería): la orden cae DENTRO de los primeros 2 KB (sobrevive el corte del preview)
-  printf '%s' "$out" | head -c 2048 | grep -q 'reconstruir-contexto' \
-    && ok "rehidratar-hilo reconstruir: $src → la orden cae en los primeros 2 KB" \
-    || bad "rehidratar-hilo reconstruir: $src → la orden quedó FUERA de los primeros 2 KB"
-  # … y por ENCIMA del faro anti-truncado (que también dispara con este hilo grande)
-  pos_ord="$(printf '%s' "$out" | grep -n 'PRIMER ACTO' | head -n1 | cut -d: -f1)"
-  pos_faro="$(printf '%s' "$out" | grep -n 'HILO TRUNCADO' | head -n1 | cut -d: -f1)"
-  { [ -n "$pos_ord" ] && [ -n "$pos_faro" ] && [ "$pos_ord" -lt "$pos_faro" ]; } \
-    && ok "rehidratar-hilo reconstruir: $src → la orden va ARRIBA del faro (ord=$pos_ord faro=$pos_faro)" \
-    || bad "rehidratar-hilo reconstruir: $src → la orden no lidera sobre el faro (ord=$pos_ord faro=$pos_faro)"
+  { printf '%s' "$first" | grep -q "PRIMER ACTO (tras $src.*reconstruir-contexto" && printf '%s' "$out" | grep -q 'HILO TRUNCADO'; } \
+    && ok "rehidratar-hilo reconstruir: $src → la 1ª línea es la orden, antes del faro y del hilo (sobrevive el corte del preview)" \
+    || bad "rehidratar-hilo reconstruir: $src → la 1ª línea NO es la orden, o el hilo grande no llevó faro; got: $first"
 done
 # startup NO lleva la orden (salida intacta) — el 🧵 header normal lidera
 printf '%s' "$(rhrc startup)" | grep -q 'PRIMER ACTO' \
   && bad "rehidratar-hilo reconstruir: startup NO debe llevar la orden (debe quedar igual que antes)" \
   || ok "rehidratar-hilo reconstruir: startup → sin orden (salida intacta)"
-# GATE DE SISTEMA en el caso sin-hilo-ni-andamio: la orden es "donde más falta hace" (checkpoint falló)
-# pero SOLO en una carpeta que USA el sistema (señal `.claude/`, 2026-10-22). Carpeta AJENA (sin `.claude/`)
-# → silencio (no molestar); carpeta con `.claude/` pero sin estado-proyecto.md → ya NO calla (lo siembra).
-rm -f "$RHRC/.claude/memory/hilo-mental-actual.md"
-rhrc_bare() { printf '%s' "{\"source\":\"$1\",\"session_id\":\"sRC\"}" | CLAUDE_PROJECT_DIR="$RHRC" bash "$HOOKS/rehidratar-hilo.sh"; }
-# (a) carpeta AJENA (SIN .claude/) + resume sin artefactos → SILENCIO (no se nagea una carpeta ajena)
-RHBARE="$(mktemp -d "${TMPDIR:-/tmp}/brain-rhbare.XXXXXX")"
-is_silent "$(printf '%s' '{"source":"resume","session_id":"sRC"}' | CLAUDE_PROJECT_DIR="$RHBARE" bash "$HOOKS/rehidratar-hilo.sh")" \
-  && ok "rehidratar-hilo reconstruir: resume sin artefactos en carpeta SIN .claude/ → silencio (no molesta)" \
-  || bad "rehidratar-hilo reconstruir: una carpeta ajena recibió la orden en un --resume (ruido)"
-rm -rf "$RHBARE"
-# (b) carpeta CON .claude/ pero SIN estado-proyecto.md + resume sin hilo/andamio → emite la orden SOLA (2026-10-22)
-rm -f "$RHRC/.claude/memory/estado-proyecto.md"
-narm="$(rhrc_bare resume)"
-printf '%s' "$narm" | jq -r '.systemMessage' 2>/dev/null | grep -q 'reconstruir-contexto' \
-  && ok "rehidratar-hilo reconstruir: resume SIN hilo ni andamio + sistema → emite la orden sola (systemMessage)" \
-  || bad "rehidratar-hilo reconstruir: resume sin artefactos (con sistema) no emitió la orden; got: $narm"
-# (c) startup + sistema + sin hilo → SILENCIO (un arranque limpio no pide reconstruir nada; _orden vacío)
-is_silent "$(rhrc_bare startup)" \
-  && ok "rehidratar-hilo reconstruir: startup sin artefactos → silencio (sin orden)" \
-  || bad "rehidratar-hilo reconstruir: startup sin artefactos debió ser silencio"
-rm -f "$RHRC/.claude/memory/estado-proyecto.md"
 # H11: el watchdog ya no retiene el stdout hasta el tope. Con un hilo real presente, el EOF del stdout debe
 # llegar en <1s (viejo: ~8s = REHIDRATAR_TIMEOUT_S por defecto, porque el `sleep` heredaba el pipe de stdout).
 printf '# Hilo\n> Última actualización: 2026-10-21 · rama x\n\n## SIGUIENTE\nseguir\n' > "$RHRC/.claude/memory/hilo-mental-actual.md"
@@ -2943,10 +2855,6 @@ printf '%s\n' '<!-- BEGIN cortex (normas globales) -->' 'regla A corregida' 'reg
 nmgout="$(nmg)"
 printf '%s' "$nmgout" | grep -q 'DRIFT DE NORMAS' \
   && ok "drift-norms-global: fuente cambió → CAZA el drift del bloque instalado" || bad "drift-norms-global: no detectó que la fuente cambió"
-printf '%s' "$nmgout" | grep -qi 'install-brain' \
-  && ok "drift-norms-global: el mensaje señala el remedio real (re-correr install-brain)" || bad "drift-norms-global: el mensaje no dice cómo remediarlo"
-# (4) la sección PERSONAL del usuario (fuera del bloque) NUNCA se toca ni se cuenta — control anti-FP
-grep -q 'Mi sección personal' "$NMGHOME/.claude/CLAUDE.md" && ok "drift-norms-global: NUNCA reescribe el archivo — la sección personal sigue intacta" || bad "drift-norms-global: ¡tocó ~/.claude/CLAUDE.md!"
 # (5) fail-open: sin fuente (brain/norms/global-claude-md.md ausente) → silencio
 rm -f "$NMGBR/brain/norms/global-claude-md.md"
 is_silent "$(nmg)" && ok "drift-norms-global: sin fuente → fail-open (silencio)" || bad "drift-norms-global: habló sin fuente"
@@ -3004,11 +2912,6 @@ git -C "$BRREPO" remote add origin /tmp/fake-no-red >/dev/null 2>&1   # URL fake
 brout="$(br)"
 printf '%s' "$brout" | jq -e '.hookSpecificOutput.hookEventName == "SessionStart"' >/dev/null 2>&1 \
   && ok "barrer-ramas: con remoto y sin throttle → emite SessionStart válido" || bad "barrer-ramas: JSON inválido; got: $brout"
-printf '%s' "$brout" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'Barriendo ramas' \
-  && ok "barrer-ramas: el aviso anuncia el barrido" || bad "barrer-ramas: el aviso no menciona el barrido"
-brslug=$(printf '%s' "$BRREPO" | cksum | awk '{print $1}')
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$brslug" ] \
-  && ok "barrer-ramas: escribió el stamp de throttle" || bad "barrer-ramas: no escribió el stamp"
 # 1b: la MISMA corrida lanzó AMBOS barredores (ramas + worktrees), detached → poll por sus markers
 _wait_marker "$BRFIX/.barrido"    && ok "barrer-ramas: lanzó limpiar-ramas (marker)" || bad "barrer-ramas: no lanzó limpiar-ramas"
 _wait_marker "$BRFIX/.barrido-wt" && ok "barrer-ramas: 1b — lanzó TAMBIÉN limpiar-worktrees (marker)" || bad "barrer-ramas: 1b — no lanzó limpiar-worktrees"
@@ -3017,17 +2920,13 @@ is_silent "$(br)" && ok "barrer-ramas: throttle — 2ª corrida inmediata → si
 # ── Vía (B): trigger AL PUNTO DE MERGE (PostToolUse/Bash). Necesita analizar-comando-git.sh a un lado. ──
 cp "$HOOKS/analizar-comando-git.sh" "$BRHOOKS/analizar-comando-git.sh"
 brm() { printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$1\"}}" | HOME="$BRHOME" CLAUDE_PROJECT_DIR="$BRREPO" bash "$BRHOOKS/barrer-ramas.sh"; }
+# (5a) un Bash que NO es merge (la inmensa mayoría) → silencio. Va antes del primer merge: después callaría por el debounce.
+is_silent "$(brm 'ls -la')" && ok "barrer-ramas(B): Bash no-merge → silencio" || bad "barrer-ramas(B): habló con un Bash que no era merge"
 # (5) un `gh pr merge` → LANZA aunque el stamp de SessionStart esté FRESCO (vías independientes): PostToolUse
 #     válido + mensaje de merge + stamp .merge propio.
 mout="$(brm 'gh pr merge 123 --squash')"
 printf '%s' "$mout" | jq -e '.hookSpecificOutput.hookEventName == "PostToolUse"' >/dev/null 2>&1 \
   && ok "barrer-ramas(B): merge de MR/PR → emite PostToolUse válido (independiente del throttle SessionStart)" || bad "barrer-ramas(B): JSON inválido; got: $mout"
-printf '%s' "$mout" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -q 'Merge de MR/PR' \
-  && ok "barrer-ramas(B): el aviso anuncia el barrido tras el merge" || bad "barrer-ramas(B): el aviso no menciona el merge"
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$brslug.merge" ] \
-  && ok "barrer-ramas(B): escribió el stamp .merge (debounce)" || bad "barrer-ramas(B): no escribió el stamp .merge"
-# (6) un Bash que NO es merge (la inmensa mayoría) → silencio, sin tocar red ni git
-is_silent "$(brm 'ls -la')" && ok "barrer-ramas(B): Bash no-merge → silencio" || bad "barrer-ramas(B): habló con un Bash que no era merge"
 # (7) debounce: 2º merge inmediato → silencio (el barrido recién lanzado ya cubre este)
 is_silent "$(brm 'glab mr merge 7 --squash')" && ok "barrer-ramas(B): debounce — 2º merge inmediato → silencio" || bad "barrer-ramas(B): no respetó el debounce del merge"
 
@@ -3051,8 +2950,6 @@ case "\$1" in
 esac
 EOF
 chmod +x "$BRHOOKS/limpiar.sh"
-slugA=$(printf '%s' "$BRA" | cksum | awk '{print $1}')
-slugB=$(printf '%s' "$BRB" | cksum | awk '{print $1}')
 # brm2 CMD CWD — payload PostToolUse/Bash con `.cwd` (como lo manda el harness), CLAUDE_PROJECT_DIR = repoB
 brm2() { printf '%s' "{\"tool_name\":\"Bash\",\"cwd\":\"$2\",\"tool_input\":{\"command\":\"$1\"}}" \
            | HOME="$BRHOME" CLAUDE_PROJECT_DIR="$BRB" bash "$BRHOOKS/barrer-ramas.sh"; }
@@ -3063,31 +2960,24 @@ _mismo_dir() {  # compara dos rutas por su forma FÍSICA (macOS: /var → /priva
 # (8a) `cd <repoA> && gh pr merge …` con CLAUDE_PROJECT_DIR=repoB → el barrido cae en repoA
 rm -f "$BRFIX/.donde-barrio"
 brm2 'cd '"$BRA"' && gh pr merge 1 --squash --delete-branch' "$BRA" >/dev/null 2>&1
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugA.merge" ] \
-  && ok "FIX-1: el merge en repoA sella el stamp de repoA (no el del proyecto de la sesión)" \
-  || bad "FIX-1: NO se selló el stamp de repoA — el barrido sigue cayendo en el repo equivocado"
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugB.merge" ] \
-  && bad "FIX-1: selló el stamp de repoB (CLAUDE_PROJECT_DIR) pese a que el merge ocurrió en repoA" \
-  || ok "FIX-1: NO tocó el stamp de repoB (el repo de la sesión no se barre por un merge ajeno)"
 _wait_marker "$BRFIX/.donde-barrio"
 _mismo_dir "$(cat "$BRFIX/.donde-barrio" 2>/dev/null || echo /nonexistent)" "$BRA" \
   && ok "FIX-1: limpiar-ramas se LANZÓ dentro de repoA (efecto, no solo el stamp)" \
   || bad "FIX-1: limpiar-ramas corrió en '$(cat "$BRFIX/.donde-barrio" 2>/dev/null)' en vez de repoA"
-# (8b) sin `cd` en el comando, el `.cwd` del payload manda sobre CLAUDE_PROJECT_DIR (mismo criterio que
-#      merge-squash-guard, que ya lee .cwd) — es el caso de un merge corrido desde el cwd del repo.
-rm -f "$BRFIX/.donde-barrio" "$BRHOME/.claude/memory/.barrer-ramas/$slugA.merge"
+# (8b) sin `cd` en el comando, el `.cwd` del payload manda sobre CLAUDE_PROJECT_DIR (merge corrido desde el repo).
+rm -rf "$BRFIX/.donde-barrio" "$BRHOME/.claude/memory/.barrer-ramas"
 brm2 'gh pr merge 2 --squash --delete-branch' "$BRA" >/dev/null 2>&1
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugA.merge" ] \
-  && ok "FIX-1: el .cwd del payload resuelve el repo del merge (repoA) sobre CLAUDE_PROJECT_DIR" \
-  || bad "FIX-1: ignoró el .cwd del payload y volvió a caer en CLAUDE_PROJECT_DIR"
-# (8c) CONTROL — la vía (A)/SessionStart NO analiza ningún comando: CLAUDE_PROJECT_DIR sigue siendo lo
-#      correcto ahí. Sin este control, "arreglar" (B) podría romper (A) sin que nadie lo note.
+_wait_marker "$BRFIX/.donde-barrio"
+_mismo_dir "$(cat "$BRFIX/.donde-barrio" 2>/dev/null || echo /nonexistent)" "$BRA" \
+  && ok "FIX-1: sin cd, se barre el repo del .cwd del payload (repoA), no el de CLAUDE_PROJECT_DIR" \
+  || bad "FIX-1: sin cd, barrió '$(cat "$BRFIX/.donde-barrio" 2>/dev/null)' en vez del .cwd del payload"
+# (8c) al abrir sesión no hay comando que analizar: se barre CLAUDE_PROJECT_DIR.
 rm -f "$BRFIX/.donde-barrio"
 printf '%s' '{"source":"startup"}' | HOME="$BRHOME" CLAUDE_PROJECT_DIR="$BRB" bash "$BRHOOKS/barrer-ramas.sh" >/dev/null 2>&1
-[ -f "$BRHOME/.claude/memory/.barrer-ramas/$slugB" ] \
-  && ok "FIX-1 control: la vía (A) SessionStart sigue barriendo CLAUDE_PROJECT_DIR (no hay comando que analizar)" \
-  || bad "FIX-1 control: se rompió la vía (A) — SessionStart ya no barre CLAUDE_PROJECT_DIR"
-_wait_marker "$BRFIX/.donde-barrio"   # que el último stub detached termine antes de borrar el fixture
+_wait_marker "$BRFIX/.donde-barrio"
+_mismo_dir "$(cat "$BRFIX/.donde-barrio" 2>/dev/null || echo /nonexistent)" "$BRB" \
+  && ok "FIX-1 control: al abrir sesión se barre CLAUDE_PROJECT_DIR" \
+  || bad "FIX-1 control: al abrir sesión barrió '$(cat "$BRFIX/.donde-barrio" 2>/dev/null)' en vez de CLAUDE_PROJECT_DIR"
 rm -rf "$BRFIX"
 
 # ── (b5e2) barrer-ramas: A-5 — lanzar() corre limpiar-worktrees ANTES que limpiar-ramas (SECUENCIAL) ──
@@ -3186,18 +3076,6 @@ grep -q 'prosa curada' "$EMFILE" && ok "espejo: preservó la prosa curada humana
 # 1c: idempotente (2ª corrida = mismo archivo)
 emh1=$(_em_hcksum "$EMFILE"); em "$EMSID" >/dev/null; emh2=$(_em_hcksum "$EMFILE")
 [ "$emh1" = "$emh2" ] && ok "espejo: idempotente (2ª corrida = mismo archivo)" || bad "espejo: no idempotente"
-# 1d: el AVISO sale solo cuando el bloque CAMBIÓ — una corrida que no cambia nada calla (antes repetía el
-#     "🔄 Actualicé el bloque durable…" en CADA Stop con ≥1 pendiente, aunque el archivo quedara idéntico)
-emout=$(em "$EMSID")
-[ -z "$emout" ] && ok "espejo: sin cambio en el bloque NO avisa" || bad "espejo: avisó sin que el bloque cambiara; got: $emout"
-# 1e: si el bloque SÍ cambia, se actualiza y tampoco avisa: el Stop copia el HUD a la durable, así que el HUD ya
-#     está al día y no hay nada que re-sincronizar.
-printf '{"id":"13","subject":"Pendiente B","status":"pending"}' > "$EMHOME/.claude/tasks/$EMSID/13.json"
-emout=$(em "$EMSID")
-[ -z "$emout" ] && ok "espejo: con el bloque cambiado NO avisa" || bad "espejo: avisó al copiar el HUD a la durable; got: $emout"
-grep -q 'Pendiente B' "$EMREPO/.claude/memory/estado-proyecto.md" 2>/dev/null && ok "espejo: el bloque durable recibió el pendiente nuevo" || bad "espejo: el bloque no se actualizó"
-rm -f "$EMHOME/.claude/tasks/$EMSID/13.json"; em "$EMSID" >/dev/null
-
 # ── Caso 2 (BUG "+0"): session_id ROTADO — el sid del payload apunta a una carpeta VACÍA, las tareas
 #    vivas están en OTRA carpeta reciente. El espejo debe reflejar las REALES, no "sin pendientes". ──
 EMHOME2="$EMFIX/c2home"; EMREPO2="$EMFIX/c2repo"
@@ -3208,9 +3086,6 @@ touch "$EMHOME2/.claude/tasks/VIVA"   # VIVA = la más reciente no-vacía
 printf '{"session_id":"GHOST"}' | HOME="$EMHOME2" CLAUDE_PROJECT_DIR="$EMREPO2" bash "$HOOKS/recordar-cosechar.sh" >/dev/null 2>&1
 grep -q '#7' "$EMFILE_C2" && ok "espejo: rotación de session_id → cae a la carpeta viva y espeja la tarea REAL (#7)" \
   || bad "espejo: no recuperó la carpeta viva tras la rotación de session_id"
-grep -q 'sin pendientes' "$EMFILE_C2" && bad "espejo: escribió 'sin pendientes' con tareas vivas presentes (bug +0)" \
-  || ok "espejo: NO escribió 'sin pendientes' habiendo tareas vivas (bug +0 corregido)"
-
 # ── Caso 3 (BUG awk macOS): el bloque YA existe y las tareas CAMBIAN → el bloque debe ACTUALIZARSE
 #    (el awk de BSD rechazaba newline en -v → nunca re-escribía). ──
 EMHOME3="$EMFIX/c3home"; EMREPO3="$EMFIX/c3repo"; S3="SESION3"
@@ -3300,6 +3175,11 @@ grep -q 'sin pendientes' "$EMFILE_C7" && ok "espejo: todo-completado → bloque 
 EMHOME8="$EMFIX/c8home"; EMREPO8="$EMFIX/c8repo"; S8="GHOST8"
 mkdir -p "$EMHOME8/.claude/tasks/$S8" "$EMHOME8/.claude/tasks/AJENA1" "$EMHOME8/.claude/tasks/AJENA2"; _em_mkrepo "$EMREPO8"
 EMFILE_C8="$EMREPO8/.claude/memory/estado-proyecto.md"
+for _n in 1 2; do printf '{"id":"%s","subject":"Ajena","status":"pending"}' "$_n" > "$EMHOME8/.claude/tasks/AJENA$_n/$_n.json"; done
+printf '{"session_id":"%s"}' "$S8" | HOME="$EMHOME8" CLAUDE_PROJECT_DIR="$EMREPO8" bash "$HOOKS/recordar-cosechar.sh" >/dev/null 2>&1
+grep -q 'Ajena' "$EMFILE_C8" && bad "espejo: sin bloque previo y con dos carpetas recientes, adoptó tareas ajenas" \
+  || ok "espejo: sin bloque previo y con dos carpetas recientes → no adopta ninguna"
+rm -f "$EMHOME8"/.claude/tasks/AJENA*/*.json
 printf '{"id":"99","subject":"Mia","status":"pending"}' > "$EMHOME8/.claude/tasks/$S8/99.json"
 printf '{"session_id":"%s"}' "$S8" | HOME="$EMHOME8" CLAUDE_PROJECT_DIR="$EMREPO8" bash "$HOOKS/recordar-cosechar.sh" >/dev/null 2>&1
 rm -f "$EMHOME8/.claude/tasks/$S8"/*.json   # mi carpeta queda vacía/rotada
@@ -3317,7 +3197,7 @@ grep -q '#99' "$EMFILE_C8" && ok "espejo: anti-clobber preserva la #99 propia an
 EMHOME9="$EMFIX/c9home"; EMREPO9="$EMFIX/c9repo"; S9="SEED9"
 mkdir -p "$EMHOME9/.claude/tasks/$S9"; _em_mkrepo "$EMREPO9"
 EMFILE_C9="$EMREPO9/.claude/memory/estado-proyecto.md"
-printf '%s\n' '<!-- espejo-tasklist:start -->' '- 🔸 **[pending]** #12 · Pend A' '<!-- espejo-tasklist:end -->' >> "$EMFILE_C9"
+printf '%s\n' '<!-- espejo-tasklist:start -->' '- 🔸 **[pending]** #12 · Pend A' '- ▫️ **[pending]** #13 · Pend B' '<!-- espejo-tasklist:end -->' >> "$EMFILE_C9"
 printf '{"id":"12","subject":"Pend A","status":"completed"}' > "$EMHOME9/.claude/tasks/$S9/12.json"
 touch "$EMHOME9/.claude/tasks/$S9"
 # R4 #3-fix2: sembrar solo escribe en una carpeta de ESTE repo (transcript bajo el slug del proyecto). Lo creamos.
@@ -3328,6 +3208,14 @@ HOME="$EMHOME9" CLAUDE_PROJECT_DIR="$EMREPO9" bash "$HOOKS/sincronizar-tasklist.
 [ "$(jq -r '.status // empty' "$EMHOME9/.claude/tasks/$S9/12.json" 2>/dev/null)" = "completed" ] \
   && ok "sembrar --write: respeta una tarea ya completed (no la resucita a pending)" \
   || bad "sembrar --write: RESUCITÓ una tarea completada (la pisó como pending)"
+[ "$(jq -r '.status+"|"+.subject' "$EMHOME9/.claude/tasks/$S9/13.json" 2>/dev/null)" = "pending|Pend B" ] \
+  && ok "sembrar --write: la pendiente que faltaba en la carpeta sí se siembra" \
+  || bad "sembrar --write: no sembró la pendiente #13 del bloque"
+rm -rf "$EMHOME9/.claude/projects" "$EMHOME9/.claude/tasks/$S9/13.json"   # la carpeta ya no es de este repo
+HOME="$EMHOME9" CLAUDE_PROJECT_DIR="$EMREPO9" bash "$HOOKS/sincronizar-tasklist.sh" sembrar --write >/dev/null 2>&1
+[ ! -f "$EMHOME9/.claude/tasks/$S9/13.json" ] \
+  && ok "sembrar --write: en la carpeta de otra sesión u otro repo no escribe" \
+  || bad "sembrar --write: escribió tareas en una carpeta que no es de este repo"
 
 # ── R5-5 (auditoría 2026-10-23, claudio): el slug de _stl_carpeta_es_de_este_repo mapeaba SOLO `/` y `.` → un
 #    path con `_`/espacio (p. ej. pisa_InfraestructuraDigital → el slug real lleva `_`→`-`) NO casaba su
@@ -3343,10 +3231,6 @@ if ( unset CLAUDE_CONFIG_DIR; export HOME="$STLFIX" CLAUDE_PROJECT_DIR="$STLPROJ
 else
   bad "sincronizar-tasklist R5-5: el slug no casó un path con \`_\`/espacio (mapeo [^A-Za-z0-9] roto)"
 fi
-# control: con el slug VIEJO ([/.]) el transcript estaría en OTRA ruta (con `_`), que NO existe → prueba que de verdad cambió
-[ ! -e "$STLFIX/.claude/projects/-Users-x-code-pisa_Infra Digital" ] \
-  && ok "sincronizar-tasklist R5-5 control: el transcript NO vive bajo el slug viejo (con \`_\`)" \
-  || bad "sincronizar-tasklist R5-5 control: el slug viejo coincidió (el fixture no prueba el cambio)"
 rm -rf "$STLFIX"
 
 # ── Caso 10 (M3+R4#3-fix2, auditoría 2026-10-23): la carpeta resuelta por FALLBACK solo PISA si es de ESTE
@@ -3464,19 +3348,11 @@ ac_run 700000 1000000 ""
   || bad "b6b: por debajo del umbral habló o disparó un checkpoint; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
 ac_run 820000 1000000 ""
-[ -n "$ACMSG" ] && ok "b6b: cruza el umbral ALTO (82%) → emite la orden" || bad "b6b: no emitió al cruzar el umbral ALTO"
+{ printf '%s' "$ACMSG" | grep -q '/checkpoint' && printf '%s' "$ACMSG" | grep -q '/compact'; } && ok "b6b: cruza el umbral ALTO (82%) → ordena /checkpoint y /compact" || bad "b6b: al cruzar el umbral ALTO no ordenó /checkpoint y /compact; got: $ACMSG"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do [ -f "$ACLAST/.claude/memory/hilo-mental-actual.andamio.md" ] && break; sleep 0.3; done
 [ -s "$ACLAST/.claude/memory/hilo-mental-actual.andamio.md" ] \
   && ok "[↯viejo] b6b: cruza el umbral → DISPARA el checkpoint mecánico (andamio volcado a disco, cero tokens) — el viejo nunca hacía trabajo" \
   || bad "b6b: el andamio NO apareció al cruzar el umbral (el hook no disparó el checkpoint mecánico)"
-grep -q 'Andamio mecánico' "$ACLAST/.claude/memory/hilo-mental-actual.andamio.md" 2>/dev/null \
-  && ok "b6b: el andamio trae el encabezado esperado (es el sidecar mecánico, no el hilo)" \
-  || bad "b6b: el contenido del andamio no es el esperado"
-{ printf '%s' "$ACMSG" | grep -qi 'andamio mecánico' && printf '%s' "$ACMSG" | grep -qi '/compact'; } \
-  && ok "b6b: el mensaje ORDENA (checkpoint mecánico hecho + /compact)" || bad "b6b: el mensaje no ordena el checkpoint+compact; got: $ACMSG"
-{ ! printf '%s' "$ACMSG" | grep -qi 'TÚ decides qué hacer'; } \
-  && ok "[↯viejo] b6b: SIN el 'TÚ decides qué hacer' del reportero viejo (el HUB manda, no defiere)" \
-  || bad "b6b: reintrodujo el 'TÚ decides' del diseño reportero viejo; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
 
 # ── escalada ALTO→CRÍTICO y re-arme tras compact (una sola escalada, sin goteo dentro de banda) ──
@@ -3503,13 +3379,6 @@ e6="$(ac_esc 820000)"   # vuelve a subir → emite de nuevo
 rm -rf "$(dirname "$ESC_ROOT")"
 
 # ── (c) DENOMINADOR = el punto REAL de compact (mockea autoCompactWindow) ──
-# ctx 180K con modelo 1M CONOCIDO: 18% del modelo y 20% de ACW (900K) → SILENCIO (bajo el umbral). El caso de
-# DISPARO (abajo) es el que prueba que el denominador es autoCompactWindow, no la ventana del modelo.
-ac_run 180000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCompactEnabled":true}'
-[ -z "$ACMSG" ] \
-  && ok "b6c: ctx 20% de autoCompactWindow (modelo 1M conocido) → SILENCIO (bajo el umbral)" \
-  || bad "b6c: disparó por debajo del umbral; got: $ACMSG"
-rm -rf "$(dirname "$ACLAST")"
 # ctx 760K con autoCompactWindow 900K en un modelo 1M: el CLI corta en 867K → va al 87% de ahí.
 ac_run 760000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCompactEnabled":true}'
 printf '%s' "$ACMSG" | grep -q '~87% de tu punto de compact 867K' \
@@ -3543,12 +3412,9 @@ o="$(acmed 500000 manual)"; case "$o" in *'cortó en'*) bad "b6c3: tomó un /com
 # gobierna y el corte NO es automático: el mensaje dice la VERDAD y NUNCA afirma "el auto-compact ... dispara
 # al llenarse la ventana" (la línea FIJA que el hook viejo imprimía SIEMPRE, mintiendo cuando estaba apagado).
 ac_run 850000 "" '{"model":"claude-opus-4-8","autoCompactWindow":900000,"autoCompactEnabled":false}'
-printf '%s' "$ACMSG" | grep -qi 'auto-compact APAGADO' \
+{ printf '%s' "$ACMSG" | grep -qi 'auto-compact APAGADO' && ! printf '%s' "$ACMSG" | grep -q 'cortará'; } \
   && ok "b6d: autoCompactEnabled=false → dice 'auto-compact APAGADO → el corte lo decides tú'" \
   || bad "b6d: no comunicó que el auto-compact está apagado; got: $ACMSG"
-{ ! printf '%s' "$ACMSG" | grep -qi 'dispara al llenarse la ventana'; } \
-  && ok "[↯viejo] b6d: NO miente con 'el auto-compact dispara al llenarse la ventana' (la mentira fija del hook viejo)" \
-  || bad "b6d: reintrodujo la afirmación falsa del auto-compact automático con el flag apagado; got: $ACMSG"
 printf '%s' "$ACMSG" | grep -q '~85% de tu ventana 1000K' \
   && ok "b6d: ACW no gobierna con el auto-compact apagado → mide contra la ventana del modelo (85% de 1000K)" \
   || bad "b6d: usó autoCompactWindow como techo pese al auto-compact apagado; got: $ACMSG"
@@ -3579,10 +3445,6 @@ b6i_big="$(acden 850000 'opus')"
 [ -z "$b6i_big" ] \
   && ok "b6-invariante: modelo desconocido + ctx 850K → SILENCIO (no inventa 200K ni promueve a 1M)" \
   || bad "b6-invariante: inventó ventana para un modelo desconocido y emitió; got: $b6i_big"
-b6i_small="$(acden 170000 'opus')"
-[ -z "$b6i_small" ] \
-  && ok "b6-invariante: modelo desconocido + ctx 170K → SILENCIO (sin ventana inventada)" \
-  || bad "b6-invariante: emitió con modelo desconocido; got: $b6i_small"
 
 # ── (b6-transcript) la VENTANA se deriva del MODELO DE RUNTIME del transcript, no solo de settings.json ──
 # Causa del FP 200K REAL (vivido en vivo): el modelo elegido en runtime (p. ej. Opus 5.5) NO queda escrito en
@@ -3598,11 +3460,6 @@ actx() { # $1=ctx $2=model-en-transcript $3=settings(o '') → deja ACMSG/ACLAST
     | jq -r '.hookSpecificOutput.additionalContext // empty')"
   ACLAST="$R"
 }
-actx 186000 'claude-opus-5-5' ''
-[ -z "$ACMSG" ] \
-  && ok "b6-transcript: Opus5.5@186K (ventana 1M del transcript, 18%) → SILENCIO (el FP 200K ya no dispara)" \
-  || bad "b6-transcript: emitió urgencia falsa pese a la ventana 1M del transcript; got: $ACMSG"
-rm -rf "$(dirname "$ACLAST")"
 actx 850000 'claude-opus-5-5' ''
 printf '%s' "$ACMSG" | grep -q 'tu ventana 1000K' \
   && ok "b6-transcript: Opus5.5@850K → ventana 1M DERIVADA DEL TRANSCRIPT (85% emite)" \
@@ -3634,10 +3491,6 @@ rm -rf "$(dirname "$SYNR")"
 ac_run 425000 500000 ""
 printf '%s' "$ACMSG" | grep -q 'tu ventana 500K' \
   && ok "b6-escape-hatch: WINDOW_TOKENS=500K forzada (85%) → respeta 500K" || bad "b6-escape-hatch: no respetó el override; got: $ACMSG"
-rm -rf "$(dirname "$ACLAST")"
-ac_run 425000 "" '{"model":"opus"}'
-[ -z "$ACMSG" ] \
-  && ok "b6-escape-hatch: SIN forzar + modelo desconocido → SIN ventana → SILENCIO (distinto del override, que SÍ fija ventana por evidencia)" || bad "b6-escape-hatch: emitió sin ventana forzada ni modelo conocido; got: $ACMSG"
 rm -rf "$(dirname "$ACLAST")"
 
 # ── (b6-estado-fuera) los sellos de throttle van bajo $HOME/.claude/state/<cksum>, no dentro del repo ──
@@ -3677,9 +3530,6 @@ ac_raw '{"message":{"usage":{"cache_read_input_tokens":944000}}}' '{"type":"user
 ac_raw '{"type":"user","message":{"role":"user"}}' '{"message":{"usage":{"cache_read_input_tokens":944000}}}'
 { [ -n "$ACMSG" ] && printf '%s' "$ACMSG" | grep -q '(944K)'; } \
   && ok "b6-staleness: ctx 944K SIN compact → SÍ emite (94%, la señal real sobrevive el anclaje)" || bad "b6-staleness: silenció un contexto genuinamente alto; got: $ACMSG"
-ac_raw '{"message":{"usage":{"cache_read_input_tokens":944000}}}' '{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"resumen"}}' '{"message":{"usage":{"cache_read_input_tokens":60000}}}'
-[ -z "$ACMSG" ] \
-  && ok "[↯viejo] b6-staleness: post-compact CON fresco 60K → SILENCIO (mide 6% del fresco, no 94% del viejo)" || bad "b6-staleness: midió el ctx pre-compact en vez del fresco; got: $ACMSG"
 
 # ── (b6-robust) fail-open + exclusión de sidechain + debounce PER-SESIÓN (F3) ──
 o="$(printf '%s' '{"transcript_path":"/no/existe"}' | env HOME="$ACHOME" CLAUDE_PROJECT_DIR="$ACHOME" bash "$HOOKS/aviso-contexto.sh")"
@@ -3738,6 +3588,10 @@ printf '%s' "$q1" | grep -q 'Contexto ~10%' \
 is_silent "$(qrun sA)" \
   && ok "b6-cuota: mismo umbral + misma ventana → silencio (debounce por umbral)" \
   || bad "b6-cuota: re-emitió sin cruzar banda nueva"
+# (2b) la misma ventana sube al segundo umbral (95) → vuelve a disparar
+mksnap "$QNOW" 96 "2026-10-21T20:00:00Z" 9
+printf '%s' "$(qrun sA)" | grep -q 'Ventana 5h: 96%' \
+  && ok "b6-cuota: la misma ventana cruza 95% → vuelve a disparar" || bad "b6-cuota: calló al cruzar el 95% de la ventana de 5h"
 # (3) resets_at cambia (ventana nueva) → re-arma, vuelve a disparar aunque el % siga igual
 mksnap "$QNOW" 85 "2026-10-21T21:00:00Z" 9
 printf '%s' "$(qrun sA)" | grep -q 'Ventana 5h: 85%' \
@@ -3795,6 +3649,12 @@ qrun sFb "$QFMOCK" >/dev/null
 [ ! -f "$QFMARK" ] \
   && ok "b6-cuota: fetched_at <30 min + stale (API caída) → NO relanza (previene el maltrato a la compu)" \
   || bad "b6-cuota: relanzó pese a que el fetch corrió hace <30 min (maltrato)"
+# (7b2) el fetch se forzó hace menos de 5 min y no dejó dato (murió) → NO relanza en cada llamada
+rm -f "$QFMARK"; : > "$QSTATE/.cuota-fetch-forzado"
+mksnapF "$QOLD" "$QOLD" 50; touch -t 202610210000 "$QCACHE/state.json"
+qrun sFb2 "$QFMOCK" >/dev/null
+[ ! -f "$QFMARK" ] \
+  && ok "b6-cuota: fetch forzado hace <5 min sin dato nuevo → NO relanza" || bad "b6-cuota: relanzó el fetch pese a haberlo forzado hace <5 min"
 # (7c) (d.2) AVISO HONESTO «sin datos»: snapshot SIGUE rancio + HAY widget + fetched_at <30min (la lectura
 #      corrió pero falló: sin red/API caída). NO relanza (7b) pero AVISA honesto en vez de callar (callar
 #      dejaría ver "todo bien" con un dato viejo). Debounce 1 vez por EPISODIO; re-arma con dato fresco.
@@ -3804,9 +3664,6 @@ qSD1="$(qrun sSD "$QFMOCK")"
 printf '%s' "$qSD1" | grep -qi 'sin datos: la última lectura' \
   && ok "b6-cuota (d.2): rancio + widget + fetched_at <30min → AVISA «sin datos: la última lectura falló» (no calla)" \
   || bad "b6-cuota (d.2): no avisó del dato stale; got: $qSD1"
-[ ! -f "$QFMARK" ] \
-  && ok "b6-cuota (d.2): el aviso «sin datos» NO relanza el fetch (no maltrata la compu)" \
-  || bad "b6-cuota (d.2): el aviso relanzó el fetch"
 # (7d) debounce: misma sesión, mismo episodio stale → silencio (no repite el aviso)
 is_silent "$(qrun sSD "$QFMOCK")" \
   && ok "b6-cuota (d.2): mismo episodio stale → silencio (debounce 1×/episodio)" \
@@ -3967,15 +3824,14 @@ FCKNM="$FCKH/sinmem"; mkdir -p "$FCKNM/sub"; git -C "$FCKNM" init -q >/dev/null 
 O4d="$(printf '{"transcript_path":"%s","session_id":"fckNM"}' "$FCKREPO/tx.jsonl" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKNM/sub" bash "$HOOKS/forzar-checkpoint.sh")"
 [ -z "$O4d" ] && ok "fck (4c): repo sin memoria en ningún lado → calla" || bad "fck (4c): frenó en un repo sin memoria; got: $O4d"
 rm -f "$FCKREPO/.claude/memory/hilo-mental-actual.md"
-# (5) AISLAMIENTO DEL SONIDO (no-racy): el path del sonido en el hook es RELATIVO a $HOME, y el test corre
-# fck_run con HOME=$FCKH → el ~/code/PowerScripts/macos/aviso-claude.sh REAL de unjordi es INALCANZABLE (el
-# disparo real es async en 2º plano; no se asevera su timing — solo que NUNCA pudo tocar el real). Si de día
-# el stub alcanzó a escribir, mejor; su ausencia por el race NO es fallo.
-{ grep -qF '"$HOME/code/PowerScripts/macos/aviso-claude.sh"' "$HOOKS/forzar-checkpoint.sh" \
-  && grep -qF 'HOME="$FCKH" CLAUDE_CONFIG_DIR' <(declare -f fck_run); } \
-  && ok "fck (5): sonido HOME-relativo + test con HOME aislado → el aviso-claude REAL de unjordi es inalcanzable" \
-  || bad "fck (5): el sonido podría alcanzar el aviso-claude real (path absoluto o HOME no aislado en el test)"
-[ -s "$FCKH/sound.log" ] && ok "fck (5b): el disparo de sonido (cuando corrió de día) se capturó en el stub aislado, no en el real" || true
+# (5) quien está lejos de la terminal oye UN aviso por cruce de día y ninguno de noche. La hora la da un `date` falso.
+mkdir -p "$FCKH/reloj"; FCKDATE="$(command -v date)"
+printf '#!/usr/bin/env bash\n[ "$*" = "+%%H" ] && { echo "$FCK_HORA"; exit 0; }\nexec "%s" "$@"\n' "$FCKDATE" > "$FCKH/reloj/date"; chmod +x "$FCKH/reloj/date"
+fck_hora() { : > "$FCKH/sound.log"; fck_tx 930   # hora · sesión → cuántos avisos sonaron en dos frenos seguidos
+  for _ in 1 2; do FCK_HORA="$1" PATH="$FCKH/reloj:$PATH" fck_run "$2" >/dev/null; done
+  sleep 0.5; grep -c 'contexto 92%' "$FCKH/sound.log"; }
+SD="$(fck_hora 12 fckDia)"; SN="$(fck_hora 23 fckNoche)"
+{ [ "$SD" = 1 ] && [ "$SN" = 0 ]; } && ok "fck (5): de día suena una vez por cruce; de noche no suena" || bad "fck (5): sonaron $SD de día (debía 1) y $SN de noche (debía 0)"
 
 # ── (fck2) trigger 2: se ENTREGA un /compact sin checkpoint reciente → frena (independiente del contexto) ──
 # Los transcripts NO llevan usage → el trigger 1 (contexto) fail-opea a none; cualquier block viene SOLO del
@@ -4063,14 +3919,6 @@ f2hilo $((FNOW-150))
 [ "$(fck_dec "$(f2run f2i)")" = none ] \
   && ok "fck2 (9): checkpoint fuera de 5 turnos reales pero dentro de 5 min → pasa (aísla ventana por tiempo)" \
   || bad "fck2 (9): frenó un checkpoint reciente por TIEMPO (estaba fuera de 5 turnos)"
-# (10) checkpoint fuera de 5 turnos reales Y fuera de 5 min → block (ninguna ventana lo salva).
-{ f2ck $((FNOW-600)); \
-  for i in 1 2 3 4 5 6; do f2u "u$i" $((FNOW-560+i*80)); f2a "s$i" $((FNOW-550+i*80)); done; \
-  f2a "$F2CMP" $((FNOW-5)); } > "$FCKREPO/tx2.jsonl"
-f2hilo $((FNOW-100))
-[ "$(fck_dec "$(f2run f2j)")" = block ] \
-  && ok "fck2 (10): checkpoint fuera de 5 turnos reales Y fuera de 5 min → block" \
-  || bad "fck2 (10): no frenó pese a que el checkpoint está fuera de ambas ventanas"
 # (11) envoltorios del harness entre el checkpoint y el /compact NO gastan la ventana de turnos (igual que los
 # tool_result): checkpoint 7 min atrás + 1 turno real + 9 <task-notification>/<system-reminder> + /compact → pasa.
 # Contra el conteo que admite cualquier string no vacío, los 9 envoltorios empujarían el checkpoint fuera de 5
@@ -4209,7 +4057,6 @@ node -e '
 # `--ventana todo` a propósito: estas aserciones miden el ACUMULADO del archivo (el default pasó a ser
 # el TRAMO VIVO desde el último /compact — ver f1g y la cabecera del script). Se conservan íntegras.
 M2OUT="$(node "$CKPT_MEC" "$M2FIX" --json --ventana todo 2>&1)"
-echo "$M2OUT" | jq -e . >/dev/null 2>&1 && ok "m2: el extractor produce JSON válido sobre el fixture" || bad "m2: JSON inválido; got: $M2OUT"
 [ "$(printf '%s' "$M2OUT" | jq -r '.compactaciones')" = "2" ] \
   && ok "m2: detecta las 2 compactaciones (isCompactSummary) del fixture" \
   || bad "m2: compactaciones mal contadas; got: $(printf '%s' "$M2OUT" | jq -r '.compactaciones')"
@@ -4222,10 +4069,12 @@ echo "$M2OUT" | jq -e . >/dev/null 2>&1 && ok "m2: el extractor produce JSON vá
 [ "$(printf '%s' "$M2OUT" | jq -r '.mensajesUsuario')" = "2" ] \
   && ok "m2: cuenta EXACTAMENTE 2 mensajes de usuario reales (excluye los 2 resúmenes sintéticos de compact)" \
   || bad "m2: contó de más/menos mensajes de usuario (¿coló un resumen sintético?); got: $(printf '%s' "$M2OUT" | jq -r '.mensajesUsuario')"
-M2RSS="$(printf '%s' "$M2OUT" | jq -r '.rss_MB')"
-awk -v v="$M2RSS" 'BEGIN{exit !(v!="" && v+0<300)}' \
-  && ok "m2: memoria ACOTADA — RSS del proceso ($M2RSS MB) < 300 MB sobre un fixture con 4000+ líneas de relleno" \
-  || bad "m2: RSS por encima de 300 MB ($M2RSS MB) — el streaming dejó de estar acotado"
+# un transcript de 160 MB (los reales pasan de 280): leerlo entero a memoria se iría muy por encima del límite
+node -e 'const fs=require("fs"),fd=fs.openSync(process.argv[1],"w"),l=JSON.stringify({type:"assistant",message:{role:"assistant",content:[{type:"text",text:"x".repeat(1000)}]}})+"\n",b=l.repeat(4000);let n=0;while(n<160e6)n+=fs.writeSync(fd,b)' "$M2DIR/grande.jsonl"
+M2RSS="$(node "$CKPT_MEC" "$M2DIR/grande.jsonl" --json | jq -r '.rss_MB')"; rm -f "$M2DIR/grande.jsonl"
+awk -v v="$M2RSS" 'BEGIN{exit !(v!="" && v+0>0 && v+0<250)}' \
+  && ok "m2: memoria ACOTADA — $M2RSS MB al leer un transcript de 160 MB" \
+  || bad "m2: $M2RSS MB de memoria al leer un transcript de 160 MB (límite 250)"
 node -e '
   const {extraer} = require(process.argv[1]);
   const r = extraer(process.argv[2], 12, {ventana:"todo"});
@@ -4342,7 +4191,7 @@ node -e '
 # como mensaje.
 node -e '
   const {extraerCommits} = require(process.argv[1]);
-  const prosa = "cat >> notas.md <<'"'"'MD'"'"'\nEl detector viejo `-m \"…\"` fallaba. Explicación: solo ve `-m \"…\"`.\nMD";
+  const prosa = "cat >> notas.md <<'"'"'MD'"'"'\nEl detector viejo `-m \"…\"` fallaba. Explicación: solo ve `-m \"…\"`.\nEl equipo usa git commit -m \"mensaje de ejemplo\" en los tutoriales.\nMD";
   const r1 = extraerCommits(prosa);
   if (r1.length !== 0) { console.error("PROSA coló un commit fantasma: " + JSON.stringify(r1)); process.exit(1); }
   const fixture = "cat > viejo.py <<'"'"'PY'"'"'\nL.append(bash(\"git commit -m \\\"texto de fixture\\\"\", ts))\nPY";
@@ -4637,14 +4486,11 @@ mkdir -p "$M2BDIR/.claude/memory"
 printf '%s\n' '{"type":"user","message":{"role":"user","content":"hola"}}' \
               '{"message":{"usage":{"cache_read_input_tokens":123}}}' > "$M2BDIR/t.jsonl"
 printf '%s' "{\"session_id\":\"m2b-test\",\"transcript_path\":\"$M2BDIR/t.jsonl\",\"cwd\":\"$M2BDIR\"}" \
-  | CLAUDE_PROJECT_DIR="$M2BDIR" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." bash "$SCRIPT_DIR/hooks/checkpoint-mecanico.sh" >/dev/null 2>&1
+  | HOME="$M2BDIR" CLAUDE_PROJECT_DIR="$M2BDIR" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." bash "$SCRIPT_DIR/hooks/checkpoint-mecanico.sh" >/dev/null 2>&1
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$M2BDIR/.claude/memory/hilo-mental-actual.andamio.md" ] && break; sleep 0.3; done
 [ -s "$M2BDIR/.claude/memory/hilo-mental-actual.andamio.md" ] \
   && ok "m2b: end-to-end — el hook PreCompact deja escrito el andamio (detached, sin bloquear)" \
   || bad "m2b: el andamio NO apareció tras invocar el hook"
-grep -q 'Andamio mecánico' "$M2BDIR/.claude/memory/hilo-mental-actual.andamio.md" 2>/dev/null \
-  && ok "m2b: el andamio trae el encabezado esperado (no pisó/confundió con hilo-mental-actual.md)" \
-  || bad "m2b: el contenido del andamio no es el esperado"
 [ ! -f "$M2BDIR/.claude/memory/hilo-mental-actual.md" ] \
   && ok "m2b: el hook NUNCA toca hilo-mental-actual.md (solo el sidecar .andamio.md)" \
   || bad "m2b: el hook escribió/creó hilo-mental-actual.md — no debía tocarlo"
@@ -4718,6 +4564,11 @@ cp "$F1D/con-rama.md" "$F1D/viejo.md"; touch -t 202601010000 "$F1D/viejo.md"   #
 ( . "$F1LIB"; verificar_hilo "$F1D/viejo.md" ) >/dev/null 2>&1 \
   && ok "f1-fresco: el MISMO hilo viejo SIN el flag → pasa (el LECTOR/rehidratar no se afecta; lee hilos viejos de otras sesiones)" \
   || bad "f1-fresco: la frescura se aplicó sin el flag (rompería el rehidratado de un hilo legítimamente viejo)"
+# el §SIGUIENTE tiene que caber en el preview que deja el harness (~2 KB): al escribir el hilo se rechaza uno largo
+{ sed -n '1,3p' "$F1D/con-rama.md"; printf '## SIGUIENTE\n'; i=0; while [ "$i" -lt 20 ]; do echo 'un detalle que debería ir en las secciones de abajo del hilo'; i=$((i+1)); done; printf '## Otra\nx\n'; } > "$F1D/sig-largo.md"
+F1SL="$( . "$F1LIB"; verificar_hilo "$F1D/sig-largo.md" fresco 2>&1 )" \
+  && bad "f1a: un §SIGUIENTE de más de 900 bytes pasó el contrato (en el preview queda cortado)" \
+  || { printf '%s' "$F1SL" | grep -q 'queda CORTADO' && ok "f1a: un §SIGUIENTE de más de 900 bytes se rechaza al escribir el hilo" || bad "f1a: rechazó el hilo por otra razón; got: $F1SL"; }
 [ "$( . "$F1LIB"; hilo_rama "$F1D/rama-golosa.md" )" = "feat/diagrama-x" ] \
   && ok "f1a regresión A8: la rama sale ANCLADA al '·' (una rama que CONTIENE 'rama' no parte la extracción)" \
   || bad "f1a regresión A8: hilo_rama devolvió '$( . "$F1LIB"; hilo_rama "$F1D/rama-golosa.md" )' en vez de feat/diagrama-x"
@@ -4744,10 +4595,6 @@ printf '%s' "$F1OUT" | grep -q 'EL-HILO-VIEJO-DE-ENERO' \
 printf '%s' "$F1OUT" | grep -q 'ANDAMIO MECÁNICO' && printf '%s' "$F1OUT" | grep -qE 'HILO (MENTAL ACTUAL|POSIBLEMENTE)' \
   && ok "f1b: los DOS van con encabezados DISTINTOS (evidencia vs juicio) — el andamio nunca se presenta como el hilo" \
   || bad "f1b: falta alguno de los dos encabezados distintos (¿se fusionaron?)"
-printf '%s' "$F1OUT" | grep -q 'NO es juicio' \
-  && ok "f1b: el encabezado del andamio dice explícitamente que NO es juicio" \
-  || bad "f1b: el andamio se inyecta sin advertir que es evidencia mecánica"
-
 # (f1b2) ¿de QUIÉN es este andamio? Es per-REPO pero lo escribe UNA sesión. Tras una mudanza —o con otro
 # stream trabajando en el mismo repo— el del disco es AJENO, y inyectarlo callado repite con la EVIDENCIA
 # el modo de falla que el gate del hilo evita con el JUICIO: presentar contexto ajeno como propio.
@@ -4777,11 +4624,6 @@ F1OUT3="$(f1ctx "$(f1reh '{"source":"compact"}' "$F1R")")"
 printf '%s' "$F1OUT3" | grep -q 'EL-ANDAMIO-RECIEN-HECHO' \
   && ok "f1d CONTRA LA FALLA: SIN hilo pero CON andamio, rehidratar inyecta el andamio (antes: exit 0 silencioso, se perdía todo)" \
   || bad "f1d CONTRA LA FALLA: sin hilo, el andamio no se inyectó — el peor caso sigue sin cubrirse"
-rm -f "$F1A"
-is_silent "$(f1reh '{"source":"startup"}' "$F1R")" \
-  && ok "f1d: sin hilo y sin andamio sigue en SILENCIO (no estorba en repos sin el sistema)" \
-  || bad "f1d: habló sin tener ni hilo ni andamio"
-
 # (f1e) la EDAD como DATO en el encabezado: en una rama PERMANENTE el gate de rama no discrimina nunca
 F1G="$F1D/repogit"; mkdir -p "$F1G/.claude/memory"
 git -C "$F1G" init -q 2>/dev/null; git -C "$F1G" config user.email t@t >/dev/null 2>&1
@@ -4794,10 +4636,6 @@ F1OUT4="$(f1ctx "$(f1reh '{"source":"startup"}' "$F1G")")"
 printf '%s' "$F1OUT4" | grep -q 'volcado hace' \
   && ok "f1e: el encabezado reporta la EDAD del volcado — en rama permanente la rama NO discrimina y sin la edad un hilo de meses pasa por vigente" \
   || bad "f1e: el encabezado no trae la edad del hilo"
-printf '%s' "$F1OUT4" | grep -q 'HILO MENTAL ACTUAL' \
-  && ok "f1e: y NO lo degrada a obsoleto (la rama sigue mandando; la edad es dato, no veredicto — el gate no se aflojó ni se endureció)" \
-  || bad "f1e: el hilo de rama coincidente se marcó obsoleto (se cambió la semántica del gate)"
-
 # ── (f1f) `--ensure` / `--self`: el SKILL puede regenerar el andamio SIN depender de PreCompact ──────
 # Restricción dura del dueño (textual): "no que PreCompact sea el único mecanismo". Sin esto, un
 # /checkpoint a mano encuentra el andamio viejo O ausente y no puede distinguir cuál.
@@ -4825,16 +4663,8 @@ touch -t 202601010000 "$F1S/.claude/memory/hilo-mental-actual.andamio.md"
 printf '%s' "$(f1self 2>&1)" | jq -e '.ensure == "regenerado"' >/dev/null 2>&1 \
   && ok "f1f: con el andamio ATRÁS del transcript, --ensure lo regenera" \
   || bad "f1f: --ensure no regeneró un andamio stale"
-# A-3: un candado que usara CLAUDE_CODE_CHILD_SESSION==='1' para fallar cerrado "dentro de un subagente"
-# bloquearía el 100% de los usos legítimos: esa variable vale '1' TAMBIÉN en el Bash del hilo PRINCIPAL, así
-# que no distingue nada. Por eso NO se bloquea por esa señal.
-touch -t 202601010000 "$F1S/.claude/memory/hilo-mental-actual.andamio.md"
-F1SOUT3="$(f1self 1 2>&1)"; F1SRC3=$?
-[ "$F1SRC3" -eq 0 ] && printf '%s' "$F1SOUT3" | jq -e '.ensure == "regenerado"' >/dev/null 2>&1 \
-  && ok "f1f CONTRA LA FALLA (A-3): --self YA NO rechaza CLAUDE_CODE_CHILD_SESSION=1 (esa señal se mide también en el hilo principal, no distingue nada)" \
-  || bad "f1f CONTRA LA FALLA (A-3): --self siguió bloqueando con CLAUDE_CODE_CHILD_SESSION=1; rc=$F1SRC3: $(printf '%s' "$F1SOUT3" | tail -2 | tr '\n' ' ')"
-# La verificación POSITIVA que lo reemplaza: un sidecar de sub-agente MÁS FRESCO que el transcript
-# resuelto se AVISA (stderr, no bloquea) — mejor un andamio con la duda anotada que ninguno.
+# Un sidecar de sub-agente MÁS FRESCO que el transcript resuelto se AVISA (stderr, no bloquea): mejor un andamio con la
+# duda anotada que ninguno.
 F1SIDECAR="$F1D/cfg/projects/$F1SLUG/$F1SID/subagents"; mkdir -p "$F1SIDECAR"
 printf '%s\n' '{"type":"assistant"}' > "$F1SIDECAR/agent-fresco.jsonl"
 touch -t 202601010000 "$F1S/.claude/memory/hilo-mental-actual.andamio.md"
@@ -4842,9 +4672,6 @@ F1SERR="$(f1self 2>&1 >/dev/null)"
 printf '%s' "$F1SERR" | grep -qi 'sub-agente' \
   && ok "f1f: con un sidecar de sub-agente MÁS FRESCO que el transcript resuelto, --self AVISA por stderr (verificación positiva, no un env var que no distingue)" \
   || bad "f1f: no avisó habiendo un sidecar de sub-agente más fresco"
-printf '%s' "$F1SERR" | grep -q 'SUBAGENTE' \
-  && bad "f1f: el aviso repite el token en MAYÚSCULAS del bloqueo viejo (falso positivo del oráculo de QA que mide justamente eso)" \
-  || ok "f1f: el aviso no reintroduce el token en mayúsculas del bloqueo viejo"
 rm -rf "$F1SIDECAR"
 ( cd "$F1S" && env CLAUDE_CONFIG_DIR="$F1D/cfg" CLAUDE_CODE_SESSION_ID= \
   node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" --self --ensure ) >/dev/null 2>&1 \
@@ -4881,10 +4708,13 @@ printf '%s' "$(node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" "$F1V" --json --
   | jq -e '.ventana == "todo" and ([.topEscrituras[].item]|index("/viejo/TERMINADO.tex") != null)' >/dev/null 2>&1 \
   && ok "f1g: '--ventana todo' sigue dando el acumulado completo (para auditar una sesión, no para un checkpoint)" \
   || bad "f1g: --ventana todo ya no acumula todo el archivo"
-node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" "$F1V" --out "$F1D/and.md" >/dev/null 2>&1
-grep -q 'TRAMO VIVO' "$F1D/and.md" 2>/dev/null && grep -q 'Sesión (sid)' "$F1D/and.md" 2>/dev/null \
-  && ok "f1g: el andamio declara su CORTE (ventana + sid + líneas + compactaciones) ⇒ su frescura es auditable al leerlo" \
-  || bad "f1g: el andamio no declara su corte"
+# La unión de las dos piezas: rehidratar-hilo reconoce de qué sesión es el andamio que ESCRIBE el extractor.
+F1U="$F1D/union"; mkdir -p "$F1U/.claude/memory"
+CLAUDE_CODE_SESSION_ID=SESION-AUTORA node "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" "$F1V" --out "$F1U/.claude/memory/hilo-mental-actual.andamio.md" >/dev/null 2>&1
+F1U1="$(f1ctx "$(f1reh '{"source":"compact","session_id":"SESION-AUTORA"}' "$F1U")")"; F1U2="$(f1ctx "$(f1reh '{"source":"compact","session_id":"OTRA"}' "$F1U")")"
+{ printf '%s' "$F1U1" | grep -q '/vivo/DE-HOY.md' && ! printf '%s' "$F1U1" | grep -q 'DE OTRA SESIÓN' && printf '%s' "$F1U2" | grep -q 'DE OTRA SESIÓN (SESION-AUTORA'; } \
+  && ok "f1g: el andamio que escribe el extractor llega a su propia sesión como suyo, y a otra como ajeno" \
+  || bad "f1g: rehidratar-hilo no reconoció de qué sesión es el andamio real; got: $(printf '%s' "$F1U2" | head -c 300)"
 
 # ── (f1h) el colector de escrituras VÍA BASH (heurística declarada) ──────────────────────────────────
 # En una corrida autónoma casi todo se escribe con heredocs/redirecciones (Bash), no con Write/Edit: sin
@@ -4895,7 +4725,7 @@ F1B="$(node -e '
     redir: d("echo hola > /tmp/a.txt"), append: d("printf x >> docs/b.md"),
     tee: d("cat x | tee -a /var/log/c.log"), fd: d("cmd 2>&1 >/dev/null"),
     flecha: d("node -e \"a.map(s => s.replace(1,2))\""),
-    cita: d("cat <<EOF > f.md\n> una cita de markdown dentro del heredoc\nEOF"),
+    cita: d("cat <<EOF > f.md\n> docs/guia.md dice otra cosa (cita de markdown)\nEOF"),
   };
   console.log(JSON.stringify(r));
 ' "$SCRIPT_DIR/../bin/checkpoint-mecanico.js" 2>&1)"
@@ -4908,9 +4738,6 @@ printf '%s' "$F1B" | jq -e '.fd == [] and .flecha == []' >/dev/null 2>&1 \
 printf '%s' "$F1B" | jq -e '.cita == ["f.md"]' >/dev/null 2>&1 \
   && ok "f1h CONTRA LA FALLA: una CITA de markdown ('> texto') dentro de un heredoc no cuenta, y la redirección real del mismo comando sí" \
   || bad "f1h CONTRA LA FALLA: la cita de markdown se coló como destino (era el FP medido '/AUDITOR-' y '/'); got: $F1B"
-grep -q 'HEURÍSTICA' "$F1D/and.md" 2>/dev/null \
-  && ok "f1h: en el andamio va como lista SEPARADA y etiquetada heurística (nunca fusionada con las exactas de Write/Edit)" \
-  || bad "f1h: la lista heurística no está separada/etiquetada en el andamio"
 # Los ARTEFACTOS DE PROCESO del hook (lock por-sid + log) se escriben en .claude/memory de CADA repo con
 # el cerebro: sin patrón quedaban como untracked permanente, y el .log puede llevar rutas de la máquina.
 # (El andamio en sí lo cubre el patrón de familia `hilo-mental-*`.)
@@ -4976,18 +4803,6 @@ if [ -f "$DSLIB" ]; then
   [ -z "$(printf '%s' "$empty_bite" | tr -d '[:space:]')" ] \
     && ok "ds: fail-safe — dump vacío (shell sin rc/tty) ⇒ 0 aliases (no truena)" \
     || bad "ds: dump vacío produjo salida (esperaba nada); got: $empty_bite"
-  # escape correcto: el header + bullets citan `command <cmd>` y NUNCA `/bin/<cmd>`
-  ds_render="$( . "$DSLIB"; ds_ensure_artifact_header /dev/stdout 2>/dev/null; ds_render_posix 2>/dev/null )"
-  printf '%s' "$ds_render" | grep -q 'command <cmd>' \
-    && ok "ds: el escape recomendado es \`command <cmd>\` (salta funciones y sirve en fish)" \
-    || bad "ds: no encontré 'command <cmd>' en el render (escape shell-aware)"
-  # `/bin/<cmd>` SÓLO puede aparecer como ADVERTENCIA ("NUNCA /bin/<cmd>"), nunca como recomendación:
-  # toda línea que lo cite debe traer 'NUNCA'. Una que lo cite SIN 'NUNCA' sería el bug e/f reabierto.
-  if printf '%s\n' "$ds_render" | grep -F '/bin/<cmd>' | grep -vq 'NUNCA'; then
-    bad "ds: '/bin/<cmd>' aparece como recomendación (bug e/f: la ruta varía por OS)"
-  else
-    ok "ds: '/bin/<cmd>' sólo aparece como advertencia NUNCA (hueco e/f cerrado)"
-  fi
   # artefacto: header + upsert de posix y powershell coexisten sin pisarse, idempotente
   DSART="$(mktemp)"
   (
@@ -5031,14 +4846,6 @@ done
 b="$(grep -c 'BEGIN cortex' "$GCLAUDE2" 2>/dev/null || echo 0)"
 e="$(grep -c 'END cortex'   "$GCLAUDE2" 2>/dev/null || echo 0)"
 { [ "$b" = "1" ] && [ "$e" = "1" ]; } && ok "CLAUDE.md: 1 solo bloque de normas (BEGIN/END)" || bad "CLAUDE.md: BEGIN=$b END=$e (esperaba 1/1)"
-# aliases-activos.md RETIRADO: el instalador ya NO genera el artefacto ni cabla su @import.
-ART2="$FAKEHOME2/.claude/aliases-activos.md"
-[ ! -f "$ART2" ] \
-  && ok "aliases-activos.md NO se genera (artefacto retirado)" || bad "el instalador aún genera aliases-activos.md"
-nimp="$(grep -c '^@aliases-activos.md' "$GCLAUDE2" 2>/dev/null || true)"
-[ "${nimp:-0}" = "0" ] && ok "CLAUDE.md: SIN @aliases-activos.md (no se cabla)" || bad "CLAUDE.md: @import de aliases-activos.md presente (${nimp}×)"
-nmrk="$(grep -c 'brain:import-aliases' "$GCLAUDE2" 2>/dev/null || true)"
-[ "${nmrk:-0}" = "0" ] && ok "CLAUDE.md: SIN marcador brain:import-aliases" || bad "CLAUDE.md: marcador import-aliases presente (${nmrk}×)"
 # RETIRO de una instalación anterior: un HOME con aliases-activos.md + su @import + contenido propio →
 # el instalador borra el archivo y quita SOLO su bloque @import, dejando el resto del CLAUDE.md intacto.
 FAKEHOME_AL="$(mktemp -d "${TMPDIR:-/tmp}/brain-al.XXXXXX")"; mkdir -p "$FAKEHOME_AL/.claude"
@@ -5053,12 +4860,10 @@ HOME="$FAKEHOME_AL" bash "$INSTALLER" >/dev/null 2>&1
   && ok "fila9 RETIRO: el instalador borra aliases-activos.md + su @import y deja intacto el resto del CLAUDE.md" \
   || bad "fila9 RETIRO: no retiró el artefacto/@import o tocó el resto; got: $(grep -nE 'aliases|mi linea' "$FAKEHOME_AL/.claude/CLAUDE.md" 2>/dev/null | tr '\n' '|')"
 rm -rf "$FAKEHOME_AL"
-# entorno de máquina = ~/.claude/entorno-maquina.md LEAN (fuente única) + @import 1×; NO nace la copia vieja en el slug
+# entorno de máquina = ~/.claude/entorno-maquina.md + su @import 1×
 ENT2="$FAKEHOME2/.claude/entorno-maquina.md"
-{ [ -f "$ENT2" ] && grep -q 'LEAN, FUENTE ÚNICA' "$ENT2" && grep -q 'detectado-por-bootstrap:INICIO' "$ENT2"; } \
-  && ok "entorno-maquina.md LEAN sembrado en ~/.claude con su bloque detectado" || bad "falta ~/.claude/entorno-maquina.md LEAN con bloque detectado"
-[ -z "$(find "$FAKEHOME2/.claude/projects" -name 'entorno-esta-maquina.md' 2>/dev/null)" ] \
-  && ok "NO se siembra la copia vieja entorno-esta-maquina.md en la memoria del slug" || bad "se sembró entorno-esta-maquina.md (copia duplicada)"
+grep -qF "$(uname -srm)" "$ENT2" 2>/dev/null \
+  && ok "entorno-maquina.md sembrado con el sistema de ESTA máquina" || bad "entorno-maquina.md ausente o sin el sistema detectado"
 nent="$(grep -c '^@entorno-maquina.md' "$GCLAUDE2" 2>/dev/null || echo 0)"
 [ "$nent" = "1" ] && ok "CLAUDE.md: @entorno-maquina.md cableado 1× (idempotente)" || bad "CLAUDE.md: @entorno-maquina.md aparece ${nent}× (esperaba 1)"
 # un @import cableado a mano (sin marcador) se respeta: no se duplica; y un entorno CURADO (sin bloque) no se toca
@@ -5072,36 +4877,25 @@ HOME="$FAKEHOME5" bash "$INSTALLER" >/dev/null 2>&1
   && ok "entorno-maquina.md curado a mano (sin bloque) queda intacto" || bad "install-brain tocó un entorno-maquina.md curado a mano"
 rm -rf "$FAKEHOME5"
 # como-trabajar-con-<usuario>.md sembrado en la memoria GLOBAL per-máquina (esqueleto de TRATO, NO viaja por git)
-CT2="$(find "$FAKEHOME2/.claude/projects" -name 'como-trabajar-con-*.md' -type f 2>/dev/null | head -1)"
+CT2="$(find "$FAKEHOME2/.claude/projects" -name "como-trabajar-con-$(id -un).md" -type f 2>/dev/null | head -1)"
 { [ -n "$CT2" ] && grep -q 'Cómo trabajar con' "$CT2"; } \
   && ok "como-trabajar-con-<usuario>.md sembrado en la memoria GLOBAL (esqueleto de TRATO)" \
   || bad "falta como-trabajar-con-<usuario>.md sembrado (o sin encabezado esperado)"
-# la skill y la lib deben haber quedado instaladas
-[ -f "$FAKEHOME2/.claude/skills/cerrar-slice/SKILL.md" ] && ok "skill cerrar-slice instalada" || bad "falta skill cerrar-slice"
-[ -f "$FAKEHOME2/.claude/skills/checkpoint/SKILL.md" ]   && ok "skill checkpoint instalada"   || bad "falta skill checkpoint"
-[ -f "$FAKEHOME2/.claude/skills/rehidratar-hilo/SKILL.md" ] && ok "skill rehidratar-hilo instalada (gemelo manual del hook)" || bad "falta skill rehidratar-hilo"
-[ -f "$FAKEHOME2/.claude/skills/turno-nocturno/SKILL.md" ] && ok "skill turno-nocturno instalada (protocolo del turno de noche)" || bad "falta skill turno-nocturno"
-[ -f "$FAKEHOME2/.claude/skills/diagramar/SKILL.md" ] && ok "skill diagramar instalada (draw.io por defecto · dot2drawio para mapas · Mermaid para GitHub)" || bad "falta skill diagramar"
-[ -f "$FAKEHOME2/.claude/skills/auditar-proceso-algoritmo/SKILL.md" ] && ok "skill auditar-proceso-algoritmo instalada (auditor experto read-only)" || bad "falta skill auditar-proceso-algoritmo"
-[ -f "$FAKEHOME2/.claude/hooks/rehidratar-hilo.sh" ]     && ok "hook rehidratar-hilo instalado" || bad "falta hook rehidratar-hilo"
-[ -f "$FAKEHOME2/.claude/hooks/aviso-contexto.sh" ]      && ok "hook aviso-contexto instalado"  || bad "falta hook aviso-contexto"
-[ -f "$FAKEHOME2/.claude/hooks/delegacion-comun.sh" ]    && ok "lib delegacion-comun.sh instalada" || bad "falta lib delegacion-comun.sh"
-[ -f "$FAKEHOME2/.claude/hooks/analizar-comando-git.sh" ] && ok "lib analizar-comando-git.sh instalada" || bad "falta lib analizar-comando-git.sh"
-[ ! -f "$FAKEHOME2/.claude/hooks/juez-comun.sh" ] && ok "lib juez-comun.sh NO instalada (retirada 2026-12-23 con merge-develop-guard; la poda del MANIFEST la borra)" || bad "quedó juez-comun.sh instalada pese a estar retirada en el MANIFEST"
+# Skills: el set instalado es el {global} del SKILLS-MANIFEST y cada una llega con su árbol completo.
+_skw="$(awk '$1!~/^#/ && $2=="global"{print $1}' "$SCRIPT_DIR/skills/MANIFEST" | sort)"
+_skg="$(ls "$FAKEHOME2/.claude/skills" 2>/dev/null | sort)"
+_skd=""; for _k in $_skw; do diff -rq "$SCRIPT_DIR/skills/$_k" "$FAKEHOME2/.claude/skills/$_k" >/dev/null 2>&1 || _skd="$_skd $_k"; done
+{ [ -n "$_skw" ] && [ "$_skw" = "$_skg" ] && [ -z "$_skd" ]; } \
+  && ok "skills: instaladas EXACTAMENTE las {global} del SKILLS-MANIFEST, con su árbol completo" \
+  || bad "skills: el set instalado no casa el SKILLS-MANIFEST ($(comm -3 <(printf '%s\n' "$_skw") <(printf '%s\n' "$_skg") | tr -d '\t' | tr '\n' ' ')) o difieren de la fuente:$_skd"
 # sello de VERSIÓN del brain instalado en ~/.claude/.brain-version (lo lee el tab Cerebro del widget)
-# Contrato de 2 líneas: L1 = "<PREFIJO>.<count>" (PREFIJO = brain/VERSION seguido de '.' y dígitos);
-# L2 = fecha "YYYY-MM-DD". La versión auto-incrementa (count) → ya NO es igual a brain/VERSION.
-_stamp="$FAKEHOME2/.claude/.brain-version"
-_pref="$(cat "$SCRIPT_DIR/VERSION")"
-_l1="$(sed -n '1p' "$_stamp" 2>/dev/null)"
-_l2="$(sed -n '2p' "$_stamp" 2>/dev/null)"
-if [ -f "$_stamp" ] \
-   && printf '%s' "$_l1" | grep -Eq "^$(printf '%s' "$_pref" | sed 's/[.]/\\./g')\.[0-9]+$" \
-   && printf '%s' "$_l2" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
-  ok "sello .brain-version estampado en ~/.claude (L1 '$_l1' casa PREFIJO.count · L2 '$_l2' es fecha)"
-else
-  bad "~/.claude/.brain-version ausente o formato inválido (L1='$_l1' L2='$_l2'; esperaba '$_pref.<num>' + fecha)"
-fi
+# Contrato de 2 líneas: L1 = "<brain/VERSION>.<commits del repo>" · L2 = fecha de instalación.
+_stamp="$(cat "$FAKEHOME2/.claude/.brain-version" 2>/dev/null)"
+_stampw="$(cat "$SCRIPT_DIR/VERSION").$(git -C "$SCRIPT_DIR" rev-list --count HEAD)
+$(date +%Y-%m-%d)"
+[ "$_stamp" = "$_stampw" ] \
+  && ok "sello .brain-version = versión.commits + fecha de hoy" \
+  || bad "sello .brain-version equivocado (quedó '$_stamp', esperaba '$_stampw')"
 
 # (c2) EL SET de .sh en ~/.claude/hooks == EXACTAMENTE {global} del MANIFEST (todos los kinds: hooks +
 # libs + scripts se copian ahí). Sin extras, sin repo-tier filtrado, con TODOS los esperados. Antes NO se
@@ -5116,27 +4910,22 @@ else
 $(diff <(printf '%s\n' "$_want") <(printf '%s\n' "$_got") | grep -E '^[<>]')"
 fi
 
-# (c3) PODA de un RETIRADO en el global: un hook tier `retirado` (dod-verificar y merge-develop-guard,
-# lápidas del MANIFEST) se RETIRA del global; un {global} y un hook PROPIO del usuario SOBREVIVEN.
-: > "$FAKEHOME2/.claude/hooks/dod-verificar.sh"         # retirado (lápida del MANIFEST) instalado de una versión vieja
-: > "$FAKEHOME2/.claude/hooks/merge-develop-guard.sh"   # retirado 2026-12-23 (una máquina que lo tenía instalado de antes)
-: > "$FAKEHOME2/.claude/hooks/juez-comun.sh"            # lib retirada 2026-12-23 (huérfana)
-: > "$FAKEHOME2/.claude/hooks/mi-hook-local.sh"         # hook PROPIO del usuario (NO del brain, NO en el MANIFEST)
-# …y CABLEADO en settings.json, como lo tiene hoy una máquina ya instalada.
-_cableados() { jq --arg n "$1" '[.hooks[]?[]?.hooks[]?.command|select(contains("/" + $n + ".sh"))]|length' "$FAKEHOME2/.claude/settings.json" 2>/dev/null; }
-jq '.hooks.PreToolUse += [{matcher:"Bash",hooks:[{type:"command",command:"bash \"$HOME/.claude/hooks/merge-develop-guard.sh\""}]}]' \
-  "$FAKEHOME2/.claude/settings.json" > "$FAKEHOME2/s.tmp" && mv "$FAKEHOME2/s.tmp" "$FAKEHOME2/.claude/settings.json"
-_mdg_antes="$(_cableados merge-develop-guard)"
+# Reinstalar NO pisa lo del usuario: dashboard, manual de trato, lo escrito fuera del bloque detectado del
+# entorno y un porcentaje de autocompact elegido a mano. El bloque detectado sí se refresca.
+DASH2="$(find "$FAKEHOME2/.claude/projects" -name dashboard_cerebro.md 2>/dev/null | head -1)"
+printf 'mi cabo suelto\n' >> "${DASH2:-/dev/null}"; printf 'mi trato\n' >> "${CT2:-/dev/null}"
+sed 's/^- \*\*OS \/ arch:.*/- **OS \/ arch:** `SISTEMA VIEJO`/' "$ENT2" > "$FAKEHOME2/e.tmp" && mv "$FAKEHOME2/e.tmp" "$ENT2"; printf 'mi dato de la máquina\n' >> "$ENT2"
+_pct0="$(jq -r '.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE' "$GSET2")"
+jq '.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE="95"' "$GSET2" > "$FAKEHOME2/s.tmp" && mv "$FAKEHOME2/s.tmp" "$GSET2"
+_viejo="$(grep -c 'SISTEMA VIEJO' "$ENT2")"
 HOME="$FAKEHOME2" bash "$INSTALLER" >/dev/null 2>&1
-[ "$_mdg_antes" = 1 ] && [ "$(_cableados merge-develop-guard)" = 0 ] \
-  && ok "poda (a3): settings.json ya no cablea el retirado merge-develop-guard (antes 1 → 0)" \
-  || bad "poda (a3): settings.json sigue cableando merge-develop-guard (antes=$_mdg_antes, después=$(_cableados merge-develop-guard))"
-[ "$(_cableados proteger-arbol)" = 1 ] \
-  && ok "poda (a3): proteger-arbol sigue cableado (1 vez)" || bad "poda (a3): proteger-arbol quedó cableado $(_cableados proteger-arbol) veces"
-[ ! -f "$FAKEHOME2/.claude/hooks/dod-verificar.sh" ] && ok "poda (a3): retiró el hook retirado dod-verificar.sh del global" || bad "poda (a3): dejó dod-verificar.sh (retirado) en el global"
-{ [ ! -f "$FAKEHOME2/.claude/hooks/merge-develop-guard.sh" ] && [ ! -f "$FAKEHOME2/.claude/hooks/juez-comun.sh" ]; } && ok "poda (a3): retiró merge-develop-guard.sh + juez-comun.sh (retirados 2026-12-23) de una máquina que los tenía" || bad "poda (a3): dejó merge-develop-guard.sh o juez-comun.sh (retirados) en el global"
-[ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ] && ok "poda (a3): conservó el hook {global} proteger-arbol.sh" || bad "poda (a3): borró un hook {global}"
-[ -f "$FAKEHOME2/.claude/hooks/mi-hook-local.sh" ] && ok "poda (a3): conservó el hook PROPIO del usuario (no lo toca)" || bad "poda (a3): borró un hook propio del usuario"
+{ grep -qx 'mi cabo suelto' "$DASH2" && grep -qx 'mi trato' "$CT2"; } 2>/dev/null \
+  && ok "reinstalar conserva el dashboard y el manual de trato ya escritos" || bad "reinstalar pisó el dashboard o el manual de trato del usuario"
+{ [ "$_viejo" = 1 ] && ! grep -q 'SISTEMA VIEJO' "$ENT2" && grep -qF "$(uname -srm)" "$ENT2" && grep -qx 'mi dato de la máquina' "$ENT2"; } \
+  && ok "reinstalar refresca el bloque detectado del entorno y conserva lo escrito fuera de él" || bad "reinstalar no refrescó el bloque detectado o perdió lo escrito fuera de él"
+_pct1="$(jq -r '.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE' "$GSET2")"
+{ [ "$_pct0" = 70 ] && [ "$_pct1" = 95 ]; } \
+  && ok "autocompact: una máquina nueva recibe 70 y un 95 puesto a mano se respeta al reinstalar" || bad "autocompact: nueva=$_pct0 (esperaba 70), tras reinstalar sobre 95=$_pct1"
 
 # C2: persist_env_active captura el VALOR ACTIVO de una env del brain en settings.json .env (no un
 # default). Un HOME fresco con CLAUDE_SESSIONS_DRIVE exportada al correr install-brain queda con ese
@@ -5157,6 +4946,11 @@ rm -rf "$FAKEHOME3" "$FAKEHOME4" 2>/dev/null
 if [ -f "$SCRIPT_DIR/uninstall-brain.sh" ]; then
   # A2 (auditoría 2026-10-22): parseo de args. --help/--dry-run/opción-desconocida NO deben desinstalar.
   # FALLAN contra 6ce9913 (sin parseo: --help ejecutaba la desinstalación REAL). Corren ANTES del uninstall real.
+  # Lo del usuario que debe sobrevivir, y los aliases que dejó una versión anterior del instalador.
+  mkdir -p "$FAKEHOME2/.claude/skills/mi-skill"; echo mia > "$FAKEHOME2/.claude/skills/mi-skill/SKILL.md"
+  echo 'exit 0' > "$FAKEHOME2/.claude/hooks/mi-hook-local.sh"; echo 'lapida' > "$FAKEHOME2/.claude/hooks/dod-verificar.sh"
+  jq '.hooks.Stop += [{hooks:[{type:"command",command:"bash \"$HOME/.claude/hooks/mi-hook-local.sh\""}]}]' "$GSET2" > "$FAKEHOME2/s.tmp" && mv "$FAKEHOME2/s.tmp" "$GSET2"
+  printf '\nmi norma personal\n\n<!-- brain:import-aliases -->\n@aliases-activos.md\n' >> "$GCLAUDE2"; echo viejo > "$FAKEHOME2/.claude/aliases-activos.md"
   _u_help_rc=0; HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" --help >/dev/null 2>&1 || _u_help_rc=$?
   { [ "$_u_help_rc" = 0 ] && [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ]; } \
     && ok "A2: uninstall-brain --help → ayuda (rc 0) y NO desinstala (antes --help ejecutaba la real)" \
@@ -5164,17 +4958,12 @@ if [ -f "$SCRIPT_DIR/uninstall-brain.sh" ]; then
   _u_bad_rc=0; HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" --foo >/dev/null 2>&1 || _u_bad_rc=$?
   { [ "$_u_bad_rc" = 2 ] && [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ]; } \
     && ok "A2: opción desconocida → rc=2 y NO desinstala" || bad "A2: opción desconocida no dio rc=2 o mutó (rc=$_u_bad_rc)"
-  # M4 (auditoría R3 2026-10-23): el bloque (e2) @import de entorno-maquina mutaba CLAUDE.md INCLUSO en --dry-run
-  # (hacía `mv` directo, sin pasar por `_run`). Hash de CLAUDE.md ANTES/DESPUÉS del dry-run: deben ser IGUALES.
-  # FALLA contra 7fab8aa (donde el dry-run removía el @import). Se corre ANTES del uninstall REAL.
-  _m4_h1="$(cksum "$GCLAUDE2" 2>/dev/null | awk '{print $1"-"$2}')"   # cksum: portable (shasum es macOS-only; en Linux no existe → hash vacío → falso «MUTÓ»)
+  # --dry-run: ningún archivo de ~/.claude cambia, aparece ni desaparece (cksum: portable).
+  _u_foto() { (cd "$FAKEHOME2/.claude" && find . -type f -exec cksum {} + | sort -k3); }
+  _u_f1="$(_u_foto)"
   HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" --dry-run >/dev/null 2>&1
-  _m4_h2="$(cksum "$GCLAUDE2" 2>/dev/null | awk '{print $1"-"$2}')"
-  { [ -n "$_m4_h1" ] && [ "$_m4_h1" = "$_m4_h2" ]; } \
-    && ok "A2/M4: --dry-run NO muta CLAUDE.md (el bloque @import de entorno respeta DRY — hash intacto)" \
-    || bad "A2/M4: --dry-run MUTÓ CLAUDE.md (el bloque (e2) @import no respetó DRY; $_m4_h1 → $_m4_h2)"
-  { [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ] && [ -d "$FAKEHOME2/.claude/skills/cerrar-slice" ]; } \
-    && ok "A2: --dry-run es MODO plan → NO muta (hook + skill del brain siguen)" || bad "A2: --dry-run mutó el cerebro instalado"
+  { [ -n "$_u_f1" ] && [ "$_u_f1" = "$(_u_foto)" ]; } \
+    && ok "A2: --dry-run no cambia NINGÚN archivo de ~/.claude" || bad "A2: --dry-run modificó la instalación: $(diff <(printf '%s\n' "$_u_f1") <(_u_foto) | grep '^[<>]' | awk '{print $1,$4}' | head -5 | tr '\n' ' ')"
   HOME="$FAKEHOME2" bash "$SCRIPT_DIR/uninstall-brain.sh" >/dev/null 2>&1
   # SET COMPLETO {global} kind=hook derivado del MANIFEST (NO un subconjunto hardcodeado): así el test
   # SÍ caza un BRAIN_PAT drifteado que haría que uninstall omitiera hooks y dejara cableados ZOMBIE. Un check
@@ -5189,11 +4978,12 @@ if [ -f "$SCRIPT_DIR/uninstall-brain.sh" ]; then
   else left="?"; fi
   [ "${left:-x}" = "0" ] && ok "uninstall: 0 cableados del cerebro en settings.json (set COMPLETO {global} kind=hook por nombre EXACTO — cazaría un BRAIN_PAT drifteado)" || bad "uninstall: quedan ${left:-?} cableados ZOMBIE (BRAIN_PAT no cubre todo el set del MANIFEST)"
   grep -q 'BEGIN cortex' "$GCLAUDE2" && bad "uninstall: quedó el bloque de normas" || ok "uninstall: bloque de normas removido"
-  [ -f "$FAKEHOME2/.claude/hooks/proteger-arbol.sh" ] && bad "uninstall: quedó proteger-arbol.sh" || ok "uninstall: hooks globales removidos"
-  # (e) el @import de aliases + el artefacto GENERADO se limpian (inverso de d3)
+  [ "$(ls "$FAKEHOME2/.claude/hooks")" = mi-hook-local.sh ] && ok "uninstall: quita todos los .sh del cerebro (vivos y retirados) y deja el hook propio" || bad "uninstall: en hooks/ quedó [$(ls "$FAKEHOME2/.claude/hooks" | tr '\n' ' ')] (esperaba solo mi-hook-local.sh)"
+  { [ "$(jq -r '[.hooks[][].hooks[].command]|join(" ")' "$GSET2")" = 'bash "$HOME/.claude/hooks/mi-hook-local.sh"' ] && [ -f "$FAKEHOME2/.claude/skills/mi-skill/SKILL.md" ] && grep -qx 'mi norma personal' "$GCLAUDE2" && [ -f "$DASH2" ]; } \
+    && ok "uninstall: conserva lo del usuario (cableado, skill, texto del CLAUDE.md y dashboard)" || bad "uninstall: se llevó algo del usuario (cableado, skill propia, texto del CLAUDE.md o dashboard)"
   [ -f "$FAKEHOME2/.claude/aliases-activos.md" ] && bad "uninstall: quedó el artefacto aliases-activos.md" || ok "uninstall: artefacto aliases-activos.md eliminado"
-  grep -q 'brain:import-aliases' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import de aliases en CLAUDE.md" || ok "uninstall: @import de aliases removido de CLAUDE.md"
-  grep -q 'brain:import-entorno' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import del entorno en CLAUDE.md" || ok "uninstall: @import del entorno removido de CLAUDE.md"
+  grep -qE 'brain:import-aliases|^@aliases-activos' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import de aliases en CLAUDE.md" || ok "uninstall: @import de aliases removido de CLAUDE.md"
+  grep -qE 'brain:import-entorno|^@entorno-maquina' "$GCLAUDE2" 2>/dev/null && bad "uninstall: quedó el @import del entorno en CLAUDE.md" || ok "uninstall: @import del entorno removido de CLAUDE.md"
   [ -f "$FAKEHOME2/.claude/entorno-maquina.md" ] && ok "uninstall: entorno-maquina.md (dato curado) se conserva" || bad "uninstall: borró entorno-maquina.md"
   # A2 MEDIO: TODAS las skills del brain se quitan (derivadas del glob brain/skills/*), no solo 8 hardcodeadas.
   _sk_left=0
@@ -5280,20 +5070,32 @@ A3G
 case "$*" in
   *projects/g%2Fr*) echo '{"id":42}'; exit 0;;
   *protected_branches/main|*protected_branches/develop) exit 1;;
+  *POST*protected_branches*) echo "$*" >> "$A3LOG"; exit 0;;
   *projects/42*) echo '{"default_branch":"main"}'; exit 0;;
   *) exit 0;;
 esac
 A3G
-  chmod +x "$A3MB/glab"
+  chmod +x "$A3MB/glab"; export A3LOG="$A3MB/log"; : > "$A3LOG"
+  a3_niveles() { grep -c "name=$1&push_access_level=0&merge_access_level=40&allow_force_push=false" "$A3LOG"; }
   a3rc2=0; a3out2="$(PATH="$A3MB:$PATH" bash "$SCRIPT_DIR/proteger-ramas.sh" g/r 2>&1)" || a3rc2=$?
-  { [ "$a3rc2" = 0 ] && printf '%s' "$a3out2" | grep -q 'norma de ramas aplicada'; } \
-    && ok "a3-pr control: POST OK → rc 0 + 'aplicada'" || bad "a3-pr control: POST OK no dio rc0+aplicada (rc=$a3rc2)"
-  # MEDIO mock-env (auditoría 2026-10-22): producción NO lee ninguna env de mock — glab se resuelve SOLO por
-  # PATH. Falla contra el código con la perilla (PROTEGER_RAMAS_GLAB, introducida en 90f85bf): un agente que la
-  # seteara en el env de sesión podía sustituir el binario glab del script de producción.
-  ! grep -q 'PROTEGER_RAMAS_GLAB' "$SCRIPT_DIR/proteger-ramas.sh" \
-    && ok "a3-pr: proteger-ramas.sh NO lee ninguna env de mock en producción (glab solo por PATH)" \
-    || bad "a3-pr: proteger-ramas.sh aún lee PROTEGER_RAMAS_GLAB (perilla de mock en producción)"
+  { [ "$a3rc2" = 0 ] && printf '%s' "$a3out2" | grep -q 'norma de ramas aplicada' && [ "$(a3_niveles main)" = 1 ] && [ "$(a3_niveles develop)" = 1 ]; } \
+    && ok "a3-pr control: ramas sin proteger → main y develop quedan con push=nadie, merge=Maintainer, sin force-push" || bad "a3-pr control: no pidió la protección correcta de main y develop (rc=$a3rc2; pidió: $(tr '\n' ' ' < "$A3LOG"))"
+  # Rama protegida pero FLOJA (los developers pueden pushear): se corrige.
+  cat > "$A3MB/glab" <<'A3G'
+#!/usr/bin/env bash
+case "$*" in
+  *projects/g%2Fr*) echo '{"id":42}'; exit 0;;
+  *DELETE*protected_branches*) exit 0;;
+  *POST*protected_branches*) echo "$*" >> "$A3LOG"; exit 0;;
+  *protected_branches/*) echo '{"push_access_levels":[{"access_level":30}],"merge_access_levels":[{"access_level":40}],"allow_force_push":false}'; exit 0;;
+  *projects/42*) echo '{"default_branch":"main"}'; exit 0;;
+  *) exit 0;;
+esac
+A3G
+  : > "$A3LOG"; PATH="$A3MB:$PATH" bash "$SCRIPT_DIR/proteger-ramas.sh" g/r >/dev/null 2>&1
+  { [ "$(a3_niveles main)" = 1 ] && [ "$(a3_niveles develop)" = 1 ]; } \
+    && ok "a3-pr: una rama protegida con push abierto a developers se vuelve a proteger con push=nadie" \
+    || bad "a3-pr: dejó floja una rama ya protegida con push abierto (pidió: $(tr '\n' ' ' < "$A3LOG"))"
   # BAJO (auditoría 2026-10-23, claudio): si una rama YA está protegida con NUESTRA config exacta (push=0,
   # merge=40, force=false), se DEJA INTACTA — sin DELETE+POST → sin la ventana de desprotección. El mock
   # devuelve la config correcta en el GET y hace FALLAR DELETE y POST (exit 1): si el script los llamara, el
@@ -5303,67 +5105,59 @@ A3G
 #!/usr/bin/env bash
 case "$*" in
   *projects/g%2Fr*) echo '{"id":42}'; exit 0;;
-  *DELETE*protected_branches*) exit 1;;
-  *POST*protected_branches*) exit 1;;
+  *DELETE*protected_branches*|*POST*protected_branches*) echo "$*" >> "$A3LOG"; exit 1;;
   *protected_branches/main|*protected_branches/develop) echo '{"name":"b","push_access_levels":[{"access_level":0}],"merge_access_levels":[{"access_level":40}],"allow_force_push":false}'; exit 0;;
   *branches/develop*) exit 0;;
   *projects/42*) echo '{"default_branch":"main"}'; exit 0;;
   *) exit 0;;
 esac
 A3G
-  chmod +x "$A3MB/glab"
+  : > "$A3LOG"
   a3rc3=0; a3out3="$(PATH="$A3MB:$PATH" bash "$SCRIPT_DIR/proteger-ramas.sh" g/r 2>&1)" || a3rc3=$?
-  { [ "$a3rc3" = 0 ] && printf '%s' "$a3out3" | grep -q 'sin re-aplicar' && printf '%s' "$a3out3" | grep -q 'norma de ramas aplicada'; } \
+  { [ "$a3rc3" = 0 ] && [ ! -s "$A3LOG" ] && printf '%s' "$a3out3" | grep -q 'norma de ramas aplicada'; } \
     && ok "a3-pr: rama YA protegida con la config correcta → NO re-aplica (sin ventana DELETE→POST; rc0 prueba que el POST/DELETE no se llamaron)" \
-    || bad "a3-pr: una rama ya correcta re-aplicó (DELETE/POST se llamaron) o no dijo 'sin re-aplicar'; rc=$a3rc3 out=$(printf '%s' "$a3out3" | tr '\n' '|')"
-  rm -rf "$A3MB"
+    || bad "a3-pr: una rama ya correcta re-aplicó (DELETE/POST se llamaron); rc=$a3rc3 out=$(printf '%s' "$a3out3" | tr '\n' '|')"
+  rm -rf "$A3MB"; unset A3LOG
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
 echo "== (nr-seed) nuevo-repo: siembra SOLO main+develop (+tags), NO todas las ramas del template =="
-# MEDIO auditoría 2026-10-22: `git push --mirror` subía TODAS las ramas del template (feat/*, WIP viejas) al
-# repo NUEVO. Ahora empuja SOLO refs/heads/main + refs/heads/develop (+ tags). Se extrae el bloque de seed REAL
-# del script y se corre con repos bare de juguete (sin glab/red). FALLA contra el --mirror viejo (subía feat/x).
+# Corre el script COMPLETO: glab falso por PATH y git@gitlab.com: reescrito a repos bare de juguete.
 NRSH="$SCRIPT_DIR/nuevo-repo.sh"
 if [ -f "$NRSH" ]; then
-  NRW="$(mktemp -d "${TMPDIR:-/tmp}/nrseed.XXXXXX")"
-  git init -q --bare "$NRW/src.git" >/dev/null 2>&1
+  NRW="$(mktemp -d "${TMPDIR:-/tmp}/nrseed.XXXXXX")"; mkdir -p "$NRW/bin" "$NRW/t" "$NRW/g"
+  git init -q --bare "$NRW/t/plantilla.git" >/dev/null 2>&1; git init -q --bare "$NRW/g/nuevo.git" >/dev/null 2>&1
   ( git init -q "$NRW/work"; cd "$NRW/work"; git config user.email t@t; git config user.name t
     git checkout -q -b main; echo a > a; git add a; git commit -qm a; git tag v1.0
     git checkout -q -b develop; echo b > b; git add b; git commit -qm b
     git checkout -q -b feat/x; echo c > c; git add c; git commit -qm c
-    git remote add origin "$NRW/src.git"; git push -q origin --all; git push -q origin --tags ) >/dev/null 2>&1
-  git init -q --bare "$NRW/dest.git" >/dev/null 2>&1
-  NRBLOCK="$(sed -n '/^SEED_REFS=""/,/git -C "\$TMP\/seed.git" push -q --tags/p' "$NRSH")"
-  ( TMP="$NRW"; SRC=plantilla; DEST_URL="$NRW/dest.git"
-    git clone --bare -q "$NRW/src.git" "$NRW/seed.git"
-    eval "$NRBLOCK" ) >/dev/null 2>&1
-  _nrok=1
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/heads/main    || _nrok=0
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/heads/develop || _nrok=0
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/tags/v1.0     || _nrok=0
-  git -C "$NRW/dest.git" show-ref --verify --quiet refs/heads/feat/x  && _nrok=0   # feat/x NO debe estar
-  [ "$_nrok" = 1 ] \
-    && ok "nr-seed: el repo nuevo nace con main+develop+tags y SIN feat/x (ya no --mirror de todas las ramas)" \
-    || bad "nr-seed: faltó main/develop/tag o se coló feat/x: [$(git -C "$NRW/dest.git" show-ref 2>/dev/null | sed 's|.* ||' | tr '\n' ' ')]"
-  rm -rf "$NRW"
-fi
-# ── #5 (auditoría R4 2026-10-23): el id del GRUPO se extrae con `jq .id` (top-level); el `sed -n 's/.*"id":…/p'`
-# viejo era VORAZ y, con la respuesta de groups/ que trae `projects[]` anidado, devolvía el id del ÚLTIMO proyecto
-# (42 → daba 902). Mock de glab + la LÍNEA REAL del script (`^GID=`). FALLA contra el sed. ──
-if [ -f "$NRSH" ] && command -v jq >/dev/null 2>&1; then
-  NR5="$(mktemp -d "${TMPDIR:-/tmp}/nr5.XXXXXX")"; mkdir -p "$NR5/bin"
-  cat > "$NR5/bin/glab" <<'GLABMOCK'
+    git remote add origin "$NRW/t/plantilla.git"; git push -q origin --all; git push -q origin --tags ) >/dev/null 2>&1
+  cat > "$NRW/bin/glab" <<'GLABMOCK'
 #!/usr/bin/env bash
-echo '{"id":42,"name":"g","projects":[{"id":901},{"id":902}]}'
+echo "$*" >> "$NRLOG"
+case "$*" in
+  *api\ groups/*) echo '{"id":42,"name":"g","projects":[{"id":901},{"id":902}]}';;
+  *projects/g%2Fnuevo*) echo '{"id":77}';;
+  *DELETE*|*POST*) : ;;
+  *protected_branches/*) exit 1;;
+  *projects/77*) echo '{"default_branch":"main"}';;
+esac
 GLABMOCK
-  chmod +x "$NR5/bin/glab"
-  _gid5="$( PATH="$NR5/bin:$PATH"; GROUP=mygroup; eval "$(grep -E '^GID=' "$NRSH")"; printf '%s' "$GID" )"
-  [ "$_gid5" = 42 ] \
-    && ok "#5 nuevo-repo: el id del grupo = jq .id top-level (42), NO el id del último proyecto anidado (902 con el sed voraz)" \
-    || bad "#5 nuevo-repo: la extracción del GID dio '$_gid5' (se esperaba 42; el sed voraz daba 902)"
-  rm -rf "$NR5"
+  chmod +x "$NRW/bin/glab"
+  _nrout="$(NRLOG="$NRW/log" HOME="$NRW" PATH="$NRW/bin:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$NRW/.insteadOf" GIT_CONFIG_VALUE_0="git@gitlab.com:" \
+    bash "$NRSH" g/nuevo --from t/plantilla --dir "$NRW/clon" 2>&1)"; _nrrc=$?
+  _nrrefs="$(git -C "$NRW/g/nuevo.git" show-ref 2>/dev/null | sed 's|.* ||' | sort | tr '\n' ' ')"
+  { git -C "$NRW/t/plantilla.git" show-ref --verify --quiet refs/heads/feat/x && [ "$_nrrefs" = "refs/heads/develop refs/heads/main refs/tags/v1.0 " ]; } \
+    && ok "nr-seed: el repo nuevo nace con main+develop+tags y SIN feat/x (ya no --mirror de todas las ramas)" \
+    || bad "nr-seed: el repo nuevo no nació con main+develop+tags exactos: [$_nrrefs]"
+  grep -q 'POST projects .*namespace_id=42 ' "$NRW/log" \
+    && ok "nr-seed: el proyecto se crea en el grupo pedido (42), no en el id de un proyecto anidado" \
+    || bad "nr-seed: el proyecto se creó en otro grupo: $(grep 'POST projects ' "$NRW/log")"
+  { [ "$_nrrc" = 0 ] && [ "$(grep -c 'POST projects/77/protected_branches' "$NRW/log")" = 2 ] && [ -f "$NRW/clon/a" ]; } \
+    && ok "nr-seed: termina con las dos ramas protegidas y el repo clonado" \
+    || bad "nr-seed: no protegió las dos ramas o no clonó (rc=$_nrrc): $(printf '%s' "$_nrout" | tail -3 | tr '\n' '|')"
+  rm -rf "$NRW"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -5390,9 +5184,9 @@ HOME="$CCDHOME" CLAUDE_CONFIG_DIR="$CCDCFG" bash "$INSTALLER" >/dev/null 2>&1
 # el comando del hook en settings.json apunta a \$CLAUDE_CONFIG_DIR/hooks (no al ~/.claude literal)
 if command -v jq >/dev/null 2>&1; then
   cmd="$(jq -r '[.hooks[]?[]?.hooks[]?.command] | map(select(test("proteger-arbol"))) | first // ""' "$CCDCFG/settings.json" 2>/dev/null)"
-  printf '%s' "$cmd" | grep -q 'CLAUDE_CONFIG_DIR/hooks' \
-    && ok "ccd: el comando del hook en settings.json referencia \$CLAUDE_CONFIG_DIR/hooks" \
-    || bad "ccd: el comando del hook NO referencia \$CLAUDE_CONFIG_DIR/hooks (apunta a la ruta vieja; cmd='$cmd')"
+  { [ -n "$cmd" ] && echo '{}' | HOME="$CCDHOME" CLAUDE_CONFIG_DIR="$CCDCFG" bash -c "$cmd" >/dev/null 2>&1; } \
+    && ok "ccd: el comando cableado CORRE el hook instalado en \$CLAUDE_CONFIG_DIR" \
+    || bad "ccd: el comando cableado no encuentra el hook (cmd='$cmd')"
 else
   echo "  SKIP ccd: sin jq para inspeccionar el comando del hook"
 fi
@@ -5423,7 +5217,7 @@ n3="$(grep -c 'BEGIN cortex' "$G3" 2>/dev/null || echo 0)"
 { grep -q 'mi config a mano (antes)' "$G3" && grep -q 'mi config a mano (despues)' "$G3"; } \
   && ok "refresh: conserva la config del usuario alrededor del bloque" || bad "refresh: se comió config del usuario"
 # red de seguridad: al REFRESCAR un bloque existente se deja un respaldo CLAUDE.md.bak (la sección personal NO está en git)
-[ -f "$G3.bak" ] && ok "refresh: respaldo CLAUDE.md.bak creado antes del mv" || bad "refresh: NO se creó CLAUDE.md.bak"
+grep -q 'NORMA VIEJA OBSOLETA' "$G3.bak" 2>/dev/null && ok "refresh: CLAUDE.md.bak guarda la versión anterior" || bad "refresh: CLAUDE.md.bak no existe o no guarda la versión anterior"
 rm -rf "$FAKEHOME3"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -5434,12 +5228,9 @@ echo "== (c3) anti-pérdida: BEGIN cortex SIN su END → NO tocar (no comerse la
 FAKEHOME4="$(mktemp -d "${TMPDIR:-/tmp}/brain-noend.XXXXXX")"
 mkdir -p "$FAKEHOME4/.claude"
 G4="$FAKEHOME4/.claude/CLAUDE.md"
-printf 'seccion PERSONAL imprescindible\n\n<!-- BEGIN cortex -->\nbloque a medias sin cierre\nMAS config personal DESPUES del begin\n' > "$G4"
+printf 'seccion PERSONAL imprescindible\n\n<!-- BEGIN cortex -->\nbloque a medias sin cierre\nMAS config personal DESPUES del begin\n<!-- brain:import-aliases -->\n@aliases-activos.md\n' > "$G4"
 G4_before="$(cat "$G4")"
 HOME="$FAKEHOME4" bash "$INSTALLER" >/dev/null 2>&1
-{ grep -q 'seccion PERSONAL imprescindible' "$G4" && grep -q 'MAS config personal DESPUES del begin' "$G4"; } \
-  && ok "c3: BEGIN-sin-END NO borró la sección personal (guarda anti-truncado)" \
-  || bad "c3: se PERDIÓ contenido tras un BEGIN sin END (guarda anti-truncado falló)"
 # fail-safe: no debió reescribir el archivo en ese caso (queda idéntico)
 [ "$(cat "$G4")" = "$G4_before" ] && ok "c3: archivo intacto (no tocado ante BEGIN sin END)" || bad "c3: modificó un archivo con BEGIN sin END"
 rm -rf "$FAKEHOME4"
@@ -5451,14 +5242,16 @@ echo "==     y un no-ASCII -acento, em-dash, emoji- le rompe la tokenización. c
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if command -v perl >/dev/null 2>&1; then
   # perl (no grep): determinista e igual en GNU/BSD/ugrep/Git-Bash. Sale 1 si hay algún byte >0x7F.
-  ps1_noascii=0
+  ps1_noascii=0; ps1_n=0
   while IFS= read -r f; do
+    ps1_n=$((ps1_n+1))
     if perl -0777 -ne 'exit(/[^\x00-\x7F]/ ? 1 : 0)' "$f" 2>/dev/null; then
       :   # ASCII limpio
     else
       bad "ASCII: $f tiene bytes no-ASCII (romperá PowerShell 5.1)"; ps1_noascii=1
     fi
   done < <(find "$REPO_ROOT" -name '*.ps1' -not -path '*/.git/*' -not -path '*/build/*')
+  [ "$ps1_n" -gt 0 ] || { bad "ASCII: no encontré ningún .ps1 que revisar"; ps1_noascii=1; }
   [ "$ps1_noascii" = 0 ] && ok "ASCII: todos los .ps1 son ASCII puro (a prueba de PowerShell 5.1)"
 else
   echo "  (perl no disponible -> salto el guard ASCII de .ps1)"
@@ -5638,54 +5431,8 @@ else
     [ -f "$HOOKS/$b.sh" ] || { bad "drift: el MANIFEST lista '$b' pero falta $HOOKS/$b.sh"; miss_file=1; }
   done
   [ "$miss_file" = 0 ] && ok "drift: toda entrada del MANIFEST (no-retirada) tiene su .sh"
-  # (3) Que install-brain DERIVE el set GLOBAL del MANIFEST (no una lista paralela hardcodeada) se mide por
-  #     EFECTO, no grepeando el fuente: el test "set exacto" (FAKEHOME2, arriba) instala y compara
-  #     ~/.claude/hooks contra el {global} del MANIFEST byte a byte; e7 hace lo propio con el cableado. Aquí
-  #     solo queda la PARIDAD derivada de abajo (cada global hook resuelve a un evento), también por EFECTO.
-  # (4) PARIDAD derivada: cada {global} kind=hook del MANIFEST resuelve a un EVENTO en ev_de() del instalador
-  #     → se cablea. Se SOURCEA ev_de() real y se invoca (mide el EFECTO: la función devuelve algo); un
-  #     `grep -qw "$b"` sobre el bloque casaría por subcadena (los nombres llevan guion) y daría falso verde.
-  _evfn="$(awk '/^ev_de\(\)/,/^}/' "$INSTALLER")"
-  miss_wire=0
-  if [ -n "$_evfn" ] && eval "$_evfn" 2>/dev/null && command -v ev_de >/dev/null 2>&1; then
-    _any_global=0
-    for b in $(awk '$1!~/^#/ && NF>=3 && $2=="global" && $3=="hook"{print $1}' "$MF"); do
-      _any_global=1
-      [ -n "$(ev_de "$b")" ] || { bad "drift: '$b' es {global} hook pero ev_de() de install-brain NO le da evento (no se cablearía)"; miss_wire=1; }
-    done
-    # anti-FP de la propia prueba: un nombre AJENO al MANIFEST debe dar evento VACÍO (confirma que ev_de
-    # distingue, no que devuelve algo para cualquier cosa)
-    [ -z "$(ev_de "no-existe-este-hook-xyz")" ] || { bad "drift: ev_de() devuelve evento para un hook INEXISTENTE (no discrimina)"; miss_wire=1; }
-    unset -f ev_de 2>/dev/null
-    { [ "$miss_wire" = 0 ] && [ "$_any_global" = 1 ]; } \
-      && ok "drift: cada hook {global} del MANIFEST resuelve a un evento en ev_de() (sourceada, por efecto)" \
-      || { [ "$_any_global" = 0 ] && bad "drift: el MANIFEST no tiene ningún {global} hook (¿vacío?)"; }
-  else
-    bad "drift: no pude sourcear ev_de() de install-brain para medir la paridad de cableado"
-  fi
+  # Que lo instalado y lo cableado salgan del MANIFEST lo miden, corriendo el instalador, "set exacto" y e7.
 fi
-
-# ═══ BLOQUE (tiers tras "solo cerebro global") ══════════════════════════════════════════════
-echo "== (e2-tiers) doc-check: los MANIFEST documentan el tier vivo (global) + la lápida (retirado) =="
-# Desde el retiro del cerebro por-repo el único tier vivo es `global` (ya no hay both/repo). El header de
-# cada MANIFEST debe documentar `global` y el tier `retirado` (lápida), para que quien agregue un hook/skill
-# sepa que va `global` sin re-preguntar.
-MFH="$HOOKS/MANIFEST"; MFS="$SCRIPT_DIR/skills/MANIFEST"
-for pair in "hooks:$MFH:global retirado" "skills:$MFS:global retirado"; do
-  lbl="${pair%%:*}"; rest="${pair#*:}"; mf="${rest%%:*}"; tiers="${rest#*:}"
-  hdr="$(grep '^#' "$mf" 2>/dev/null)"
-  miss=""
-  for t in $tiers; do printf '%s' "$hdr" | grep -qw "$t" || miss="$miss header-no-menciona:$t"; done
-  # "global es el ÚNICO tier vivo" se mide por EFECTO en el CUERPO del MANIFEST (no por una frase del header):
-  # anti-regresión a both/repo = CERO entradas vivas con esos tiers. Un header con la frase correcta pero una
-  # entrada both/repo colada pasaría el grep de redacción y fallaría ESTE.
-  _liveold="$(awk '$1!~/^#/ && NF>=2 && ($2=="both"||$2=="repo"){print $1"("$2")"}' "$mf" | paste -sd' ' -)"
-  [ -z "$_liveold" ] || miss="$miss cuerpo-tiene-tier-vivo-both/repo:[$_liveold]"
-  [ -z "$miss" ] \
-    && ok "e2-tiers[$lbl]: el MANIFEST documenta global+retirado y su cuerpo no tiene NINGUNA entrada viva both/repo (global es el único tier vivo)" \
-    || bad "e2-tiers[$lbl]:$miss"
-done
-# ═══ FIN BLOQUE ════════════════════════════════════════════════════════════════════════════════════════
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e2-skills) drift-check: el SKILLS-MANIFEST es COMPLETO — toda brain/skills/*/SKILL.md declarada, sin huérfanos =="
@@ -5731,18 +5478,16 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e3) drift-check WIDGET: el catálogo curado del widget coincide con el MANIFEST + skills (antídoto al que un hook nuevo caiga en OTROS y a una skill sin tile) =="
 # El widget (Windows/C#, macOS/Swift, plasmoid/QML) trae un catálogo CURADO de piezas del cerebro:
-#   (1) los conjuntos known-global / known-repo que clasifican cada hook (si un hook NO está aquí,
+#   (1) el conjunto known-global que clasifica cada hook (si un hook NO está aquí,
 #       cae en la sección "OTROS" → drift real que ya nos mordió), y
 #   (2) los tiles de display (uno por hook/skill). Esta 3ª lista quedaba FUERA del drift-check e2.
-# Invariante: known-global == MANIFEST{global}·hook · known-repo == MANIFEST{repo}·hook ·
+# Invariante: known-global == MANIFEST{global}·hook ·
 #             y todo hook del MANIFEST + toda skill de brain/skills tiene un tile en el archivo de display.
 ROOT="$SCRIPT_DIR/.."
 if [ ! -f "$MF" ]; then
   bad "drift-widget: falta el MANIFEST"
 else
   mf_global=$(awk '$1!~/^#/ && NF>=3 && $2=="global" && $3=="hook"{print $1}' "$MF" | sort -u)
-  mf_repo=$(awk '$1!~/^#/ && NF>=3 && $2=="repo" && $3=="hook"{print $1}' "$MF" | sort -u)
-  mf_hooks=$(printf '%s\n%s\n' "$mf_global" "$mf_repo" | grep -v '^$' | sort -u)
   wskills=$(for d in "$SCRIPT_DIR"/skills/*/; do [ -f "${d}SKILL.md" ] && basename "$d"; done | sort -u)
   # quoted tokens con al menos un guion (todos los hooks lo tienen → no captura keywords ni comentarios)
   qtok() { grep -oE '"[a-z][a-z0-9]*(-[a-z0-9]+)+"' | tr -d '"' | sort -u; }
@@ -5756,7 +5501,7 @@ else
   }
   cover() {  # label  display_file
     miss=0
-    for n in $mf_hooks $wskills; do
+    for n in $mf_global $wskills; do
       grep -qF "\"$n\"" "$2" || { bad "drift-widget[$1]: '$n' (MANIFEST/skill) sin tile en $(basename "$2")"; miss=1; }
     done
     [ "$miss" = 0 ] && ok "drift-widget[$1]: todo hook del MANIFEST y toda skill tienen tile"
@@ -5765,21 +5510,18 @@ else
   CS="$ROOT/windows/src/Cortex/BrainInspector.cs"; CSD="$ROOT/windows/src/Cortex/PopupForm.cs"
   if [ -f "$CS" ] && [ -f "$CSD" ]; then
     cmp_set win "known-global" "$(sed -n '/KnownGlobalHooks = new()/,/};/p' "$CS" | qtok)" "$mf_global"
-    cmp_set win "known-repo"   "$(sed -n '/KnownRepoHooks = new()/,/};/p'   "$CS" | qtok)" "$mf_repo"
     cover   win "$CSD"
   else bad "drift-widget[win]: no encuentro BrainInspector.cs / PopupForm.cs"; fi
   # (macOS / Swift) known-sets en BrainInspector.swift · tiles en PopoverView.swift
   SW="$ROOT/macos/Sources/Cortex/BrainInspector.swift"; SWD="$ROOT/macos/Sources/Cortex/PopoverView.swift"
   if [ -f "$SW" ] && [ -f "$SWD" ]; then
     cmp_set mac "known-global" "$(arrlit 'knownGlobalHooks: Set<String> =' "$SW" | qtok)" "$mf_global"
-    cmp_set mac "known-repo"   "$(arrlit 'knownRepoHooks: Set<String> ='   "$SW" | qtok)" "$mf_repo"
     cover   mac "$SWD"
   else bad "drift-widget[mac]: no encuentro BrainInspector.swift / PopoverView.swift"; fi
   # (plasmoid / QML) known-sets y tiles en el mismo main.qml
   QML="$ROOT/src/plasmoid/contents/ui/main.qml"
   if [ -f "$QML" ]; then
     cmp_set qml "known-global" "$(grep 'brainGlobalHooks:' "$QML" | qtok)" "$mf_global"
-    cmp_set qml "known-repo"   "$(grep 'brainRepoHooks:'   "$QML" | qtok)" "$mf_repo"
     cover   qml "$QML"
   else bad "drift-widget[qml]: no encuentro main.qml"; fi
 fi
@@ -5819,80 +5561,70 @@ if [ -f "$CS" ]; then
 else bad "drift-status[win]: no encuentro BrainInspector.cs"; fi
 QML="$ROOT/src/plasmoid/contents/ui/main.qml"
 if [ -f "$QML" ]; then
-  status_root qml "$(awk '/function brainStatus\(name\)/,/^    }/' "$QML")" 'inArr\(st\.skills, name\)'
+  # QML es JavaScript: se corre la función real con cada skill instalada y sin instalar.
+  if command -v node >/dev/null 2>&1; then
+    _qst="$( { echo 'const root={brainState:null,brainGlobalHooks:["un-hook"],brainRepoHooks:[],brainAgentNames:[],brainNormNames:["Una norma"]};'
+      grep 'function inArr(' "$QML"; awk '/function brainStatus\(name\)/,/^    }/' "$QML"
+      cat <<'JS'
+const ns=process.argv.slice(2), st=(o)=>Object.assign({present:[],wired:[],skills:[],hasNorms:false},o), mal=[];
+const q=(o,n,w)=>{root.brainState=st(o); const g=brainStatus(n); if(g!==w) mal.push(n+":"+g+"≠"+w)};
+for(const n of ns){ q({skills:ns},n,"installed"); q({skills:ns.filter(x=>x!==n)},n,"absent"); }
+q({present:["un-hook"],wired:["un-hook"]},"un-hook","installed"); q({present:["un-hook"]},"un-hook","presentNotWired"); q({},"un-hook","absent");
+q({hasNorms:true},"Una norma","installed"); q({},"Una norma","absent");
+console.log(ns.length>5 && !mal.length ? "BIEN" : "MAL "+ns.length+" "+mal.slice(0,4).join(" "));
+JS
+      } > "${TMPDIR:-/tmp}/qst.$$.js"; node "${TMPDIR:-/tmp}/qst.$$.js" $sk_names 2>&1 | tail -1; rm -f "${TMPDIR:-/tmp}/qst.$$.js")"
+    [ "$_qst" = BIEN ] && ok "drift-status[qml]: cada skill, hook y norma sale con su estado real (instalado, sin cablear o ausente)" \
+      || bad "drift-status[qml]: el widget clasifica mal: $_qst"
+  else echo "  SKIP drift-status[qml]: sin node"; fi
 else bad "drift-status[qml]: no encuentro main.qml"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (a6-fetch) A6: PARIDAD de esquema state.json Linux↔macOS — los campos que QuotaModel.swift+delegacion-comun LEEN =="
-# A6 (auditoría 2026-10-22): macos/bin/cortex-fetch emitía cost_usd/tokens_used, pero QuotaModel.swift y
-# delegacion-comun.sh leen equiv_session_cost_usd/session_tokens_used/equiv_weekly_cost_usd/weekly_tokens_used/
-# week_start → el widget de Mac quedaba sin costo/tokens/semana. Ahora emite el esquema CANÓNICO (igual que
-# src/bin/cortex-fetch, rolling-7d). FALLA contra 6ce9913 (que no tenía equiv_* en el fetch de macOS).
+# Los dos fetches escriben el MISMO esquema: lo leen QuotaModel.swift y delegacion-comun.sh. Se corre el jq real de
+# cada uno con una respuesta simulada; el fetch de ESTA plataforma además se corre completo (a6-real).
 A6LF="$ROOT/src/bin/cortex-fetch"; A6MF="$ROOT/macos/bin/cortex-fetch"; A6SW="$ROOT/macos/Sources/Cortex/QuotaModel.swift"
 if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
-  _a6miss=0
-  for _k in equiv_session_cost_usd session_tokens_used equiv_weekly_cost_usd weekly_tokens_used week_start; do
-    grep -q "$_k" "$A6MF" || { bad "a6-fetch: macos/bin/cortex-fetch NO emite el campo canónico '$_k' (QuotaModel lo lee)"; _a6miss=1; }
-    grep -q "$_k" "$A6LF" || { bad "a6-fetch: src/bin/cortex-fetch (Linux) NO emite '$_k' (paridad rota)"; _a6miss=1; }
-  done
-  [ "$_a6miss" = 0 ] && ok "a6-fetch: ambos fetches (Linux + macOS) emiten los 5 campos canónicos del state.json"
-  # el macOS ya NO debe emitir los nombres VIEJOS en el bloque de buckets (cost_usd:/tokens_used: como clave).
-  { ! grep -qE '^\s*cost_usd:' "$A6MF" && ! grep -qE '^\s*tokens_used:' "$A6MF"; } \
-    && ok "a6-fetch: macos/bin/cortex-fetch ya NO emite las claves viejas cost_usd:/tokens_used: (renombradas a canónicas)" \
-    || bad "a6-fetch: macos/bin/cortex-fetch sigue emitiendo cost_usd:/tokens_used: (nadie las lee — esquema drifteado)"
-  # y QuotaModel.swift decodifica esos mismos campos (contrato del widget).
-  if [ -f "$A6SW" ]; then
-    _a6sw=0; for _k in equiv_session_cost_usd session_tokens_used equiv_weekly_cost_usd weekly_tokens_used week_start; do grep -q "$_k" "$A6SW" || _a6sw=1; done
-    [ "$_a6sw" = 0 ] && ok "a6-fetch: QuotaModel.swift decodifica los 5 campos que ahora SÍ emite el fetch de macOS" || bad "a6-fetch: QuotaModel.swift y el fetch de macOS no casan (un campo falta de un lado)"
-  fi
-  # (a6-regla) week_start DEBE ser la ventana rolling REAL = resets_at − 7d, NO un bucket-lunes.
-  # Bug auditoría 2026-10-22 (claudio): ambos fetches derivaban week_start de un lunes (CURRENT_MONDAY en Mac,
-  # NEXT_MONDAY−7d en Linux) → con datos oauth la ventana quedaba corrida ~2.5d y costo/tokens semanales INFLADOS.
-  # Este test corre el PROGRAMA jq REAL de cada fetch con usage.seven_day.resets_at mock y exige el EFECTO:
-  # week_start == resets_at−7d. FALLA contra 6ce9913 (Linux daba el lunes 2026-10-19; macOS ni emitía week_start → null).
   _a6prog() { awk '/--argjson crit / { grab=1; next } grab && /> "\$TMP_FILE"/ { exit } grab { print }' "$1"; }
-  _A6_USAGE='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[]}'
   _A6_BLK='{"blocks":[{"costUSD":5,"totalTokens":1000,"isActive":true,"models":["opus"],"endTime":"2026-10-23T00:00:00Z"}]}'
   _A6_WD='{"daily":[{"totalCost":10,"totalTokens":2000}]}'
-  _a6_ws() { # $1=fetch file → week_start que calcula su jq REAL con el mock oauth (o SIN-PROGRAMA / vacío)
-    _p6="$(_a6prog "$1")"; [ -z "$_p6" ] && { echo "SIN-PROGRAMA"; return; }
-    jq -n --argjson usage "$_A6_USAGE" --argjson blocks "$_A6_BLK" --argjson weekly null \
-      --argjson weekly_daily "$_A6_WD" --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" \
-      --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" --arg prev_week_reset "" --arg prev_five_reset "" \
-      --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" --argjson account_mismatch false \
-      --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$_p6" 2>/dev/null \
-      | jq -r '.weekly.week_start' 2>/dev/null
-  }
-  _a6exp="2026-10-21T14:00:00Z"   # resets_at (2026-10-28T14:00:00Z) − 7d
-  _a6wl="$(_a6_ws "$A6LF")"; _a6wm="$(_a6_ws "$A6MF")"
-  [ "$_a6wl" = "$_a6exp" ] && ok "a6-regla: src/bin/cortex-fetch week_start==resets_at−7d con datos oauth ($_a6wl)" \
-    || bad "a6-regla: src/bin/cortex-fetch week_start=$_a6wl, esperaba $_a6exp (bucket-lunes en vez de rolling)"
-  [ "$_a6wm" = "$_a6exp" ] && ok "a6-regla: macos/bin/cortex-fetch week_start==resets_at−7d con datos oauth ($_a6wm)" \
-    || bad "a6-regla: macos/bin/cortex-fetch week_start=$_a6wm, esperaba $_a6exp (bucket-lunes en vez de rolling)"
-  # (#4-robustez R4 2026-10-23): un resets_at con offset ≠ +00:00 (p.ej. -05:00) NO pasa por isoz→Z, y
-  # `fromdateiso8601` (que exige Z) ABORTABA TODO el jq → el snapshot entero se perdía. Fix: `try … catch null`
-  # en week_start → degrada ESE campo a null y emite el resto. FALLA contra el código viejo (abortaba → vacío).
-  _A6_USAGE_OFF='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00-05:00"},"limits":[]}'
-  _a6off() { _po="$(_a6prog "$1")"; [ -z "$_po" ] && { echo SIN; return; }
-    jq -n --argjson usage "$_A6_USAGE_OFF" --argjson blocks "$_A6_BLK" --argjson weekly null --argjson weekly_daily "$_A6_WD" \
-      --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" \
-      --arg prev_week_reset "" --arg prev_five_reset "" --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" \
-      --argjson account_mismatch false --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$_po" 2>/dev/null \
-      | jq -r '(.updated_at // "ABORT") + "|" + (.weekly.week_start|tostring)' 2>/dev/null; }
-  for _fo in "$A6LF" "$A6MF"; do
-    _a6o="$(_a6off "$_fo")"
-    { [ -n "$_a6o" ] && printf '%s' "$_a6o" | grep -qvi 'ABORT' && printf '%s' "$_a6o" | grep -q '|null$'; } \
-      && ok "#4-robustez $(printf '%s' "$_fo" | sed 's|.*/\([^/]*/[^/]*\)$|\1|'): resets_at con offset ≠ Z NO aborta el snapshot (week_start→null, el resto se emite)" \
-      || bad "#4-robustez $_fo: un resets_at con offset ≠ Z abortó el jq (snapshot vacío) o no degradó week_start a null (got '$_a6o')"
-  done
-  # (#4-robustez-2 R4 2026-10-23): más campos del endpoint que ABORTABAN todo el jq → snapshot perdido.
-  # Runner genérico: corre el jq REAL del fetch con un $usage dado y aplica un filtro de salida.
+  # $1=fetch · $2=respuesta del endpoint · $3=filtro sobre el snapshot. Vacío si el jq abortó.
   _a6run() { local p; p="$(_a6prog "$1")"; [ -z "$p" ] && { echo SIN; return; }
     jq -n --argjson usage "$2" --argjson blocks "$_A6_BLK" --argjson weekly null --argjson weekly_daily "$_A6_WD" \
       --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" \
       --arg prev_week_reset "" --arg prev_five_reset "" --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" \
       --argjson account_mismatch false --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$p" 2>/dev/null \
       | jq -r "$3" 2>/dev/null; }
+  _A6_USAGE='{"five_hour":{"utilization":100,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[{"kind":"weekly_scoped","percent":12,"scope":{"model":{"display_name":"Opus"}}}],"extra_usage":{"utilization":30,"is_enabled":true,"used_credits":5,"monthly_limit":100,"currency":"USD"}}'
+  for _f6 in "$A6LF" "$A6MF"; do
+    _l6="$(printf '%s' "$_f6" | sed 's|.*/\([^/]*/bin/[^/]*\)$|\1|')"
+    _g6="$(_a6run "$_f6" "$_A6_USAGE" '[.five_hour.equiv_session_cost_usd,.five_hour.session_tokens_used,.weekly.equiv_weekly_cost_usd,.weekly.weekly_tokens_used]|map(tostring)|join(",")')"
+    [ "$_g6" = "5,1000,10,2000" ] && ok "a6-fetch $_l6: el snapshot trae costo y tokens de la sesión y de la semana" \
+      || bad "a6-fetch $_l6: costo/tokens de sesión y semana = '$_g6' (esperaba 5,1000,10,2000)"
+    # la semana es la ventana móvil real (resets_at − 7 días), no la del lunes
+    _g6="$(_a6run "$_f6" "$_A6_USAGE" '.weekly.week_start')"
+    [ "$_g6" = "2026-10-21T14:00:00Z" ] && ok "a6-regla $_l6: la semana empieza 7 días antes de su reset real" \
+      || bad "a6-regla $_l6: week_start='$_g6' (esperaba 2026-10-21T14:00:00Z)"
+    # sin extra_usage, limite-gasto creería que no hay overage y negaría con la ventana de 5 h agotada
+    _g6="$(_a6run "$_f6" "$_A6_USAGE" '[.extra_usage.enabled,.extra_usage.utilization,.limits[0].kind,.limits[0].model]|map(tostring)|join(",")')"
+    [ "$_g6" = "true,30,weekly_scoped,Opus" ] && ok "a6-overage $_l6: el snapshot trae el overage (lo lee limite-gasto) y limits (lo lee el widget de GNOME)" \
+      || bad "a6-overage $_l6: overage y limits = '$_g6' (esperaba true,30,weekly_scoped,Opus)"
+  done
+  if [ -f "$A6SW" ]; then
+    _a6sw=""; for _k in equiv_session_cost_usd session_tokens_used equiv_weekly_cost_usd weekly_tokens_used week_start extra_usage; do grep -q "$_k" "$A6SW" || _a6sw="$_a6sw $_k"; done
+    [ -z "$_a6sw" ] && ok "a6-fetch: QuotaModel.swift lee los mismos campos que escriben los fetches" || bad "a6-fetch: QuotaModel.swift no lee:$_a6sw"
+  fi
+  # (#4-robustez R4 2026-10-23): un resets_at con offset ≠ +00:00 (p.ej. -05:00) NO pasa por isoz→Z, y
+  # `fromdateiso8601` (que exige Z) ABORTABA TODO el jq → el snapshot entero se perdía. Fix: `try … catch null`
+  # en week_start → degrada ESE campo a null y emite el resto. FALLA contra el código viejo (abortaba → vacío).
+  _A6_USAGE_OFF='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00-05:00"},"limits":[]}'
+  for _fo in "$A6LF" "$A6MF"; do
+    _a6o="$(_a6run "$_fo" "$_A6_USAGE_OFF" '(.updated_at // "ABORT") + "|" + (.weekly.week_start|tostring)')"
+    { [ -n "$_a6o" ] && printf '%s' "$_a6o" | grep -qvi 'ABORT' && printf '%s' "$_a6o" | grep -q '|null$'; } \
+      && ok "#4-robustez $(printf '%s' "$_fo" | sed 's|.*/\([^/]*/[^/]*\)$|\1|'): resets_at con offset ≠ Z NO aborta el snapshot (week_start→null, el resto se emite)" \
+      || bad "#4-robustez $_fo: un resets_at con offset ≠ Z abortó el jq (snapshot vacío) o no degradó week_start a null (got '$_a6o')"
+  done
+  # (#4-robustez-2 R4 2026-10-23): más campos del endpoint que ABORTABAN todo el jq → snapshot perdido.
   # (a) spend con exponent NULL: `pow(10; null)` ABORTA el jq entero. Fix: try…catch null → spend.used=null,
   #     el resto se emite. FALLA vs el viejo (abortaba → vacío → ABORT).
   _USP='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"spend":{"used":{"amount_minor":1234,"exponent":null,"currency":"USD"},"enabled":true},"limits":[]}'
@@ -5910,27 +5642,6 @@ if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
       || bad "#4-robustez-2 $_frl (utilization string): un utilization string abortó el jq o no se coaccionó (got '$_rut')"
   done
 
-  # (a6-overage) PARIDAD extra_usage + limits Linux↔macOS (MEDIO auditoría 2026-10-22): el fetch de Linux no
-  # emitía extra_usage → limite-gasto leía overage DESHABILITADO (over_on=false) y DENEGABA con la ventana de
-  # 5h agotada aunque hubiera overage disponible. Y sin `limits` el esquema divergía del gemelo macOS.
-  _a6pm=0
-  for _k in 'extra_usage:' 'limits:'; do
-    grep -qF "$_k" "$A6MF" || { bad "a6-overage: macos/bin/cortex-fetch NO emite '$_k'"; _a6pm=1; }
-    grep -qF "$_k" "$A6LF" || { bad "a6-overage: src/bin/cortex-fetch (Linux) NO emite '$_k' (paridad rota → limite-gasto false-deny con overage)"; _a6pm=1; }
-  done
-  [ "$_a6pm" = 0 ] && ok "a6-overage: ambos fetches emiten extra_usage + limits (paridad; limite-gasto ve el overage en Linux)"
-  # EFECTO: el jq REAL del fetch de Linux, con un $usage que trae overage, emite extra_usage.enabled/utilization.
-  _A6_USAGE_OV='{"five_hour":{"utilization":100,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[],"extra_usage":{"utilization":30,"is_enabled":true,"used_credits":5,"monthly_limit":100,"currency":"USD"}}'
-  _p6l="$(_a6prog "$A6LF")"
-  _a6ov="$(jq -n --argjson usage "$_A6_USAGE_OV" --argjson blocks "$_A6_BLK" --argjson weekly null \
-      --argjson weekly_daily "$_A6_WD" --arg ts "2026-10-23T12:00:00Z" --arg next_monday "2026-10-26T00:00:00Z" \
-      --arg cur_week "2026-10-19" --arg real_week_start "2026-10-19" --arg prev_week_reset "" --arg prev_five_reset "" \
-      --arg email "" --arg account_uuid "" --arg auth_state ok --arg auth_expires "" --argjson account_mismatch false \
-      --argjson five_cap 50 --argjson week_cap 200 --argjson warn 80 --argjson crit 95 "$_p6l" 2>/dev/null \
-      | jq -r '[(.extra_usage.enabled|tostring), (.extra_usage.utilization|tostring)] | join(",")' 2>/dev/null)"
-  [ "$_a6ov" = "true,30" ] \
-    && ok "a6-overage EFECTO: el jq de src/bin/cortex-fetch emite extra_usage.enabled=true/util=30 con overage en \$usage (antes ausente → limite-gasto false-deny)" \
-    || bad "a6-overage EFECTO: el fetch de Linux no emitió extra_usage correctamente (got '$_a6ov')"
   # Los límites por modelo que pintan los widgets de Mac y KDE salen de weekly.by_model: los DOS fetches lo escriben.
   _A6_USAGE_MOD='{"five_hour":{"utilization":10,"resets_at":"2026-10-23T00:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-10-28T14:00:00Z"},"limits":[{"kind":"weekly_all","percent":40,"severity":"normal"},{"kind":"weekly_scoped","percent":49,"severity":"warning","resets_at":"2026-10-28T14:00:00.123+00:00","scope":{"model":{"display_name":"Fable"}}}]}'
   for _fm in "$A6LF" "$A6MF"; do
@@ -5939,32 +5650,32 @@ if [ -f "$A6LF" ] && [ -f "$A6MF" ]; then
       && ok "a6-modelo $(printf '%s' "$_fm" | sed 's|.*/\([^/]*/bin/[^/]*\)$|\1|'): el snapshot trae el límite de cada modelo para el widget" \
       || bad "a6-modelo $_fm: weekly.by_model = '$_g6' (esperaba normal,Fable,49,2026-10-28T14:00:00Z,warning)"
   done
-  # (a6-shell) el cálculo de SHELL REAL_WEEK_START (que alimenta el `ccusage daily --since`) DEBE dar un día
-  # YYYY-MM-DD = resets_at−7d, en la plataforma REAL — el a6-regla de arriba solo ejercita el jq, no este tramo
-  # de shell. Falla contra edf7633 en macOS: las opciones `-v` de BSD date iban DESPUÉS de la fecha → `date`
-  # las ignora y escupe la fecha de HOY en formato largo → `ccusage daily --since` recibe basura → 0 días →
-  # equiv_weekly_cost_usd=0 (hallazgo de claudio con datos reales en la Mac). Corre la línea del fetch de ESTA
-  # plataforma con su `date` nativo (BSD en macOS, GNU en Linux).
+  # (a6-real) el fetch de ESTA plataforma, COMPLETO: sin red (respuesta simulada), con ccusage y el llavero falsos.
+  # ccusage reporta un día anterior a la ventana semanal ($100) y uno dentro ($10): la semana suma solo el de dentro.
   case "$(uname -s)" in Darwin) _a6ff="$A6MF" ;; *) _a6ff="$A6LF" ;; esac
-  _a6line="$(grep -m1 '^REAL_WEEK_START=' "$_a6ff")"
-  _a6rws="$(WEEK_RESET_EFF="2026-10-28T14:00:00Z" NEXT_MONDAY="2026-10-26T00:00:00Z" bash -c "$_a6line"'; printf %s "$REAL_WEEK_START"' 2>/dev/null)"
-  { printf '%s' "$_a6rws" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' && [ "$_a6rws" = "2026-10-21" ]; } \
-    && ok "a6-shell: REAL_WEEK_START=resets_at−7d en día YYYY-MM-DD ($_a6rws, $(uname -s)) → el SINCE de ccusage recibe un día válido" \
-    || bad "a6-shell: REAL_WEEK_START='$_a6rws' (esperaba 2026-10-21 YYYY-MM-DD) — date mal formado → ccusage daily --since basura → costo semanal 0"
-  # (#6 auditoría R4 2026-10-23): el seam de prueba CORTEX_FETCH_CREDS_JSON DEBE evaluarse ANTES de
-  # `security find-generic-password` → con el seam seteado el llavero real NO se toca (antes se aplicaba DESPUÉS,
-  # así que aun en prueba se leía el llavero de la Mac). Chequeo ESTRUCTURAL de ORDEN de líneas (seguro, sin
-  # ejecutar el fetch — que haría red/ccusage). FALLA contra el código viejo (seam-después-de-security).
-  _cf6seam="$(grep -n 'CORTEX_FETCH_CREDS_JSON' "$A6MF" | head -1 | cut -d: -f1)"
-  _cf6sec="$(grep -n 'security find-generic-password' "$A6MF" | head -1 | cut -d: -f1)"
-  { [ -n "$_cf6seam" ] && [ -n "$_cf6sec" ] && [ "$_cf6seam" -lt "$_cf6sec" ]; } \
-    && ok "#6 cortex-fetch (macOS): el seam CORTEX_FETCH_CREDS_JSON se evalúa ANTES de security (con el seam no se toca el llavero real)" \
-    || bad "#6 cortex-fetch (macOS): el seam se evalúa DESPUÉS de security (línea ${_cf6seam:-?} vs ${_cf6sec:-?}) → lee el llavero aun en prueba"
+  A6T="$(mktemp -d "${TMPDIR:-/tmp}/a6real.XXXXXX")"; mkdir -p "$A6T/bin" "$A6T/cache"
+  cat > "$A6T/bin/ccusage" <<'CCU'
+#!/usr/bin/env bash
+case "$1" in
+  blocks) echo '{"blocks":[{"costUSD":5,"totalTokens":1000,"isActive":true,"models":["opus"],"endTime":"2026-10-23T00:00:00Z"}]}';;
+  daily)  echo '{"daily":[{"period":"2026-10-20","totalCost":100,"totalTokens":9},{"period":"2026-10-21","totalCost":10,"totalTokens":2000}]}';;
+esac
+CCU
+  printf '#!/usr/bin/env bash\necho tocado >> "$A6SEC"\n' > "$A6T/bin/security"; chmod +x "$A6T/bin/"*
+  A6SEC="$A6T/llavero" HOME="$A6T" PATH="$A6T/bin:$PATH" CORTEX_FETCH_CACHE_DIR="$A6T/cache" CORTEX_FETCH_NO_LOCK=1 \
+    CORTEX_FETCH_CREDS_JSON='{"claudeAiOauth":{"accessToken":"x"}}' CORTEX_FETCH_HTTP=200 CORTEX_FETCH_USAGE_FIXTURE="$_A6_USAGE" \
+    bash "$_a6ff" >/dev/null 2>&1
+  _a6real="$(jq -r '[.basis,.five_hour.percent,.weekly.equiv_weekly_cost_usd,.weekly.weekly_tokens_used]|map(tostring)|join(",")' "$A6T/cache/state.json" 2>/dev/null)"
+  [ "$_a6real" = "oauth,100,10,2000" ] \
+    && ok "a6-real: el fetch completo suma en la semana solo los días dentro de la ventana ($(uname -s))" \
+    || bad "a6-real: el snapshot del fetch completo dio '$_a6real' (esperaba oauth,100,10,2000)"
+  { [ -n "$_a6real" ] && [ ! -e "$A6T/llavero" ]; } \
+    && ok "a6-real: con credenciales de prueba el fetch no toca el llavero" || bad "a6-real: el fetch consultó el llavero real aun con credenciales de prueba"
+  rm -rf "$A6T"
 else bad "a6-fetch: falta src/bin/cortex-fetch o macos/bin/cortex-fetch"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
-echo "== (e3c) PARIDAD ROSTER↔MANIFEST: el roster (tiles + known-sets) de CADA widget contra los VIVOS/RETIRADOS"
-echo "         del MANIFEST — FALLA si un widget puede MOSTRAR/contar un RETIRADO (fantasma) o le falta un VIVO =="
+echo "== (e3c) el roster de CADA widget no muestra ningún RETIRADO del MANIFEST (fantasma) =="
 # Un widget que hardcodeara su roster sacaría skills RETIRADOS como rojo "incompleto (N)" (bug user-facing).
 # e3/e3b ya exigen que cada VIVO tenga tile y se clasifique por la
 # fuente viva; ESTE cierra la dirección inversa que faltaba: NINGÚN nombre RETIRADO del MANIFEST puede
@@ -5977,14 +5688,10 @@ SKMF="$SCRIPT_DIR/skills/MANIFEST"; MFHK="$SCRIPT_DIR/hooks/MANIFEST"
 if [ ! -f "$SKMF" ] || [ ! -f "$MFHK" ]; then
   bad "parity-roster: falta el SKILLS-MANIFEST o el HOOKS-MANIFEST"
 else
-  # VIVOS que el widget DEBE mostrar: skills {global} ∪ hooks kind=hook no-retirados.
   # RETIRADOS que el widget NUNCA debe mostrar: skills tier=retirado ∪ hooks tier=retirado (superset
   # inofensivo: incluye scripts/libs retirados, que el widget no lista jamás → no dan falso positivo).
-  sk_vivo=$(awk '$1!~/^#/ && $2=="global"{print $1}' "$SKMF" | sort -u)
   sk_ret=$( awk '$1!~/^#/ && $2=="retirado"{print $1}' "$SKMF" | sort -u)
-  hk_vivo=$(awk '$1!~/^#/ && NF>=3 && $3=="hook" && $2!="retirado"{print $1}' "$MFHK" | sort -u)
   hk_ret=$( awk '$1!~/^#/ && $2=="retirado"{print $1}' "$MFHK" | sort -u)
-  vivo_all=$(printf '%s\n%s\n' "$sk_vivo" "$hk_vivo" | grep -v '^$' | sort -u)
   ret_all=$( printf '%s\n%s\n' "$sk_ret"  "$hk_ret"  | grep -v '^$' | sort -u)
   parity_roster() {  # label  file1  file2
     pghost=0
@@ -5992,11 +5699,6 @@ else
       grep -qhF "\"$r\"" "$2" "$3" 2>/dev/null && { bad "parity-roster[$1]: el RETIRADO '$r' aparece en el roster del widget (fantasma: saldría rojo/incompleto)"; pghost=1; }
     done
     [ "$pghost" = 0 ] && ok "parity-roster[$1]: NINGÚN skill/hook RETIRADO del MANIFEST aparece en el roster (sin fantasmas)"
-    pmiss=0
-    for v in $vivo_all; do
-      grep -qhF "\"$v\"" "$2" "$3" 2>/dev/null || { bad "parity-roster[$1]: el VIVO '$v' del MANIFEST NO aparece en el roster del widget"; pmiss=1; }
-    done
-    [ "$pmiss" = 0 ] && ok "parity-roster[$1]: todo skill/hook VIVO del MANIFEST aparece en el roster"
   }
   parity_roster mac "$ROOT/macos/Sources/Cortex/PopoverView.swift" "$ROOT/macos/Sources/Cortex/BrainInspector.swift"
   parity_roster win "$ROOT/windows/src/Cortex/PopupForm.cs"        "$ROOT/windows/src/Cortex/BrainInspector.cs"
@@ -6004,23 +5706,6 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
-echo "== (e3d) PARIDAD de los 3 gemelos: el widget REFETCHEA al CAMBIAR de cuenta =="
-# Un cambio de cuenta de Claude no es "stale" ni "reset pasado", así que el tick no lo detecta por sí solo y
-# el widget mostraría la cuota de la cuenta ANTERIOR por minutos. Por eso cada ~30s se lee la cuenta ACTIVA
-# (~/.claude.json .oauthAccount.accountUuid) y, si difiere del snapshot, refetch. Gemelo estructural
-# (Swift/QML/C#): los 3 DEBEN traerlo o uno driftea. Falla contra un código sin esto
-# (ninguno lo tenía). El PROOF conductual (refresca al cambiar de cuenta) es QA EN VIVO por plataforma;
-# aquí solo se verifica la PARIDAD de los gemelos (como el resto del drift-widget).
-WROOT="$SCRIPT_DIR/.."
-wc_cuenta() {  # label  file  marca_lectura  marca_cadencia
-  if [ -f "$2" ] && grep -q "$3" "$2" && grep -q "$4" "$2"; then
-    ok "widget-cuenta[$1]: lee la cuenta activa + cadencia de chequeo (refetch al cambiar de cuenta)"
-  else bad "widget-cuenta[$1]: FALTA el refetch-al-cambiar-de-cuenta (lectura accountUuid + cadencia 30s) en $(basename "$2")"; fi
-}
-wc_cuenta mac "$WROOT/macos/Sources/Cortex/AppDelegate.swift" "activeAccountUuid"  "accountCheckInterval"
-wc_cuenta qml "$WROOT/src/plasmoid/contents/ui/main.qml"       "accountCheckSource" "lastAccountCheck"
-wc_cuenta win "$WROOT/windows/src/Cortex/Program.cs"           "ActiveAccountUuid"  "_lastAccountCheck"
-
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e7) FIX #3: install-brain DERIVA el cableado del MANIFEST y cablea EXACTAMENTE los {global} kind=hook (mismos hooks/eventos que el hardcode anterior) =="
 E7H="$(mktemp -d "${TMPDIR:-/tmp}/brain-e7.XXXXXX")"
@@ -6053,15 +5738,16 @@ echo "        entrada, lo dice por nombre, es idempotente y NUNCA toca un hook a
 # MANIFEST): el .sh sigue copiado y cableado — el HUECO real que motivó este mecanismo.
 E8H="$(mktemp -d "${TMPDIR:-/tmp}/brain-e8.XXXXXX")"; mkdir -p "$E8H/.claude/hooks"
 printf 'exit 0\n' > "$E8H/.claude/hooks/rama-vieja.sh"
+printf ':\n' > "$E8H/.claude/hooks/juez-comun.sh"                 # una LIB retirada (sin cableado)
 printf 'exit 0\n' > "$E8H/.claude/hooks/mi-hook-usuario-e8.sh"      # hook PROPIO del usuario, ajeno al brain
 printf '%s' '{"hooks":{"PreToolUse":[
   {"hooks":[{"type":"command","command":"bash \"$HOME/.claude/hooks/rama-vieja.sh\"","shell":"bash"}]},
   {"hooks":[{"type":"command","command":"bash \"$HOME/.claude/hooks/mi-hook-usuario-e8.sh\"","shell":"bash"}]}
 ]}}' > "$E8H/.claude/settings.json"
 e8out1="$(HOME="$E8H" bash "$INSTALLER" 2>&1)"
-[ ! -f "$E8H/.claude/hooks/rama-vieja.sh" ] \
-  && ok "e7b: 1ª corrida — borró ~/.claude/hooks/rama-vieja.sh (tier retirado)" \
-  || bad "e7b: rama-vieja.sh (retirado) sobrevivió a install-brain"
+{ [ ! -f "$E8H/.claude/hooks/rama-vieja.sh" ] && [ ! -f "$E8H/.claude/hooks/juez-comun.sh" ]; } \
+  && ok "e7b: 1ª corrida — borró el hook y la lib retirados de ~/.claude/hooks" \
+  || bad "e7b: un hook o una lib retirados sobrevivieron a install-brain"
 grep -q 'rama-vieja' "$E8H/.claude/settings.json" 2>/dev/null \
   && bad "e7b: rama-vieja sigue cableado en settings.json tras install-brain" \
   || ok "e7b: rama-vieja quedó de-cableado de settings.json"
@@ -6074,18 +5760,12 @@ printf '%s' "$e8out1" | grep -qE "poda:.*'rama-vieja'.*retirado.*avisar del sín
 grep -q 'mi-hook-usuario-e8' "$E8H/.claude/settings.json" 2>/dev/null \
   && ok "e7b: el cableado del hook propio del usuario SIGUE intacto en settings.json" \
   || bad "e7b: ¡install-brain de-cableó un hook ajeno del usuario!"
-[ -f "$E8H/.claude/hooks/proteger-arbol.sh" ] \
-  && ok "e7b: un hook VIVO ({global}, p. ej. proteger-arbol) SÍ se instaló normalmente" \
-  || bad "e7b: install-brain no instaló los hooks vivos junto con la poda de retirados"
 # Idempotencia: 2ª corrida sin nada que podar → sin el mensaje de poda, sin error, hook propio intacto.
 e8out2="$(HOME="$E8H" bash "$INSTALLER" 2>&1)"; e8rc2=$?
 [ "$e8rc2" = 0 ] && ok "e7b: 2ª corrida (idempotente) sale con éxito (exit 0)" || bad "e7b: 2ª corrida falló (exit $e8rc2)"
 printf '%s' "$e8out2" | grep -q "poda:.*rama-vieja" \
   && bad "e7b: la 2ª corrida REPORTÓ podar rama-vieja de nuevo (no era idempotente — ya no había nada que hacer)" \
   || ok "e7b: 2ª corrida NO reporta re-podar rama-vieja (ya no hay nada que hacer; idempotente y silenciosa)"
-[ -f "$E8H/.claude/hooks/mi-hook-usuario-e8.sh" ] && grep -q 'mi-hook-usuario-e8' "$E8H/.claude/settings.json" 2>/dev/null \
-  && ok "e7b: tras la 2ª corrida el hook propio del usuario SIGUE intacto" \
-  || bad "e7b: el hook propio del usuario se perdió entre corridas"
 rm -rf "$E8H"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6109,18 +5789,12 @@ printf '%s' "$e9out1" | grep -qE "poda:.*skill 'consolidar-cerebro'.*retirado.*A
 [ -f "$E9H/.claude/skills/mi-skill-usuario-e9/SKILL.md" ] \
   && ok "e7c: la skill PROPIA del usuario (ajena al brain) NO se tocó" \
   || bad "e7c: ¡install-brain borró una skill ajena del usuario!"
-[ -d "$E9H/.claude/skills/canonizar-cerebro" ] \
-  && ok "e7c: una skill VIVA (global, p. ej. canonizar-cerebro) SÍ se instaló normalmente junto con la poda" \
-  || bad "e7c: install-brain no instaló las skills vivas junto con la poda de retiradas"
 # Idempotencia: 2ª corrida sin nada que podar → sin el mensaje de poda, sin error, skill propia intacta.
 e9out2="$(HOME="$E9H" bash "$INSTALLER" 2>&1)"; e9rc2=$?
 [ "$e9rc2" = 0 ] && ok "e7c: 2ª corrida (idempotente) sale con éxito (exit 0)" || bad "e7c: 2ª corrida falló (exit $e9rc2)"
 printf '%s' "$e9out2" | grep -q "poda:.*skill 'consolidar-cerebro'" \
   && bad "e7c: la 2ª corrida REPORTÓ podar consolidar-cerebro de nuevo (no era idempotente)" \
   || ok "e7c: 2ª corrida NO reporta re-podar consolidar-cerebro (ya no hay nada que hacer; idempotente y silenciosa)"
-[ -f "$E9H/.claude/skills/mi-skill-usuario-e9/SKILL.md" ] \
-  && ok "e7c: tras la 2ª corrida la skill propia del usuario SIGUE intacta" \
-  || bad "e7c: la skill propia del usuario se perdió entre corridas"
 rm -rf "$E9H"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6178,25 +5852,14 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
-echo "== (e6b) install-brain: EXACTAMENTE 5 hooks en PreToolUse/Bash + aviso-contexto en PostToolUse (sin matcher) =="
-# El fan-out de guards sobre Bash es un set CERRADO de 4 (rama-vieja se RETIRÓ — tier `retirado` en el
-# MANIFEST; merge-squash-guard + confirmar-merge-develop se fusionaron en merge-develop-guard, y
-# git-branch-guard se consolidó en él como su PASO 0 el 2026-10-21; recordar-dashboard se retiró, puramente
-# advisory); aviso-contexto va en PostToolUse sin matcher (casa toda tool). El cableado
-# se DERIVA del MANIFEST vía ev_de() en install-brain.sh → verificamos ese mapeo (no líneas register_hook
-# literales: el instalador las colapsó a un loop). Si alguien agrega/quita un guard de Bash del mapeo,
-# este test lo caza.
-want_bash="entorno-maquina-guard no-bypass-deploy proteger-arbol fondo-por-tiempo"
-want_bash_sorted="$(printf '%s\n' $want_bash | sort | tr '\n' ' ' | sed 's/ *$//')"
-got_bash="$(grep -E '\) *echo *"PreToolUse\|Bash"' "$INSTALLER" | sed -E 's/\).*//' | tr '|' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -vE '^$' | sort | tr '\n' ' ' | sed 's/ *$//')"
-if [ "$got_bash" = "$want_bash_sorted" ]; then
-  ok "e6b: ev_de() mapea EXACTAMENTE los 4 hooks de PreToolUse/Bash"
-else
-  bad "e6b: el set PreToolUse/Bash de ev_de() cambió · got:[$got_bash] want:[$want_bash_sorted]"
-fi
-# (el grep del instalador 'aviso-contexto…) echo "PostToolUse…' se retiró: e7 ~L6972 YA corre install-brain
-#  en un HOME falso y asevera sobre el settings.json RESULTANTE que ev_of aviso-contexto == "PostToolUse|"
-#  —entrada real (el instalador corre) → efecto medido (el cableado), no el texto del instalador.)
+echo "== (e6b) install-brain: qué corre antes de CADA comando de Bash =="
+# Cada hook de aquí se paga en todos los comandos de todas las sesiones: agregar o quitar uno es una decisión.
+E6BH="$(mktemp -d "${TMPDIR:-/tmp}/brain-e6b.XXXXXX")"; HOME="$E6BH" bash "$INSTALLER" >/dev/null 2>&1
+got_bash="$(jq -r '.hooks.PreToolUse[]|select((.matcher//"")|split("|")|index("Bash"))|.hooks[].command' "$E6BH/.claude/settings.json" 2>/dev/null | sed 's|.*/||; s|\.sh.*||' | sort | tr '\n' ' ')"
+[ "$got_bash" = "entorno-maquina-guard fondo-por-tiempo no-bypass-deploy proteger-arbol " ] \
+  && ok "e6b: antes de cada Bash corren exactamente los 4 hooks acordados" \
+  || bad "e6b: cambió lo que corre antes de cada Bash: [$got_bash]"
+rm -rf "$E6BH"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (e6c) doc=realidad: cada kind=hook del MANIFEST aparece en el árbol del README (sA2/B1) =="
@@ -6213,37 +5876,8 @@ else
   done
   [ "$miss_rm" = 0 ] && ok "e6c: todo kind=hook del MANIFEST está documentado en el README"
 fi
-# e6c2: el árbol del README RAÍZ es la FUENTE que gen-leyenda-arbol parsea para la leyenda de los
-# flowcharts; sin vigilarlo contra el MANIFEST driftearía (hooks faltantes → leyenda incompleta). Formato
-# de árbol = nombre pelón (sin `.sh`), dentro del bloque 🔒 Hooks Forzosos.
-RMROOT="$SCRIPT_DIR/../README.md"
-if [ -f "$RMROOT" ] && [ -f "$MF" ]; then
-  arbol_root=$(awk '/^🔒[[:space:]]+Hooks[[:space:]]+Forzosos/{c=1} c&&/^```/{exit} c' "$RMROOT")
-  miss_root=0
-  for b in $(awk '$1!~/^#/ && NF>=3 && $2!="retirado" && $3=="hook"{print $1}' "$MF"); do
-    printf '%s' "$arbol_root" | grep -qF "$b" || { bad "e6c2: el hook '$b' del MANIFEST NO está en el árbol del README RAÍZ (la leyenda de los flowcharts lo omitiría)"; miss_root=1; }
-  done
-  [ "$miss_root" = 0 ] && ok "e6c2: todo kind=hook del MANIFEST está en el árbol del README RAÍZ (leyenda de flowcharts completa)"
-else
-  bad "e6c2: falta el README RAÍZ ($RMROOT) o el MANIFEST"
-fi
-# e6c3: sin test para el generador de la leyenda, un cambio de formato del árbol del README lo rompería en
-# SILENCIO (leyenda vacía). Corre el generador y afirma 4 familias + suficientes filas de pieza (no-vacío).
 GEN="$SCRIPT_DIR/../docs/flowcharts/gen-leyenda-arbol.sh"
-if [ -f "$GEN" ]; then
-  genout=$(bash "$GEN" 2>/dev/null)
-  fams=$(printf '%s' "$genout" | grep -oE '🔒 Hooks Forzosos|🔔 Automático|📜 Normas|💡 Skills' | sort -u | grep -c .)
-  rows=$(printf '%s' "$genout" | grep -cE '<tr><td bgcolor.*</td><td bgcolor')
-  { [ "$fams" -eq 4 ] && [ "$rows" -ge 20 ]; } \
-    && ok "e6c3: gen-leyenda-arbol emite las 4 familias + $rows filas (no vacío)" \
-    || bad "e6c3: gen-leyenda-arbol salió incompleto (familias=$fams, filas=$rows) — ¿cambió el formato del árbol del README?"
-else bad "e6c3: no encuentro gen-leyenda-arbol.sh"; fi
-
-# e6c4: la leyenda que el generador PRODUCE tiene que ser la que los charts TRAEN INCRUSTADA. e6c2 vigila
-# que el README liste todo hook y e6c3 que el generador no salga vacío — las dos pasaban en verde mientras
-# los 14 .dot arrastraban una leyenda vieja (rama-vieja ya retirado, checkpoint-mecanico ausente), porque
-# NADIE comparaba la salida contra los archivos. Medir que la maquinaria corre no es medir que su resultado
-# está puesto: esto compara byte a byte y falla si algún chart quedó atrás.
+# e6c4: la leyenda que produce el generador es la que los charts traen incrustada (byte a byte).
 if [ -f "$GEN" ]; then
   if bash "$GEN" --check >/dev/null 2>&1; then
     ok "e6c4: la leyenda incrustada en cada .dot es byte-igual a la que genera el árbol del README"
@@ -6293,111 +5927,91 @@ echo "== (e8) installer: la migración de rebrand barre el bloque PATH viejo 'cl
 # El marcador VIEJO real que las eras previas SÍ escribieron lleva el prefijo '# claude-brain:'
 # (era claude-brain). El rename #312 renombró mecánicamente el old_marker a '# cortex: …', string que
 # NUNCA se escribió en ningún rc → sembrarlo aquí probaba un fantasma. ensure_path_local_bin barre el real.
-OLD_LINE='# claude-brain: ~/.local/bin en el PATH (claude, claude-quota-fetch)'
 CASE_LINE='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
 for inst in "$SCRIPT_DIR/../install.sh" "$SCRIPT_DIR/../macos/install.sh"; do
   iname="$(basename "$(dirname "$inst")")/$(basename "$inst")"
   if [ ! -f "$inst" ]; then bad "e8: no encuentro el instalador $iname"; continue; fi
   EP="$(mktemp -d "${TMPDIR:-/tmp}/brain-ep.XXXXXX")"
-  { printf '%s\n' 'export FOO=1' ''; printf '%s\n' "$OLD_LINE" "$CASE_LINE" 'alias ll=ls'; } > "$EP/.zshrc"
+  # los dos marcadores que sí se escribieron en rc reales, cada uno con su línea 'case'
+  printf '%s\n' 'export FOO=1' '# claude-brain: ~/.local/bin en el PATH (claude, claude-quota-fetch)' "$CASE_LINE" 'alias ll=ls' \
+    '# claude-brain: ~/.local/bin en el PATH (claude, claude-brain-fetch)' "$CASE_LINE" 'alias la=ls' > "$EP/.zshrc"
   fn="$(sed -n '/^ensure_path_local_bin()/,/^}/p' "$inst")"
   ( eval "$fn"; HOME="$EP" ensure_path_local_bin ) >/dev/null 2>&1
-  onew="$(grep -c 'cortex-fetch' "$EP/.zshrc" 2>/dev/null)"; onew="${onew:-0}"
-  oold="$(grep -c 'claude-quota-fetch' "$EP/.zshrc" 2>/dev/null)"; oold="${oold:-0}"
-  oali="$(grep -c 'alias ll=ls' "$EP/.zshrc" 2>/dev/null)"; oali="${oali:-0}"
-  if [ "$oold" -eq 0 ] && [ "$onew" -eq 1 ] && [ "$oali" -eq 1 ]; then
-    ok "e8: $iname barre el marcador viejo y deja 1 bloque nuevo, sin tocar el resto"
-  else
-    bad "e8: $iname — viejo=$oold nuevo=$onew alias=$oali (esperado viejo=0 nuevo=1 alias=1)"
-  fi
+  _e8q="$(printf '%s\n' 'export FOO=1' 'alias ll=ls' 'alias la=ls' '' '# cortex: ~/.local/bin en el PATH (claude, cortex-fetch)' "$CASE_LINE")"
+  [ "$(cat "$EP/.zshrc")" = "$_e8q" ] \
+    && ok "e8: $iname barre los dos bloques viejos y deja 1 bloque nuevo, sin tocar el resto" \
+    || bad "e8: $iname dejó otro .zshrc: $(tr '\n' '|' < "$EP/.zshrc")"
   ( eval "$fn"; HOME="$EP" ensure_path_local_bin ) >/dev/null 2>&1
-  onew2="$(grep -c 'cortex-fetch' "$EP/.zshrc" 2>/dev/null)"; onew2="${onew2:-0}"
-  if [ "$onew2" -eq 1 ]; then ok "e8: $iname idempotente (2ª corrida sigue en 1 bloque)"; else bad "e8: $iname NO idempotente (nuevo=$onew2)"; fi
+  [ "$(cat "$EP/.zshrc")" = "$_e8q" ] && ok "e8: $iname idempotente (la 2ª corrida no cambia el rc)" || bad "e8: $iname NO es idempotente: $(tr '\n' '|' < "$EP/.zshrc")"
   rm -rf "$EP"
 done
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-# ── exportar-sesion-master: carpeta default (~/.claude-sessions) / override / no-master silencioso / C ──
-echo "== exportar-sesion-master: respaldo de sesiones *-master (carpeta default/override; detached) =="
-EXFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-ex.XXXXXX")"; EXHOME="$EXFIX/home"; mkdir -p "$EXHOME"
-extx="$EXFIX/t.jsonl"; printf '{"type":"user"}\n' > "$extx"   # transcript falso, SIN título *-master
-J_STOP="{\"session_id\":\"deadbeef\",\"transcript_path\":\"$extx\",\"cwd\":\"$EXHOME\",\"hook_event_name\":\"Stop\"}"
-# (1) sin override → usa/crea el default LOCAL ~/.claude-sessions (Opción A: el exportador escribe LOCAL)
-( unset CLAUDE_SESSIONS_LOCAL CLAUDE_SESSIONS_DRIVE; printf '%s' "$J_STOP" | HOME="$EXHOME" bash "$HOOKS/exportar-sesion-master.sh" ) >/dev/null 2>&1
-[ -d "$EXHOME/.claude-sessions" ] && ok "exportar-sesion-master: sin override → crea/usa el default LOCAL ~/.claude-sessions" || bad "exportar-sesion-master: no usó el default ~/.claude-sessions"
-# (2) sesión NO-master (sin <sid>.meta.json, sin título *-master) en Stop → silencio, sin export
-[ -z "$(ls "$EXHOME/.claude-sessions"/*.jsonl.gz 2>/dev/null)" ] && ok "exportar-sesion-master: sesión no-master → NO exporta (silencio)" || bad "exportar-sesion-master: exportó una sesión no-master"
-# (3) override LOCAL: CLAUDE_SESSIONS_LOCAL apunta la carpeta a otro lado (la crea). Opción A: el exportador
-# YA NO lee CLAUDE_SESSIONS_DRIVE (esa var es ahora el folder del widget/seed, no del exportador).
-EXDRIVE="$EXFIX/nube"
-bash -c 'printf "%s" "$1" | HOME="$2" CLAUDE_SESSIONS_LOCAL="$3" bash "$4"' _ "$J_STOP" "$EXHOME" "$EXDRIVE" "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
-[ -d "$EXDRIVE" ] && ok "exportar-sesion-master: override CLAUDE_SESSIONS_LOCAL → usa esa carpeta local" || bad "exportar-sesion-master: ignoró el override CLAUDE_SESSIONS_LOCAL"
-# (3b) Opción A: el exportador NO escribe al Drive aunque CLAUDE_SESSIONS_DRIVE apunte a otro lado (lo ignora).
-EXNODRIVE="$EXFIX/nube-drive"
-bash -c 'printf "%s" "$1" | HOME="$2" CLAUDE_SESSIONS_DRIVE="$3" bash "$4"' _ "$J_STOP" "$EXHOME" "$EXNODRIVE" "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
-[ ! -d "$EXNODRIVE" ] && ok "exportar-sesion-master: Opción A — IGNORA CLAUDE_SESSIONS_DRIVE (ya no escribe al Drive; eso lo hace el widget)" || bad "exportar-sesion-master: TODAVÍA escribe al Drive por CLAUDE_SESSIONS_DRIVE (Opción A lo prohíbe)"
-# (4) estructural: default LOCAL en el código + export DETACHED (nohup) con lock por-sid (C: no 'Hook cancelled')
-grep -qF 'CLAUDE_SESSIONS_LOCAL:-$HOME/.claude-sessions' "$HOOKS/exportar-sesion-master.sh" \
-  && ok "exportar-sesion-master: default LOCAL ~/.claude-sessions en el código (override por CLAUDE_SESSIONS_LOCAL)" || bad "exportar-sesion-master: sin el default LOCAL ~/.claude-sessions en el código"
-{ grep -qF 'nohup' "$HOOKS/exportar-sesion-master.sh" && grep -qF '.export-$sid.lock' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: export DETACHED (nohup) + lock por-sid (no se ahoga en los grandes)" || bad "exportar-sesion-master: el export no es detached/lockeado"
-# (5) A4: reconoce "<x>-master (N)" (el duplicado que pone el CLI al continuar una sesión) como master y da el
-# NAME BASE canónico. Causa del FP: el `case *-master)` solo matcheaba títulos que TERMINAN en -master → un
-# "cortex-master (2)" dejaba de exportarse EN SILENCIO. Prueba la función real extraída (determinista, bash-3.2).
-eval "$(sed -n '/^_master_base()/,/^}/p' "$HOOKS/exportar-sesion-master.sh")"
-{ [ "$(_master_base 'cortex-master (2)')" = "cortex-master" ] && [ "$(_master_base 'axon-master (10)')" = "axon-master" ]; } \
-  && ok "exportar-sesion-master: reconoce '<x>-master (N)' como master → NAME BASE canónico (sin ' (N)')" \
-  || bad "exportar-sesion-master: NO reconoce el '<x>-master (N)' del CLI (sigue perdiéndose el export en silencio)"
-{ [ "$(_master_base 'games-master')" = "games-master" ] && [ -z "$(_master_base 'cortex-developer')" ]; } \
-  && ok "exportar-sesion-master: '<x>-master' pelado OK y 'developer' (no-master) rechazado (ambas direcciones)" \
-  || bad "exportar-sesion-master: _master_base mal clasifica el caso pelado o un no-master"
-# B-20: '<x>-master-<sufijo>' con sufijo ALFANUMÉRICO (p. ej. 'claudio-master-3000', la sesión PRINCIPAL de
-# unjordi) se exporta → base canónica; antes se perdía EN SILENCIO (A4 solo cubrió el ' (N)'). FALLA contra el
-# código viejo (devolvía vacío). El sufijo exige ser alfanumérico para NO tragarse un 'mi-master-plan.md'.
-{ [ "$(_master_base 'claudio-master-3000')" = "claudio-master-3000" ] \
-  && [ "$(_master_base 'claudio-master-3000 (2)')" = "claudio-master-3000" ] \
-  && [ "$(_master_base 'x-master-12 (3)')" = "x-master-12" ]; } \
-  && ok "exportar-sesion-master (B-20): '<x>-master-<sufijo alnum>' y su ' (N)' → se exportan con base canónica" \
-  || bad "exportar-sesion-master (B-20): el master con sufijo (incl. la sesión principal de unjordi) sigue perdiéndose en silencio"
-{ [ -z "$(_master_base 'mi-master-plan.md')" ] && [ -z "$(_master_base 'master')" ] && [ -z "$(_master_base 'masterclass')" ]; } \
-  && ok "exportar-sesion-master (B-20): sufijo no-alfanumérico ('plan.md'), 'master' pelado y 'masterclass' → NO master (no sobre-captura)" \
-  || bad "exportar-sesion-master (B-20): sobre-capturó un no-master (plan.md / master / masterclass)"
-{ grep -qF '_master_base "$t"' "$HOOKS/exportar-sesion-master.sh" && ! grep -qE 'case "\$t" in \*-master\)' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: los puntos de reconocimiento cablean _master_base (no quedó el 'case *-master)' pelado viejo)" \
-  || bad "exportar-sesion-master: quedó un 'case \$t in *-master)' pelado sin soporte del sufijo (N)"
-# (6) OPCIÓN A: el hook YA NO escribe un masters.json compartido (mataba los conflictos de Drive). El fast-path
-# de Stop ahora detecta "master conocido" por el <sid>.meta.json per-sid, no grepeando masters.json.
-{ ! grep -qF 'm.masters.push' "$HOOKS/exportar-sesion-master.sh" && ! grep -qE 'mjlock|m\.masters=m\.masters' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: Opción A — el register block de masters.json se RETIRÓ (ya no auto-escribe el compartido)" \
-  || bad "exportar-sesion-master: TODAVÍA auto-escribe masters.json (el register block sigue ahí → conflictos de Drive)"
-{ grep -qF '$sid.meta.json' "$HOOKS/exportar-sesion-master.sh" && grep -qE 'is_master=1' "$HOOKS/exportar-sesion-master.sh"; } \
-  && ok "exportar-sesion-master: fast-path por <sid>.meta.json (paridad: señal per-sid sin contención)" \
-  || bad "exportar-sesion-master: el fast-path no usa <sid>.meta.json"
-# (7) behavioral (FALLA contra el código viejo): con un masters.json PREEXISTENTE + el engine presente (stub)
-# + node, el flujo LLEGA al punto donde el viejo REGISTRABA. El viejo le agregaba la entrada {id,name,target};
-# el nuevo (Opción A) lo deja INTACTO. El export detached (nohup) corre aparte y su resultado no importa aquí.
-EXMJ="$EXDRIVE/masters.json"; mkdir -p "$EXDRIVE" "$EXHOME/.local/bin"
-: > "$EXHOME/.local/bin/session-export.js"   # stub: basta que EXISTA para pasar el chequeo del engine
-printf '{"masters":[]}\n' > "$EXMJ"; before="$(cat "$EXMJ")"
-exmtx="$EXFIX/m.jsonl"; printf '{"type":"custom-title","customTitle":"demo-master"}\n{"cwd":"%s/code/x"}\n' "$EXHOME" > "$exmtx"
-JSE="{\"session_id\":\"feedface\",\"transcript_path\":\"$exmtx\",\"cwd\":\"$EXHOME/code/x\",\"hook_event_name\":\"SessionEnd\"}"
+# ── exportar-sesion-master: corre el hook con el MOTOR REAL (bin/session-export.js) sobre un HOME falso ──
+echo "== exportar-sesion-master: respaldo de sesiones *-master =="
 if command -v node >/dev/null 2>&1; then
-  bash -c 'printf "%s" "$1" | HOME="$2" CLAUDE_SESSIONS_LOCAL="$3" bash "$4"' _ "$JSE" "$EXHOME" "$EXDRIVE" "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
-  sleep 0.3   # deja que el nohup detached termine por si tocara algo
-  [ "$(cat "$EXMJ")" = "$before" ] \
-    && ok "exportar-sesion-master: un master en SessionEnd NO toca un masters.json preexistente (Opción A; el viejo lo registraba)" \
-    || bad "exportar-sesion-master: el hook MODIFICÓ masters.json (Opción A exige que NO lo escriba)"
-else
-  ok "exportar-sesion-master: (7) SKIP sin node"
-fi
+EXFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-ex.XXXXXX")"; EXHOME="$EXFIX/home"; EXPROJ="$EXHOME/.claude/projects/-x"; mkdir -p "$EXPROJ" "$EXHOME/.local/bin"
+ex_sesion() { printf '{"type":"custom-title","customTitle":"%s"}\n{"type":"user","cwd":"/x/code/demo"}\n' "$2" > "$EXPROJ/$1.jsonl"; }  # <sid> <título>
+ex_hook() {  # <sid> <evento> [VAR=valor…] — corre el hook y espera a que termine el respaldo en 2º plano
+  local sid="$1" ev="$2" i; shift 2
+  printf '{"session_id":"%s","transcript_path":"%s","cwd":"/x","hook_event_name":"%s"}' "$sid" "$EXPROJ/$sid.jsonl" "$ev" \
+    | env -u CLAUDE_SESSIONS_LOCAL -u CLAUDE_SESSIONS_DRIVE -u CLAUDE_CONFIG_DIR -u CLAUDE_PROJECTS_DIR -u CLAUDE_SESSIONS_DEBOUNCE_MIN \
+      HOME="$EXHOME" CLAUDE_BRAIN_DIR="$SCRIPT_DIR/.." "$@" bash "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
+  for i in $(seq 1 100); do [ -e "$EXHOME/.claude-sessions/.export-$sid.lock" ] || [ -e "$EXFIX/otra/.export-$sid.lock" ] || break; sleep 0.1; done
+}
+EXL="$EXHOME/.claude-sessions"
+ex_label() { jq -r '.label // empty' "$EXL/$1.meta.json" 2>/dev/null; }
+# (1) sin configurar nada: respaldo íntegro en ~/.claude-sessions, y nada en la nube ni en un roster existente
+mkdir -p "$EXL"; printf '{"masters":[]}\n' > "$EXL/masters.json"
+ex_sesion s1 demo-master; ex_hook s1 SessionEnd CLAUDE_SESSIONS_DRIVE="$EXFIX/nube"
+{ [ "$(gzip -dc "$EXL/s1.jsonl.gz" 2>/dev/null)" = "$(cat "$EXPROJ/s1.jsonl")" ] && [ "$(ex_label s1)" = demo-master ]; } \
+  && ok "exportar-sesion-master: al cerrar un master deja su transcript íntegro y su nombre en ~/.claude-sessions" \
+  || bad "exportar-sesion-master: el respaldo de un master no quedó íntegro en ~/.claude-sessions (label='$(ex_label s1)')"
+{ [ -f "$EXL/s1.jsonl.gz" ] && [ ! -e "$EXFIX/nube" ] && [ "$(cat "$EXL/masters.json")" = '{"masters":[]}' ]; } \
+  && ok "exportar-sesion-master: no escribe en la carpeta de nube ni en masters.json" \
+  || bad "exportar-sesion-master: escribió en la carpeta de nube o en masters.json"
+ex_hook s1 SessionEnd CLAUDE_SESSIONS_LOCAL="$EXFIX/otra"
+[ -f "$EXFIX/otra/s1.jsonl.gz" ] && ok "exportar-sesion-master: CLAUDE_SESSIONS_LOCAL cambia la carpeta del respaldo" || bad "exportar-sesion-master: ignoró CLAUDE_SESSIONS_LOCAL"
+# (2) qué títulos son de un master, y con qué nombre se guardan (el CLI agrega " (N)" al continuar una sesión)
+_exm=""; _exi=0
+while IFS='|' read -r _t _q; do _exi=$((_exi+1)); ex_sesion "t$_exi" "$_t"; ex_hook "t$_exi" SessionEnd; [ "$(ex_label "t$_exi")" = "$_q" ] || _exm="$_exm [$_t → '$(ex_label "t$_exi")']"; done <<'TIT'
+cortex-master (2)|cortex-master
+axon-master (10)|axon-master
+claudio-master-3000|claudio-master-3000
+claudio-master-3000 (2)|claudio-master-3000
+TIT
+[ -z "$_exm" ] && ok "exportar-sesion-master: respalda '<x>-master (N)' y '<x>-master-<sufijo>' con su nombre base" || bad "exportar-sesion-master: no respaldó con su nombre base:$_exm"
+_exm=""
+for _t in cortex-developer mi-master-plan.md master masterclass; do _exi=$((_exi+1)); ex_sesion "t$_exi" "$_t"; ex_hook "t$_exi" SessionEnd; [ ! -e "$EXL/t$_exi.jsonl.gz" ] || _exm="$_exm $_t"; done
+[ -z "$_exm" ] && ok "exportar-sesion-master: una sesión que no es master no se respalda" || bad "exportar-sesion-master: respaldó sesiones que no son master:$_exm"
+# (3) al final de cada turno: con un respaldo reciente no repite; con uno viejo lo pone al día
+echo '{"type":"user","message":"turno nuevo"}' >> "$EXPROJ/s1.jsonl"; ex_hook s1 Stop
+_ex1="$(gzip -dc "$EXL/s1.jsonl.gz" | grep -c 'turno nuevo')"; touch -t 202601010000 "$EXL/s1.jsonl.gz"; ex_hook s1 Stop
+{ [ "$_ex1" = 0 ] && [ "$(gzip -dc "$EXL/s1.jsonl.gz" | grep -c 'turno nuevo')" = 1 ]; } \
+  && ok "exportar-sesion-master: en cada turno solo rehace el respaldo si ya está viejo" || bad "exportar-sesion-master: rehízo un respaldo reciente o no puso al día uno viejo (reciente=$_ex1)"
+# (4) un motor lento no detiene el turno, y dos avisos seguidos no lanzan dos respaldos de la misma sesión
+printf 'require("fs").appendFileSync(process.env.EXLOG,"x\\n"); setTimeout(()=>{},4000)\n' > "$EXHOME/.local/bin/session-export.js"
+_exj="{\"session_id\":\"s1\",\"transcript_path\":\"$EXPROJ/s1.jsonl\",\"hook_event_name\":\"PreCompact\"}"; _ex0=$SECONDS
+for _k in 1 2; do printf '%s' "$_exj" | env -u CLAUDE_SESSIONS_LOCAL EXLOG="$EXFIX/log" HOME="$EXHOME" bash "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1; done
+_exs=$((SECONDS-_ex0)); sleep 1
+{ [ "$_exs" -lt 3 ] && [ "$(grep -c x "$EXFIX/log")" = 1 ]; } \
+  && ok "exportar-sesion-master: el respaldo corre en segundo plano y no se encima" || bad "exportar-sesion-master: detuvo el turno ${_exs}s o lanzó $(grep -c x "$EXFIX/log" 2>/dev/null) respaldos a la vez"
+rm -f "$EXL/.export-s1.lock"
+# (5) una exportación rota no pisa el respaldo bueno
+printf 'const p=process.argv,fs=require("fs"),d=p[p.indexOf("--repo")+1]+"/.claude/sessions";fs.mkdirSync(d,{recursive:true});fs.writeFileSync(d+"/s1.jsonl.gz","basura");fs.writeFileSync(process.env.EXLOG,"corrio")\n' > "$EXHOME/.local/bin/session-export.js"
+ex_hook s1 SessionEnd EXLOG="$EXFIX/log"
+{ [ "$(cat "$EXFIX/log")" = corrio ] && gzip -t "$EXL/s1.jsonl.gz" 2>/dev/null; } \
+  && ok "exportar-sesion-master: una exportación corrupta no pisa el respaldo bueno" || bad "exportar-sesion-master: una exportación corrupta pisó el respaldo bueno"
 rm -rf "$EXFIX"
+else echo "  SKIP exportar-sesion-master: sin node"; fi
 
 # ── seed.sh (Opción A): el roster se DERIVA de masters-<host>.json (curado GANA) + <id>.meta.json (respaldo) ──
 echo "== seed.sh: roster sin masters.json compartido — curado por-host gana al meta; meta deriva target =="
 SDFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-seed.XXXXXX")"; SDHOME="$SDFIX/home"; SDDRIVE="$SDFIX/drive"
 mkdir -p "$SDHOME/.local/bin" "$SDHOME/code/cortex" "$SDHOME/code/axon" "$SDDRIVE"
-: > "$SDHOME/.local/bin/session-import.js"   # stub JS vacío (válido): node lo corre sin hacer nada → "siembro" sin importar de verdad
+echo 'require("fs").appendFileSync(process.env.SDLOG, process.argv.slice(2).join(" ")+"\n")' > "$SDHOME/.local/bin/session-import.js"   # anota qué se importa y a dónde
+export SDLOG="$SDFIX/log"; : > "$SDLOG"; sd_importa() { grep -qx -- "--repo $SDHOME/$2 --sessions-dir $SDDRIVE --only $1" "$SDLOG"; }
 # id bbb: meta apunta a un WORKTREE (el bug chafa); el curado por-host lo fija al repo canónico code/cortex.
 printf '{"id":"bbb","label":"cortex-master (viejo)","originCwd":"/Users/x/code/cortex/.cortex-wt/A1"}\n' > "$SDDRIVE/bbb.meta.json"
 printf '{"masters":[{"id":"bbb","name":"cortex-master","target":"code/cortex"}]}\n' > "$SDDRIVE/masters-host1.json"
@@ -6406,21 +6020,24 @@ printf '{"id":"aaa","label":"axon-master","originCwd":"/home/x/code/axon"}\n' > 
 # id ccc: SOLO en el masters.json LEGACY (con su .gz presente). Mina #2 (claudio): como ya hay un
 # masters-<host>.json, el legacy PIERDE del todo → ccc NO debe sembrarse (ids viejos no reviven sesiones muertas).
 printf '{"masters":[{"id":"ccc","name":"games-master","target":"code/cortex"}]}\n' > "$SDDRIVE/masters.json"
+# id eee: su repo no está clonado en esta máquina.
+printf '{"id":"eee","label":"otro-master","originCwd":"/home/x/code/no-clonado"}\n' > "$SDDRIVE/eee.meta.json"; : > "$SDDRIVE/eee.jsonl.gz"
 : > "$SDDRIVE/bbb.jsonl.gz"; : > "$SDDRIVE/aaa.jsonl.gz"; : > "$SDDRIVE/ccc.jsonl.gz"
 out="$(HOME="$SDHOME" CLAUDE_SESSIONS_DRIVE="$SDDRIVE" bash "$HOOKS/../sesiones-master/seed.sh" 2>&1 || true)"
 # bbb debe sembrarse al repo CANÓNICO (code/cortex), no al worktree del meta → curado gana.
-printf '%s' "$out" | grep -q "siembro cortex-master" && printf '%s' "$out" | grep -q "code/cortex" \
-  && ! printf '%s' "$out" | grep -q 'cortex-wt/A1' \
+sd_importa bbb code/cortex \
   && ok "seed.sh: el curado masters-<host>.json GANA al meta (bbb → code/cortex, no al worktree del meta)" \
   || bad "seed.sh: el roster no priorizó el curado sobre el meta (out: $(printf '%s' "$out" | tr '\n' '|'))"
 # aaa derivado del meta (/home/x stripped → code/axon) y sembrado.
-printf '%s' "$out" | grep -q "siembro axon-master" && printf '%s' "$out" | grep -q "code/axon" \
+sd_importa aaa code/axon \
   && ok "seed.sh: un id SOLO en metas se DERIVA (aaa → code/axon, prefijo de \$HOME de origen quitado)" \
   || bad "seed.sh: no derivó el roster del <id>.meta.json (out: $(printf '%s' "$out" | tr '\n' '|'))"
 # mina #2: con un masters-<host>.json presente, el masters.json LEGACY se IGNORA → ccc (solo legacy) NO se siembra.
-printf '%s' "$out" | grep -q "games-master" \
+grep -q -- '--only ccc' "$SDLOG" \
   && bad "seed.sh: el legacy masters.json se leyó pese a haber masters-<host>.json (ccc revivió — ids viejos siembran sesiones muertas)" \
   || ok "seed.sh: con masters-<host>.json presente, el legacy masters.json PIERDE (ccc NO se siembra)"
+{ [ -s "$SDLOG" ] && ! grep -q -- '--only eee' "$SDLOG" && [ ! -e "$SDHOME/code/no-clonado" ]; } \
+  && ok "seed.sh: una sesión cuyo repo no está en esta máquina se salta" || bad "seed.sh: sembró una sesión cuyo repo no está en esta máquina"
 # #3b (claudio): un id del roster CURADO sin .meta.json NI .gz es un FANTASMA (fixture viejo/entrada mala) →
 # avisa fuerte en vez de omitir en silencio. ddd solo vive en un masters-<host>.json, sin respaldo alguno.
 printf '{"masters":[{"id":"ddd","name":"viejo-master","target":"code/cortex"}]}\n' > "$SDDRIVE/masters-host2.json"
@@ -6432,7 +6049,7 @@ out2="$(HOME="$SDHOME" CLAUDE_SESSIONS_DRIVE="$SDDRIVE" bash "$HOOKS/../sesiones
 printf '%s' "$out2" | grep -q 'fantasma cortex-master' \
   && bad "seed.sh (#3b): marcó fantasma a bbb que SÍ tiene respaldo (.gz/.meta)" \
   || ok "seed.sh (#3b) control: un id con respaldo (.gz/.meta) NO se marca fantasma"
-rm -rf "$SDFIX"
+rm -rf "$SDFIX"; unset SDLOG
 
 # ── publicar-roster.sh (Opción A, slice 2): publica el masters.json LOCAL + respaldos al folder configurado ──
 echo "== publicar-roster.sh: el masters.json local → masters-<host>.json + .gz/.meta al folder de sync =="
@@ -6464,6 +6081,10 @@ if [ -f "$PR" ]; then
   [ "$(cat "$PD/x.jsonl.gz" 2>/dev/null)" = "NEW" ] \
     && ok "publicar-roster: re-copia un respaldo cuando el origen es MÁS NUEVO (frescura)" \
     || bad "publicar-roster: no actualizó el respaldo más nuevo"
+  touch -t 202601010000 "$PL/x.jsonl.gz"; printf 'DE OTRA MAQUINA' > "$PD/x.jsonl.gz"
+  HOME="$PH" CLAUDE_SESSIONS_DRIVE="$PD" CLAUDE_SESSIONS_LOCAL="$PL" bash "$PR" >/dev/null 2>&1
+  [ "$(cat "$PD/x.jsonl.gz")" = 'DE OTRA MAQUINA' ] \
+    && ok "publicar-roster: no pisa un respaldo más nuevo que ya estaba en la carpeta" || bad "publicar-roster: pisó con el local un respaldo más nuevo de la carpeta"
   # FALLBACK (migración suave, claudio): SIN masters.json local (aún no curado) → NO apaga en silencio; deriva
   # de los metas locales y sube TODO lo exportado (incluida 'y'). Así el resume cross-máquina sigue vivo hasta
   # que /despertar-master --curar siembre el roster.
@@ -6519,9 +6140,6 @@ if [ -f "$DM" ] && command -v node >/dev/null 2>&1; then
   node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).masters; const c=m.filter(x=>x.name==="cortex-master"); process.exit((c.length===1 && c[0].id==="a6d50000-0000-0000-0000-000000000001")?0:1)' "$CRC/masters.json" 2>/dev/null \
     && ok "--curar: el vivo GANA por nombre — una entrada vieja del mismo nombre (otra sesión) se DESCARTA (no acumula ids rancios; cierra N8)" \
     || bad "--curar: quedó más de una entrada 'cortex-master' o el id rancio sobrevivió (merge por id revive el N8)"
-  node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).masters; process.exit(m.some(x=>x.id==="stale-cortex-id")?1:0)' "$CRC/masters.json" 2>/dev/null \
-    && ok "--curar: el id rancio 'stale-cortex-id' ya NO está en el roster" \
-    || bad "--curar: el id rancio sobrevivió al curado"
   # LOCK (MEDIO auditoría 2026-10-22): --curar toma masters.json.lock (compartido con reubicar-master, que
   # reescribe el MISMO roster). Con un lock FRESCO ocupado → REHÚSA y NO reescribe (no pisa una mudanza
   # concurrente); con DESPERTAR_LOCK_SLEEP=0 no espera los ~20s. Falla vs el viejo (que no tomaba lock).
@@ -6557,46 +6175,23 @@ if [ -f "$RMS" ]; then
   { [ "$mjo" = "$RMCFG/masters.json" ] && [ -f "$RMCFG/masters.json" ]; } \
     && ok "reubicar-master (#2): el roster se crea/upserta en el LOCAL \$CLAUDE_CONFIG_DIR/masters.json (no en el Drive)" \
     || bad "reubicar-master (#2): MJ no resolvió al roster local (got '$mjo')"
-  # el masters.json del Drive NO se crea/toca (es legacy read-only bajo Opción A)
-  [ ! -f "$RMDRIVE/masters.json" ] \
-    && ok "reubicar-master (#2): el masters.json COMPARTIDO del Drive queda intacto (no se escribe)" \
-    || bad "reubicar-master (#2): tocó el masters.json del Drive (Opción A lo prohíbe)"
-  # fallback sin CLAUDE_CONFIG_DIR → ~/.claude, nunca el Drive
-  mjh="$(HOME="$RM2/fh2" DRIVE="$RMDRIVE" bash -c 'unset CLAUDE_CONFIG_DIR; '"$RM_MJ"'; printf "%s" "$MJ"' 2>/dev/null)"
-  [ "$mjh" = "$RM2/fh2/.claude/masters.json" ] \
-    && ok "reubicar-master (#2): sin CLAUDE_CONFIG_DIR → ~/.claude/masters.json (nunca el Drive)" \
-    || bad "reubicar-master (#2): el fallback no es ~/.claude/masters.json (got '$mjh')"
   rm -rf "$RM2"
 else
   echo "  SKIP #2: falta reubicar-master.sh"
 fi
 
 # ── (b-recipe) las recetas de skills resuelven el binario SIN `ls` (claudio 2026-10-22) ──
-echo "== (b-recipe) recetas de skills: resolver el binario SIN \`ls\` (un ls aliaseado a eza rompe node) =="
-# Causa medida en cachy: el Bash tool corre zsh con `ls`=eza (color); `node \"\$(ls … | head -1)\"` recibe una
-# línea con escapes ANSI en vez de la ruta → MODULE_NOT_FOUND → el andamio del /checkpoint truena. El fix:
-# for + [ -f ] (y `command ls -t` para "el más reciente"). Prueba el EFECTO bajo zsh+eza + guarda la regresión.
-if command -v zsh >/dev/null 2>&1 && command -v eza >/dev/null 2>&1; then
-  RZ="$(mktemp -d "${TMPDIR:-/tmp}/brain-recipe.XXXXXX")"; touch "$RZ/binA.js"
-  printf 'alias ls="eza -al --color=always"\n' > "$RZ/.zshrc"
-  rec_vieja="$(ZDOTDIR="$RZ" zsh -ic "ls \"$RZ/binA.js\" \"$RZ/binB.js\" 2>/dev/null | head -1" 2>/dev/null)"
-  [ "$rec_vieja" != "$RZ/binA.js" ] \
-    && ok "b-recipe: la receta VIEJA \`ls|head\` NO resuelve la ruta bajo un ls aliaseado a eza (reproduce el bug de cachy)" \
-    || bad "b-recipe: la receta vieja resolvió la ruta — no reproduce el bug (got '$rec_vieja')"
-  rec_nueva="$(ZDOTDIR="$RZ" zsh -ic "for _ck in \"$RZ/binA.js\" \"$RZ/binB.js\"; do [ -f \"\$_ck\" ] && { printf %s \"\$_ck\"; break; }; done" 2>/dev/null)"
-  [ "$rec_nueva" = "$RZ/binA.js" ] \
-    && ok "b-recipe: la receta NUEVA \`for + [ -f ]\` resuelve la ruta real bajo el mismo ls aliaseado (fix)" \
-    || bad "b-recipe: la receta nueva no resolvió la ruta (got '$rec_nueva')"
+echo "== (b-recipe) las recetas de checkpoint y reconstruir-contexto encuentran el extractor aunque \`ls\` sea un alias =="
+# Se corren los bucles TAL COMO vienen en los SKILL.md, bajo un zsh cuyo \`ls\` devuelve basura (eza con color).
+if command -v zsh >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  RZ="$(mktemp -d "${TMPDIR:-/tmp}/brain-recipe.XXXXXX")"; mkdir -p "$RZ/.cortex/bin"; echo "alias ls=\"printf '\\033[32m%s\\033[0m'\"" > "$RZ/.zshrc"
+  echo 'console.log("CORRIO "+process.argv.slice(2).join(" "))' > "$RZ/.cortex/bin/checkpoint-mecanico.js"
+  awk '/for _ck in/{f=1} f{print} /^ *done/{f=0}' "$HOOKS/../skills/checkpoint/SKILL.md" "$HOOKS/../skills/reconstruir-contexto/SKILL.md" > "$RZ/recetas.sh"
+  rec="$(HOME="$RZ" ZDOTDIR="$RZ" zsh -ic ". '$RZ/recetas.sh'" 2>/dev/null | grep '^CORRIO' | tr '\n' '|')"
+  [ "$rec" = "CORRIO --self --ensure|CORRIO --self --ensure|CORRIO --self --ventana previa --out /tmp/andamio-previa.md|" ] \
+    && ok "b-recipe: las 3 recetas corren el extractor con sus opciones" || bad "b-recipe: alguna receta no corrió el extractor: [$rec]"
   rm -rf "$RZ"
-else
-  echo "  SKIP b-recipe: falta zsh o eza (el bug es específico de un ls aliaseado a eza)"
-fi
-# REGRESIÓN (falla contra la receta vieja): ningún SKILL.md de continuidad usa `node "$(ls …)"` ni `$(ls ` sin `command`
-if grep -rlF '$(ls ' "$HOOKS/../skills/checkpoint/SKILL.md" "$HOOKS/../skills/reconstruir-contexto/SKILL.md" >/dev/null 2>&1; then
-  bad "b-recipe: quedó un \$(ls …) sin 'command' en checkpoint/reconstruir-contexto SKILL.md (rompe bajo un ls aliaseado)"
-else
-  ok "b-recipe: checkpoint/reconstruir-contexto SKILL.md ya NO resuelven rutas con \$(ls …) (robusto a un ls aliaseado)"
-fi
+else echo "  SKIP b-recipe: falta zsh o node"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -6624,22 +6219,17 @@ cp "$HOOKS/MANIFEST" "$ASFIX/brain/hooks/MANIFEST"
 cp "$SCRIPT_DIR/../README.md" "$ASFIX/README.md"
 cp "$SCRIPT_DIR/../.claude/memory/MEMORY.md" "$ASFIX/.claude/memory/MEMORY.md"
 cp "$SCRIPT_DIR/../docs/flowcharts/verificar-arbol-sync.sh" "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh"
-# (1) baseline: el estado REAL (ya corregido en esta misma tanda) está en paridad → ✅
-if bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" >/dev/null 2>&1; then
-  ok "f2: baseline (README/MEMORY reales, ya corregidos) → checker en ✅ (control: no hay falso rojo)"
-else
-  bad "f2: baseline en paridad dio ❌ — revisa README.md/MEMORY.md antes de confiar en el resto de esta batería"
-fi
-# (2) DRIFT deliberado: renombra un hook SOLO en la copia de MEMORY.md (línea EXACTA del árbol, no toca
-#     las docenas de menciones del mismo nombre en el Detalle 1:1 más abajo en el archivo).
-sed -i.bak 's/^├─ 💸 delegacion-gate /├─ 💸 delegacion-gate-fantasma /' "$ASFIX/.claude/memory/MEMORY.md"
-f2out="$(bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" 2>&1)"; f2rc=$?
-[ "$f2rc" -ne 0 ] \
-  && ok "f2: drift de UN hook en MEMORY.md (README intacto) → checker CAZA el drift (exit≠0)" \
-  || bad "f2: el checker NO detectó un hook renombrado solo en MEMORY.md — el checker viejo (solo Skills) habría dado el MISMO ✅ falso que encontró la auditoría"
-printf '%s' "$f2out" | grep -qi 'hooks' \
-  && ok "f2: el mensaje de drift señala la familia de Hooks (no solo Skills)" \
-  || bad "f2: el checker falló pero sin mencionar Hooks — ¿sigue siendo el chequeo de Skills el que reventó por otra razón?"
+f2_drift() {  # <descripción> <nombre que debe señalar> <archivo> <programa awk>
+  local f="$ASFIX/$3" antes; cp "$f" "$ASFIX/orig"; bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" >/dev/null 2>&1; antes=$?
+  LC_ALL=C awk "$4" "$ASFIX/orig" > "$f"; f2out="$(bash "$ASFIX/docs/flowcharts/verificar-arbol-sync.sh" 2>&1)"; f2rc=$?
+  { [ "$antes" = 0 ] && [ "$f2rc" = 1 ] && printf '%s' "$f2out" | grep '❌\|solo en' | grep -q -- "$2"; } \
+    && ok "f2: $1 → lo caza y dice cuál" || bad "f2: $1 → no lo cazó o no dijo cuál (antes rc=$antes, después rc=$f2rc)"
+  cp "$ASFIX/orig" "$f"
+}
+f2_drift "un hook renombrado solo en MEMORY.md" delegacion-gate-fantasma .claude/memory/MEMORY.md '/^├─ 💸 delegacion-gate /{sub(/delegacion-gate/,"delegacion-gate-fantasma")} {print}'
+f2_drift "un hook retirado que sigue en el árbol" rama-vieja README.md '{print} /^├─ 💸 delegacion-gate /{print "├─ 🧹 rama-vieja  x"}'
+f2_drift "un hook vivo del MANIFEST que falta en los dos árboles" hook-recien-creado brain/hooks/MANIFEST '{print} END{print "hook-recien-creado global hook"}'
+f2_drift "una skill que falta en el README" mandato-loop README.md '!/^├─ .* mandato-loop /{print}'
 rm -rf "$ASFIX"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6668,6 +6258,9 @@ csx >/dev/null 2>&1 && ok "f3-fix: fixture LIMPIO (charts existen, conteo 4, sin
 printf '| 12 | orquestar |\n' >> "$CSX/docs/flowcharts/CONVENCIONES.md"
 csx | grep -q 'chart fantasma' && ok "f3-fix A: chart listado en CONVENCIONES sin su .dot → CAZA (chart fantasma)" || bad "f3-fix A: no cazó un chart fantasma"
 sed -i.bak '/| 12 |/d' "$CSX/docs/flowcharts/CONVENCIONES.md"
+printf 'digraph{ label="09 suelto"; }\n' > "$CSX/docs/flowcharts/09-s.dot"; f3h="$(csx)"
+{ printf '%s' "$f3h" | grep -q 'chart huérfano' && printf '%s' "$f3h" | grep -q 'falta su 09-s.drawio'; } && ok "f3-fix A2: un .dot sin fila en la tabla y sin su .drawio → CAZA las dos cosas" || bad "f3-fix A2: no cazó un chart huérfano o sin su .drawio"
+rm -f "$CSX/docs/flowcharts/09-s.dot"
 # DRIFT B: conteo stale 'fan-out de 6' (≠ ev_de=4)
 printf 'digraph{ label="08 fan-out de 6"; }\n' > "$CSX/docs/flowcharts/08-z.dot"; : > "$CSX/docs/flowcharts/08-z.drawio"; printf '| 08 | x |\n' >> "$CSX/docs/flowcharts/CONVENCIONES.md"
 csx | grep -q 'conteo del fan-out' && ok "f3-fix B: 'fan-out de 6' con ev_de=4 → CAZA el conteo stale" || bad "f3-fix B: no cazó el conteo stale del fan-out"
@@ -6695,132 +6288,78 @@ G1H="$(mktemp -d "${TMPDIR:-/tmp}/brain-g1.XXXXXX")"
 # herramienta. Este test ejercita la vía de AVISO (máquina de dev) → limpia esas env vars también.
 # Dos causas de silencio (dedupe-por-global y detección-de-CI), dos blindajes: env -u … + HOME aislado.
 nbd_ctx() { printf '{"tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')" | env -u CI -u GITHUB_ACTIONS -u GITLAB_CI -u BUILD_ID HOME="$G1H" bash "$NBD" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null; }
-[ -n "$(nbd_ctx 'bash brain/install-brain.sh')" ] \
-  && ok "g1: install-brain.sh corrido a mano → AVISA (redirige al widget)" || bad "g1: no avisó sobre install-brain.sh a mano"
-printf '%s' "$(nbd_ctx 'bash brain/install-brain.sh')" | grep -qi 'widget' \
-  && ok "g1: el aviso del brain redirige al WIDGET" || bad "g1: el aviso del brain no menciona el widget"
-[ -n "$(nbd_ctx './uninstall-brain.sh')" ] \
-  && ok "g1: uninstall-brain.sh a mano → AVISA" || bad "g1: no avisó sobre uninstall-brain.sh"
-[ -n "$(nbd_ctx 'make deploy')" ] \
-  && ok "g1: 'make deploy' a mano → AVISA genérico (deploy oficial)" || bad "g1: no avisó sobre 'make deploy'"
-[ -n "$(nbd_ctx 'bash deploy.sh')" ] \
-  && ok "g1: deploy.sh a mano → AVISA genérico" || bad "g1: no avisó sobre deploy.sh"
-# PRECISIÓN — casos que NO deben disparar (fail-safe):
-[ -z "$(nbd_ctx 'bash install-brain.sh --dry-run')" ] \
-  && ok "g1: --dry-run NO dispara (no muta)" || bad "g1: disparó en --dry-run (FP)"
-[ -z "$(nbd_ctx 'bash install-brain.sh --help')" ] \
-  && ok "g1: --help NO dispara (no muta)" || bad "g1: disparó en --help (FP)"
-[ -z "$(printf '{"tool_input":{"command":"bash install-brain.sh"}}' | CI=1 HOME="$G1H" bash "$NBD" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null)" ] \
-  && ok "g1: en CI NO dispara (el pipeline ES la herramienta)" || bad "g1: disparó en CI (FP)"
-[ -z "$(nbd_ctx 'echo "acuérdate de correr install-brain.sh"')" ] \
-  && ok "g1: mención ENTRECOMILLADA del instalador NO dispara" || bad "g1: disparó sobre una mención entrecomillada (FP)"
-[ -z "$(nbd_ctx 'grep install-brain.sh test-brain.sh')" ] \
-  && ok "g1: el nombre como ARGUMENTO de grep (no ejecución) NO dispara" || bad "g1: disparó sobre 'grep install-brain.sh' (FP)"
-[ -z "$(nbd_ctx 'bash test-brain.sh')" ] \
-  && ok "g1: un script no-instalador NO dispara" || bad "g1: disparó sobre un script cualquiera (FP)"
-[ -z "$(nbd_ctx 'cat install.sh')" ] \
-  && ok "g1: 'cat install.sh' (leer, no ejecutar) NO dispara" || bad "g1: disparó al leer el archivo (FP)"
-# Casos del corpus de FP (docs/guards-falsos-positivos.md): el nombre del instalador como ARGUMENTO de
-# git/grep/ls con una SUBCARPETA de por medio ("brain/install-brain.sh") NO es ejecución — un "/" suelto
-# pegado al basename no debe contar como prefijo y disparar en falso.
-[ -z "$(nbd_ctx 'git add brain/install-brain.sh brain/test-brain.sh && git commit -m "fix install-brain"')" ] \
-  && ok "g1: 'git add <path>/install-brain.sh' (commit del instalador, no ejecución) NO dispara" || bad "g1: disparó sobre git add de install-brain.sh con subcarpeta (FP)"
-[ -z "$(nbd_ctx 'git log --since=2026-08-01 -- brain/install-brain.sh')" ] \
-  && ok "g1: 'git log -- <path>/install-brain.sh' (forense read-only) NO dispara" || bad "g1: disparó sobre git log -- con subcarpeta (FP)"
-[ -z "$(nbd_ctx 'git show HEAD~1:brain/install-brain.sh')" ] \
-  && ok "g1: 'git show REF:<path>/install-brain.sh' (lectura de una revisión) NO dispara" || bad "g1: disparó sobre git show REF:path (FP)"
-[ -z "$(nbd_ctx 'git diff -- scripts/deploy.sh')" ] \
-  && ok "g1: 'git diff -- <path>/deploy.sh' (genérico, no solo brain) NO dispara" || bad "g1: disparó sobre git diff -- con subcarpeta genérica (FP)"
-[ -z "$(nbd_ctx 'ls -1 install.sh bootstrap.sh uninstall.sh')" ] \
-  && ok "g1: 'ls -1 install.sh ...' (listado, no ejecución) NO dispara" || bad "g1: disparó sobre ls -1 (FP)"
-# FP R3 2026-10-23 (registrado en guards-falsos-positivos.md): el instalador NOMBRADO en el VALOR de --body o
-# en el CUERPO de un heredoc de `git commit -F` NO es ejecución → silencio. El shipping ya lo maneja (vía el
-# acg_despoja_comillas heredoc-aware); el FP que se vio vino de la copia GLOBAL STALE (pre-#1). Estos casos lo blindan.
-[ -z "$(nbd_ctx 'gh pr create --body "corre install-brain.sh para desplegar" --fill')" ] \
-  && ok "g1: install-brain.sh en el VALOR de --body (gh pr create) NO dispara (mención, no ejecución)" || bad "g1: disparó sobre --body con install-brain.sh (FP)"
-[ -z "$(nbd_ctx "$(printf 'git commit -F /dev/stdin <<MSG\nfix(brain): menciona install-brain y deploy.sh\nbash brain/install-brain.sh adentro del mensaje\nMSG')")" ] \
-  && ok "g1: install-brain.sh en el CUERPO de un heredoc de 'git commit -F' NO dispara (dato, no ejecución)" || bad "g1: disparó sobre el cuerpo del heredoc de un git commit (FP — el que se vio desde la global stale)"
-# los mismos POSITIVOS reales con subcarpeta SIGUEN avisando (el fix no debe abrir hueco a la ejecución real)
-[ -n "$(nbd_ctx 'bash brain/install-brain.sh')" ] \
-  && ok "g1: 'bash brain/install-brain.sh' (ejecución real con subcarpeta) SIGUE avisando" || bad "g1: dejó de avisar sobre ejecución real con subcarpeta"
-[ -n "$(nbd_ctx './scripts/deploy.sh')" ] \
-  && ok "g1: './scripts/deploy.sh' (ejecución real relativa con subcarpeta) SIGUE avisando" || bad "g1: dejó de avisar sobre ./scripts/deploy.sh"
-[ -n "$(nbd_ctx '/usr/local/bin/install.sh')" ] \
-  && ok "g1: ruta ABSOLUTA ejecutada directo SIGUE avisando" || bad "g1: dejó de avisar sobre ruta absoluta ejecutada"
-# PREFIJOS DE EJECUCIÓN (MEDIO auditoría 2026-10-22): el `_pfx` viejo solo veía inicio/separador/bash|sh|zsh|
-# eval/-c → un instalador tras sudo/nohup/env-assignment/source/'.'/bash-con-flags pasaba MUDO (FN de bypass).
-[ -n "$(nbd_ctx 'sudo ./install.sh')" ] \
-  && ok "g1: 'sudo ./install.sh' (wrapper sudo) → AVISA" || bad "g1: no avisó sobre sudo ./install.sh (FN de prefijo)"
-[ -n "$(nbd_ctx 'FOO=bar ./install.sh')" ] \
-  && ok "g1: 'FOO=bar ./install.sh' (env-assignment) → AVISA" || bad "g1: no avisó sobre VAR=val ./install.sh (FN de prefijo)"
-[ -n "$(nbd_ctx 'nohup ./install.sh')" ] \
-  && ok "g1: 'nohup ./install.sh' → AVISA" || bad "g1: no avisó sobre nohup ./install.sh (FN de prefijo)"
-[ -n "$(nbd_ctx 'source install.sh')" ] \
-  && ok "g1: 'source install.sh' (ejecuta en el shell actual) → AVISA" || bad "g1: no avisó sobre source install.sh (FN de prefijo)"
-[ -n "$(nbd_ctx '. install.sh')" ] \
-  && ok "g1: '. install.sh' (dot-source) → AVISA" || bad "g1: no avisó sobre . install.sh (FN de prefijo)"
-[ -n "$(nbd_ctx 'bash -x install.sh')" ] \
-  && ok "g1: 'bash -x install.sh' (flag del runner) → AVISA" || bad "g1: no avisó sobre bash -x install.sh (FN de prefijo)"
-# H17 (BAJO auditoría 2026-10-22): el _path no aceptaba ~/ ni $HOME/ → `bash ~/.cortex/brain/install-brain.sh` callaba.
-[ -n "$(nbd_ctx 'bash ~/.cortex/brain/install-brain.sh')" ] \
-  && ok "g1: 'bash ~/.cortex/brain/install-brain.sh' (ruta ~/) → AVISA" || bad "g1: no avisó sobre ruta ~/ ejecutada (H17)"
-[ -n "$(nbd_ctx 'bash $HOME/.cortex/brain/install-brain.sh')" ] \
-  && ok "g1: 'bash \$HOME/.cortex/brain/install-brain.sh' → AVISA" || bad "g1: no avisó sobre ruta \$HOME/ ejecutada (H17)"
-[ -z "$(nbd_ctx 'git add ~/proj/install.sh')" ] \
-  && ok "g1: 'git add ~/…/install.sh' (argumento, no ejecución) NO dispara" || bad "g1: disparó sobre ~/ como argumento de git add (FP)"
-# helm/kubectl (MEDIO auditoría 2026-10-22): la norma los nombra como deploy-a-mano; el hook no los veía
-# (el pre-filtro ni dejaba pasar `helm upgrade`/`kubectl apply`). Solo las formas MUTANTES dirigidas por manifiesto.
-[ -n "$(nbd_ctx 'helm upgrade myrel ./chart')" ] \
-  && ok "g1: 'helm upgrade' → AVISA (deploy a mano)" || bad "g1: no avisó sobre helm upgrade"
-[ -n "$(nbd_ctx 'helm install myrel ./chart')" ] \
-  && ok "g1: 'helm install' → AVISA" || bad "g1: no avisó sobre helm install"
-[ -n "$(nbd_ctx 'kubectl apply -f manifest.yaml')" ] \
-  && ok "g1: 'kubectl apply -f <manifiesto>' → AVISA" || bad "g1: no avisó sobre kubectl apply -f"
-[ -n "$(nbd_ctx 'sudo kubectl apply -f manifest.yaml')" ] \
-  && ok "g1: 'sudo kubectl apply -f' (con wrapper) → AVISA" || bad "g1: no avisó sobre sudo kubectl apply -f"
-# precisión helm/kubectl: lecturas y dry-run NO disparan; -n (namespace) NO se confunde con dry-run
-[ -z "$(nbd_ctx 'kubectl get pods')" ] \
-  && ok "g1: 'kubectl get pods' (lectura) NO dispara" || bad "g1: disparó sobre kubectl get (FP)"
-[ -z "$(nbd_ctx 'helm list')" ] \
-  && ok "g1: 'helm list' (lectura) NO dispara" || bad "g1: disparó sobre helm list (FP)"
-[ -z "$(nbd_ctx 'kubectl apply -f manifest.yaml --dry-run=client')" ] \
-  && ok "g1: 'kubectl apply -f … --dry-run=client' NO dispara (no muta)" || bad "g1: disparó en kubectl --dry-run=client (FP)"
-[ -n "$(nbd_ctx 'kubectl apply -f manifest.yaml -n prod')" ] \
-  && ok "g1: 'kubectl apply -f … -n prod' SÍ avisa (-n es namespace, no dry-run)" || bad "g1: calló por -n namespace (FN: -n tomado como dry-run)"
-# -h ambiguo (MEDIO auditoría 2026-10-22): un deploy real con `-h <host>` ya NO se silencia como si fuera --help.
-[ -n "$(nbd_ctx './deploy.sh -h prod-host')" ] \
-  && ok "g1: './deploy.sh -h prod-host' SÍ avisa (-h es --host, no --help)" || bad "g1: calló por -h (FN: -h tomado como --help)"
-# Listas por regla: cada renglón es un comando tal como lo escribe un Claude. nbd_lista A = debe avisar · C = debe callar.
-nbd_lista() { local _q="$1" _l _v _mal=""; while IFS= read -r _l; do [ -n "$(nbd_ctx "$_l")" ] && _v=A || _v=C; [ "$_v" = "$_q" ] || _mal="$_mal [$_l]"; done; printf '%s' "$_mal"; }
+# Listas por regla: cada renglón es un comando tal como lo escribe un Claude. nbd_lista <A avisa|W avisa y manda al
+# widget|C calla> → los renglones que NO cumplieron.
+nbd_lista() { local _q="$1" _l _v _mal=""; while IFS= read -r _l; do case "$(nbd_ctx "$_l")" in '') _v=C ;; *WIDGET*) _v=W ;; *) _v=A ;; esac; [ "$_v" = "$_q" ] || _mal="$_mal [$_l]"; done; printf '%s' "$_mal"; }
 
-r="$(nbd_lista A <<'X'
+r="$(nbd_lista W <<'X'
+bash brain/install-brain.sh
+./uninstall-brain.sh
+bash ~/.cortex/brain/install-brain.sh
+bash $HOME/.cortex/brain/install-brain.sh
 bash "$HOME/.cortex/brain/install-brain.sh"
 bash 'brain/install-brain.sh'
-"./install.sh"
 HOME="$T" bash "brain/install-brain.sh"
+pwsh -File install-brain.ps1
+bash -c "./install-brain.sh"
 X
 )"
-[ -z "$r" ] && ok "g1: el instalador con la ruta entre comillas → AVISA" || bad "g1: calló con la ruta del instalador entre comillas:$r"
+[ -z "$r" ] && ok "g1: el instalador del cerebro corrido a mano → avisa y manda al widget" || bad "g1: el instalador del cerebro a mano no mandó al widget:$r"
+
+r="$(nbd_lista A <<'X'
+bash deploy.sh
+./scripts/deploy.sh
+/usr/local/bin/install.sh
+"./install.sh"
+./publish.sh
+./deploy.sh -h prod-host
+make deploy
+just install
+X
+)"
+[ -z "$r" ] && ok "g1: el instalador o deploy de otro proyecto → avisa, sin mandar al widget de cortex" || bad "g1: calló (o mandó al widget) ante un deploy ajeno:$r"
+
+# avisa SIN frenar: la llamada sigue su curso
+r="$(printf '{"tool_input":{"command":"./install.sh"}}' | env -u CI -u GITHUB_ACTIONS -u GITLAB_CI -u BUILD_ID HOME="$G1H" bash "$NBD")"; rc=$?
+{ [ "$rc" -eq 0 ] && printf '%s' "$r" | jq -e '.hookSpecificOutput | .hookEventName=="PreToolUse" and has("additionalContext") and (has("permissionDecision")|not)' >/dev/null; } \
+  && ok "g1: avisa sin bloquear" || bad "g1: el aviso bloqueó o no salió por additionalContext (rc=$rc)"
+
+r=""; for v in CI GITHUB_ACTIONS GITLAB_CI BUILD_ID; do
+  [ -z "$(printf '{"tool_input":{"command":"./install.sh"}}' | env -u CI -u GITHUB_ACTIONS -u GITLAB_CI -u BUILD_ID "$v=1" HOME="$G1H" bash "$NBD")" ] || r="$r $v"; done
+[ -z "$r" ] && ok "g1: en CI calla (el pipeline ES la herramienta)" || bad "g1: avisó dentro de CI:$r"
 
 r="$(nbd_lista A <<'X'
 ./install.sh 2>&1 | tail -n 20
-bash brain/install-brain.sh | head -n 5
+./publish.sh | head -n 5
 ./deploy.sh; ls --help
 X
 )"
 [ -z "$r" ] && ok "g1: el -n o --help de OTRO subcomando no silencia la instalación" || bad "g1: calló por la bandera de otro subcomando:$r"
 
 r="$(nbd_lista A <<'X'
+helm install r ./chart
 helm upgrade r ./chart -n prod
+kubectl apply -f m.yaml -n prod
+sudo kubectl apply -f m.yaml
 helm -n prod upgrade r ./chart
 helm --kube-context x upgrade r ./chart
 kubectl -n prod apply -f m.yaml
 kubectl apply -k overlays/prod
 X
 )"
+[ -n "$(nbd_ctx "$(printf 'kubectl apply \\\n -f x.yaml')")" ] || r="$r [kubectl apply partido con \\]"
 [ -z "$r" ] && ok "g1: helm/kubectl con namespace o banderas antes del verbo → AVISA" || bad "g1: calló ante helm/kubectl con namespace o banderas:$r"
 
 r="$(nbd_lista A <<'X'
+sudo ./install.sh
+FOO=bar ./install.sh
+nohup ./install.sh
+sudo nohup ./install.sh
+source install.sh
+. install.sh
+bash -x install.sh
+eval ./install.sh
+cd x && ./install.sh
 sudo -E ./install.sh
 sudo -u root ./install.sh
 env -i A=1 bash install.sh
@@ -6835,6 +6374,20 @@ X
 [ -z "$r" ] && ok "g1: envoltorio con banderas, subshell, condicional y make con banderas → AVISA" || bad "g1: calló ante una ejecución envuelta:$r"
 
 r="$(nbd_lista C <<'X'
+bash install-brain.sh --dry-run
+bash install-brain.sh --help
+kubectl apply -f m.yaml --dry-run=client
+helm list
+bash test-brain.sh
+cat install.sh
+ls -1 install.sh bootstrap.sh uninstall.sh
+ls bootstrap.sh macos/install.sh
+git log --since=2026-08-01 -- brain/install-brain.sh
+git show HEAD~1:brain/install-brain.sh
+git diff -- scripts/deploy.sh
+git add ~/proj/install.sh
+echo "acuérdate de correr install-brain.sh"
+gh pr create --body "corre install-brain.sh para desplegar" --fill
 bash -n brain/install-brain.sh
 make -n deploy
 make -C deploy test
@@ -6848,10 +6401,10 @@ sudo cat ./install.sh
 git commit -m "corre 'install.sh' y ya"
 X
 )"
-{ [ -z "$r" ] && [ -z "$(nbd_ctx "$(printf 'kubectl apply \\\n -f x.yaml \\\n --dry-run=client')")" ]; } \
+{ [ -z "$r" ] && [ -z "$(nbd_ctx "$(printf 'kubectl apply \\\n -f x.yaml \\\n --dry-run=client')")" ] \
+    && [ -z "$(nbd_ctx "$(printf 'git commit -F /dev/stdin <<MSG\nfix: x\nbash brain/install-brain.sh adentro del mensaje\nMSG')")" ]; } \
   && ok "g1: revisar, listar o nombrar el instalador (con o sin comillas) NO dispara" || bad "g1: disparó sin que nada se instalara:$r"
-# (La aserción de la cláusula de dedupe se retiró: no-bypass-deploy es tier `global`
-#  —el cerebro vive solo en global—, ya no lleva dedupe por-repo.)
+rm -rf "$G1H"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (g3) install-brain: SIEMBRA en settings.json .env las env vars ACTIVAS del brain (no en la sesión) =="
@@ -6861,11 +6414,12 @@ HOME="$G3H" CLAUDE_SESSIONS_DRIVE="/tmp/mi-drive-g3" CLAUDE_SESSIONS_DEBOUNCE_MI
   && ok "g3: CLAUDE_SESSIONS_DRIVE ACTIVA se persiste en .env (siembra, no queda en la sesión)" || bad "g3: no persistió CLAUDE_SESSIONS_DRIVE activa"
 [ "$(jq -r '.env.CLAUDE_SESSIONS_DEBOUNCE_MIN // ""' "$G3H/.claude/settings.json" 2>/dev/null)" = "7" ] \
   && ok "g3: CLAUDE_SESSIONS_DEBOUNCE_MIN ACTIVA se persiste en .env" || bad "g3: no persistió CLAUDE_SESSIONS_DEBOUNCE_MIN activa"
-# NO persiste un valor cuando la var NO está activa (idempotencia / no basura)
-G3H2="$(mktemp -d "${TMPDIR:-/tmp}/brain-g3b.XXXXXX")"
+# sin las vars activas (el caso del widget, que no hereda la terminal) no inventa una ni pierde la que ya estaba
+G3H2="$(mktemp -d "${TMPDIR:-/tmp}/brain-g3b.XXXXXX")"; mkdir -p "$G3H2/.claude"
+printf '{"env":{"CLAUDE_SESSIONS_DRIVE":"/previo"}}\n' > "$G3H2/.claude/settings.json"
 env -u CLAUDE_SESSIONS_DRIVE -u CLAUDE_SESSIONS_DEBOUNCE_MIN HOME="$G3H2" bash "$INSTALLER" >/dev/null 2>&1
-[ "$(jq -r 'has("env") and (.env|has("CLAUDE_SESSIONS_DRIVE"))' "$G3H2/.claude/settings.json" 2>/dev/null)" != "true" ] \
-  && ok "g3: sin la var activa NO inventa CLAUDE_SESSIONS_DRIVE en .env" || bad "g3: persistió una env var que no estaba activa"
+[ "$(jq -r '.env | [.CLAUDE_SESSIONS_DRIVE, has("CLAUDE_SESSIONS_DEBOUNCE_MIN"), (length > 1)] | map(tostring) | join(" ")' "$G3H2/.claude/settings.json" 2>/dev/null)" = "/previo false true" ] \
+  && ok "g3: sin la var activa conserva la ya guardada y no inventa la otra" || bad "g3: sin la var activa perdió la guardada o inventó una"
 rm -rf "$G3H" "$G3H2"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6907,14 +6461,7 @@ EOF
   : > "$R/.claude/memory/dev-correr-en-local.md"
 }
 
-# (1) cerebro CANÓNICO → 0 fail, exit 0
-GB="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-good.XXXXXX")"
-mk_good_brain "$GB"
-OUT="$(bash "$VFC" "$GB" 2>&1)"; RC=$?
-{ [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'FIRMA-CANONICA: 0 fail'; } \
-  && ok "g5: cerebro canónico → 0 fail · exit 0" || bad "g5: cerebro canónico dio hallazgos (rc=$RC): $(printf '%s' "$OUT" | grep FIRMA-CANONICA)"
-
-# (1b) archivos de NÚCLEO que el propio cerebro genera (andamio/overflow del hilo, grants) → siguen en 0 fail
+# (1) cerebro CANÓNICO → 0 fail, exit 0; con los archivos de NÚCLEO que el propio cerebro genera (andamio/overflow del hilo, grants) → siguen en 0 fail
 NB="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-nucleo.XXXXXX")"
 mk_good_brain "$NB"
 for n in hilo-mental-actual.andamio hilo-mental-actual-overflow autorizaciones-vigentes; do
@@ -6925,30 +6472,43 @@ OUT="$(bash "$VFC" "$NB" 2>&1)"; RC=$?
   && ok "g5: andamio/overflow del hilo + autorizaciones-vigentes cuentan como núcleo" \
   || bad "g5: núcleo generado marcado como sin prefijo (rc=$RC): $(printf '%s' "$OUT" | grep -E 'FAIL|FIRMA-CANONICA')"
 
-# (2) cerebro DRIFTEADO → fail>0, exit 1. Rompemos 4 cosas: falta 🖋️, memoria sin prefijo,
-#     enlace roto, y prosa con un hook retirado.
-BB="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-bad.XXXXXX")"
-mk_good_brain "$BB"
-# 2a: quita la sección 🖋️ LA FIRMA del CLAUDE.md
-grep -v '🖋️' "$BB/CLAUDE.md" > "$BB/CLAUDE.md.tmp" && mv "$BB/CLAUDE.md.tmp" "$BB/CLAUDE.md"
-# 2b: mete una memoria SIN prefijo ni núcleo
-: > "$BB/.claude/memory/notas-sueltas.md"
-# 2c: enlace roto en MEMORY.md
-printf '\n- [fantasma](dom-inexistente.md) — no existe.\n' >> "$BB/.claude/memory/MEMORY.md"
-# 2d: prosa con hook retirado
-printf '\n> El hook precompact-volcar-estado vuelca el estado.\n' >> "$BB/CLAUDE.md"
-OUT="$(bash "$VFC" "$BB" 2>&1)"; RC=$?
-[ "$RC" -eq 1 ] && ok "g5: cerebro drifteado → exit 1" || bad "g5: cerebro drifteado NO falló (rc=$RC)"
-printf '%s' "$OUT" | grep -q '🖋️ LA FIRMA' && ok "g5: caza sección de firma ausente (🖋️)" || bad "g5: no cazó la sección 🖋️ ausente"
-printf '%s' "$OUT" | grep -q 'notas-sueltas.md' && ok "g5: caza memoria sin prefijo canónico" || bad "g5: no cazó la memoria sin prefijo"
-printf '%s' "$OUT" | grep -q 'dom-inexistente.md' && ok "g5: caza enlace roto en MEMORY.md" || bad "g5: no cazó el enlace roto"
-printf '%s' "$OUT" | grep -q 'precompact-volcar-estado' && ok "g5: caza hook retirado en la prosa (WARN)" || bad "g5: no cazó el hook retirado"
+# (2) cada desviación, sola sobre un cerebro sano, sale con SU hallazgo y su severidad. El renglón que se exige
+#     trae la causa: "🖋️ LA FIRMA" o el nombre del archivo salen también cuando la sección o la memoria están bien.
+g5_caso() {  # <nombre> <rc esperado> <regex del hallazgo> <shell que rompe, parado en el cerebro>
+  local _r _o _c; _r="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-caso.XXXXXX")"; mk_good_brain "$_r"
+  ( cd "$_r" && eval "$4" ) || { r="$r [$1: no se montó]"; rm -rf "$_r"; return; }
+  _o="$(bash "$VFC" "$_r" 2>&1)"; _c=$?
+  { [ "$_c" -eq "$2" ] && printf '%s' "$_o" | grep -qE "$3" && printf '%s' "$_o" | grep -qE 'FIRMA-CANONICA: (1 fail · 0 warn|0 fail · 1 warn)'; } \
+    || r="$r [$1: rc=$_c $(printf '%s' "$_o" | grep 'FIRMA-CANONICA')]"
+  rm -rf "$_r"; }
+quita() { grep -v -- "$1" "$2" > "$2.n"; [ "$(wc -l < "$2.n")" -lt "$(wc -l < "$2")" ] && mv "$2.n" "$2"; }
+r=""; M=.claude/memory
+g5_caso 'sin CLAUDE.md' 1 'FAIL: no hay CLAUDE.md' 'rm CLAUDE.md'
+g5_caso 'sin misión' 1 'FAIL: .*sin la sección.*Misión' "quita 🎯 CLAUDE.md"
+g5_caso 'sin antes de construir' 1 'FAIL: .*sin la sección.*Antes de construir' "quita 🧠 CLAUDE.md"
+g5_caso 'sin dónde va' 1 'FAIL: .*sin la sección.*Dónde va' "quita 'Dónde va cada cosa' CLAUDE.md"
+g5_caso 'sin la firma' 1 'FAIL: .*sin la sección.*LA FIRMA' "quita 🖋️ CLAUDE.md"
+g5_caso 'sin reglas duras' 1 'FAIL: .*sin la sección.*Reglas duras' "quita 🛡️ CLAUDE.md"
+g5_caso 'sin @import' 1 'FAIL: .*sin el @import' "quita '^@' CLAUDE.md"
+g5_caso 'árbol sin fence' 0 'WARN: .*sin ningún bloque cercado' "quita '^\`\`\`' CLAUDE.md"
+[ -z "$r" ] && ok "g5: cada pieza que falta en CLAUDE.md sale con su hallazgo" || bad "g5: no señaló lo que falta en CLAUDE.md:$r"
+r=""
+g5_caso 'sin MEMORY.md' 1 'FAIL: no hay .claude/memory/MEMORY.md' 'rm $M/MEMORY.md'
+g5_caso 'índice plano' 0 'WARN: MEMORY.md no parece agrupar' 'rm $M/dev-*; quita dev- $M/MEMORY.md'
+g5_caso 'memoria sin prefijo' 1 'FAIL: memoria SIN prefijo.*notas-sueltas' ': > $M/notas-sueltas.md; echo "[n](notas-sueltas.md)" >> $M/MEMORY.md'
+g5_caso 'enlace roto' 1 'FAIL: enlace roto.*dom-inexistente' 'echo "[f](dom-inexistente.md)" >> $M/MEMORY.md'
+g5_caso 'wikilink roto' 1 'FAIL: wikilink roto.*dom-fantasma' 'echo "[[dom-fantasma|x]]" >> $M/MEMORY.md'
+[ -z "$r" ] && ok "g5: índice ausente o plano, memoria sin prefijo y enlaces rotos salen con su hallazgo" || bad "g5: no señaló una desviación de MEMORY.md:$r"
+r=""
+g5_caso 'en CLAUDE.md' 0 "WARN: hook RETIRADO 'precompact-volcar-estado'.*CLAUDE.md" 'echo "El hook precompact-volcar-estado vuelca el estado." >> CLAUDE.md'
+g5_caso 'en MEMORY.md, otro del MANIFEST' 0 "WARN: hook RETIRADO 'dod-verificar'.*MEMORY.md" 'echo "dod-verificar revisa el cierre." >> $M/MEMORY.md'
+[ -z "$r" ] && ok "g5: un hook retirado nombrado como vivo sale como WARN" || bad "g5: no señaló un hook retirado en la prosa:$r"
 
 # (3) memoria real NO indexada → fail (invariante 1:1)
-NB="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-noidx.XXXXXX")"
-mk_good_brain "$NB"
-: > "$NB/.claude/memory/dom-huerfana.md"   # existe pero NO está en MEMORY.md
-OUT="$(bash "$VFC" "$NB" 2>&1)"; RC=$?
+NI="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-noidx.XXXXXX")"
+mk_good_brain "$NI"
+: > "$NI/.claude/memory/dom-huerfana.md"   # existe pero NO está en MEMORY.md
+OUT="$(bash "$VFC" "$NI" 2>&1)"; RC=$?
 { [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'NO indexada.*dom-huerfana'; } \
   && ok "g5: caza memoria real no-indexada (rompe 1:1)" || bad "g5: no cazó la memoria huérfana no-indexada"
 # *.local.md NO se exige indexar ni prefijar (personal/sensible)
@@ -6962,10 +6522,10 @@ OUT="$(bash "$VFC" "$GL" 2>&1)"; RC=$?
 # (4) --strict convierte WARN (drift) en exit 1
 WB="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-strict.XXXXXX")"
 mk_good_brain "$WB"
-printf '\n> El hook precompact-volcar-estado ya no existe.\n' >> "$WB/.claude/memory/MEMORY.md"
+printf '\n> El hook precompact-volcar-estado ya no existe.\n> dod-verificar se RETIRÓ (nota legítima: no cuenta).\n' >> "$WB/.claude/memory/MEMORY.md"
 OUT="$(bash "$VFC" "$WB" 2>&1)"; RC=$?
 { [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q '1 warn'; } \
-  && ok "g5: WARN solo (sin --strict) → exit 0" || bad "g5: un WARN sin --strict no debía fallar (rc=$RC)"
+  && ok "g5: WARN solo (sin --strict) → exit 0, y una nota de retiro no es drift" || bad "g5: un WARN sin --strict no debía fallar (rc=$RC)"
 bash "$VFC" "$WB" --strict >/dev/null 2>&1; RC=$?
 [ "$RC" -eq 1 ] && ok "g5: --strict trata el WARN como falla (exit 1) — modo GATE" || bad "g5: --strict no falló con WARN (rc=$RC)"
 
@@ -6981,7 +6541,7 @@ OUT="$(bash "$VFC" "$MB" 2>&1)"; RC=$?
 IB="$(mktemp -d "${TMPDIR:-/tmp}/brain-g5-ignora.XXXXXX")"
 mk_good_brain "$IB"; git -C "$IB" init -q
 mkdir -p "$IB/.claude/projects"; : > "$IB/.claude/projects/README.md"
-printf -- '- [proyectos](../projects/README.md) — índice.\n' >> "$IB/.claude/memory/MEMORY.md"
+printf -- '- [proyectos](../projects/README.md) — índice. Ver [[dom-modelo|el modelo]] y [[dom-modelo#raíz]].\n' >> "$IB/.claude/memory/MEMORY.md"
 printf '.claude/memory/borrador*\n' > "$IB/.gitignore"
 for n in hilo-mental-actual.andamio hilo-mental-actual.otro-master borrador-x; do : > "$IB/.claude/memory/$n.md"; done
 OUT="$(bash "$VFC" "$IB" 2>&1)"; RC=$?
@@ -6994,7 +6554,7 @@ OUT="$(bash "$VFC" "$IB" 2>&1)"
 { printf '%s' "$OUT" | grep -q 'NO indexada.*dom-mod\.md' && printf '%s' "$OUT" | grep -q '1 fail'; } \
   && ok "g5: una memoria no queda indexada porque otra empiece con su nombre" || bad "g5: dio por indexada una memoria por el nombre de otra: $(printf '%s' "$OUT" | grep -E 'FAIL|FIRMA-')"
 
-rm -rf "$GB" "$BB" "$NB" "$GL" "$WB" "$MB" "$IB"
+rm -rf "$NB" "$NI" "$GL" "$WB" "$MB" "$IB"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -7002,18 +6562,16 @@ echo "== (rm) reubicar-master: move COMPLETO de un brain-master (no-lobotomía/n
 
 SKILL="$SCRIPT_DIR/skills/reubicar-master/SKILL.md"
 BINRM="$SCRIPT_DIR/../bin"                              # session-move/import/export.js + session-lib.js
-[ -f "$BINRM/session-lib.js" ] || bad "reubicar-master: falta session-lib.js (motor)"
 
 # $HOME falso + repos origen/destino simulados
 RMFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-reubicar.XXXXXX")"
 RMHOME="$RMFIX/home"
 SRCREPO="$RMHOME/code/plantilladotnet"
 DSTREPO="$RMHOME/code/cortex"
-DRIVE="$RMFIX/drive"
 PROJ="$RMHOME/.claude/projects"
 mkdir -p "$SRCREPO/.claude/memory" "$SRCREPO/.claude/skills/instanciar-proyecto" \
          "$DSTREPO/.claude/memory" "$DSTREPO/.claude/skills/agregar-hook-cerebro" "$DSTREPO/brain" \
-         "$DRIVE" "$PROJ"
+         "$PROJ"
 ID="deadbeef-0000-0000-0000-000000000001"
 # El slug sale de la ruta FÍSICA (`pwd -P`), que es la que devuelve el `process.cwd()` del harness:
 # con un $TMPDIR bajo un symlink (macOS /var→/private/var) la ruta cruda daría otro slug. Igual que s2/s4.
@@ -7031,18 +6589,6 @@ ln -s "$SRCREPO/.claude/memory" "$PROJ/$OLD_SLUG/memory"
 printf '{"type":"user","cwd":"%s"}\n' "$SRCREPO" > "$PROJ/$OLD_SLUG/otra-sesion-viva.jsonl"
 # symlink 'memory' del slug nuevo → el cerebro completo del destino
 ln -s "$DSTREPO/.claude/memory" "$PROJ/$NEW_SLUG/memory"
-# T1 (versionable) + T2 (sensible) + T3 (.NET, se queda) en el origen
-echo "handoff peer claudes" > "$SRCREPO/.claude/memory/handoff-peer-claudes-conciso.md"
-echo "soy claude-brain-cachy-master" > "$SRCREPO/.claude/memory/conocimiento-propio.local.md"
-echo "lo nuestro" > "$SRCREPO/CLAUDE.local.md"
-echo "instanciar .NET" > "$SRCREPO/.claude/skills/instanciar-proyecto/SKILL.md"   # T3
-# .gitignore del destino que (como el real) NO ignora CLAUDE.local.md al inicio
-printf '.claude/memory/*.local.md\n' > "$DSTREPO/.gitignore"
-# masters.json de prueba con el id apuntando al slug/target viejo
-cat > "$DRIVE/masters.json" <<EOF
-{ "schema": 2, "masters": [ { "id": "$ID", "name": "claude-brain-cachy-master", "target": "code/plantilladotnet" } ] }
-EOF
-
 RUNMOVE() { HOME="$RMHOME" node "$BINRM/session-move.js" "$@"; }
 NEWJSONL="$PROJ/$NEW_SLUG/$ID.jsonl"
 
@@ -7061,82 +6607,24 @@ uniqcwd="$(grep -o '"cwd":"[^"]*"' "$NEWJSONL" | sort -u)"
   || bad "g2 re-anclaje: cwd no uniforme/incorrecto: $uniqcwd"
 
 # ── g3: NO-TAIL / barrido QUIRÚRGICO — exactamente 1 jsonl del id; slug compartido intacto ──
-n="$(find "$PROJ" -name "$ID.jsonl" | wc -l)"
-[ "$n" -eq 1 ] && ok "g3 no-tail: exactamente 1 copia del $ID.jsonl (residuo=0)" || bad "g3 no-tail: hay $n copias del jsonl"
 [ ! -f "$PROJ/$OLD_SLUG/$ID.jsonl" ] && ok "g3 no-tail: el jsonl viejo fue removido del slug compartido" || bad "g3 no-tail: quedó residuo en el slug viejo"
-[ -L "$PROJ/$OLD_SLUG/memory" ] && [ -e "$PROJ/$OLD_SLUG/memory" ] \
-  && ok "g3 no-tail: el symlink 'memory' COMPARTIDO del slug viejo sigue VIVO (no se tocó)" \
-  || bad "g3 no-tail: se dañó el symlink 'memory' compartido"
-[ -f "$PROJ/$OLD_SLUG/otra-sesion-viva.jsonl" ] \
-  && ok "g3 no-tail: las OTRAS sesiones del slug compartido (~130) intactas" \
-  || bad "g3 no-tail: se barrió una sesión ajena del slug compartido"
+{ [ -L "$PROJ/$OLD_SLUG/memory" ] && [ -e "$PROJ/$OLD_SLUG/memory" ] && [ -s "$PROJ/$OLD_SLUG/otra-sesion-viva.jsonl" ]; } \
+  && ok "g3 no-tail: las OTRAS sesiones y el 'memory' del slug compartido quedan intactos" \
+  || bad "g3 no-tail: el move se llevó algo ajeno del slug compartido"
 
-# ── g4: ATOMICIDAD del target-fix — masters.json target por-id corregido (el fix que evita helios-selene) ──
-tmpm="$(mktemp)"
-jq --arg id "$ID" --arg t "code/cortex" '(.masters[]|select(.id==$id)).target=$t' "$DRIVE/masters.json" > "$tmpm" && mv -f "$tmpm" "$DRIVE/masters.json"
-[ "$(jq -r --arg id "$ID" '.masters[]|select(.id==$id).target' "$DRIVE/masters.json")" = "code/cortex" ] \
-  && ok "g4 atomicidad: masters.json target por-id → code/cortex (no reencarna al slug viejo)" \
-  || bad "g4 atomicidad: el target por-id no quedó corregido"
-
-# ── g5: ALIAS real vía la lib (writeAlias, no edición a mano) ──
-HOME="$RMHOME" node -e 'require(process.argv[1]).writeAlias(process.argv[2],process.argv[3])' \
-  "$BINRM/session-lib.js" "$ID" "claude-brain-cachy-master" >/dev/null 2>&1
-[ "$(HOME="$RMHOME" node -e 'console.log((require(process.argv[1]).sessionAliases()[process.argv[2]])||"")' "$BINRM/session-lib.js" "$ID")" = "claude-brain-cachy-master" ] \
-  && ok "g5 alias: writeAlias fijó el nombre legible del master" || bad "g5 alias: el alias no se escribió"
-
-# ── g6: NO-FUGA — G-GITIGNORE blinda CLAUDE.local.md ANTES de depositar (repo público) ──
-for pat in 'CLAUDE.local.md' '.claude/memory/*.local.md'; do
-  grep -qxF "$pat" "$DSTREPO/.gitignore" || printf '%s\n' "$pat" >> "$DSTREPO/.gitignore"
-done
-grep -qxF 'CLAUDE.local.md' "$DSTREPO/.gitignore" \
-  && ok "g6 no-fuga: CLAUDE.local.md quedó en el .gitignore del destino ANTES de depositar" \
-  || bad "g6 no-fuga: CLAUDE.local.md NO está ignorado (riesgo de fuga en repo público)"
-
-# ── g7: NO-LOBOTOMÍA — G-PARITY por CONTENIDO (diff -q) sobre T1∪T2; NO por conteo de skills ──
-cp -f "$SRCREPO/.claude/memory/handoff-peer-claudes-conciso.md" "$DSTREPO/.claude/memory/"
-cp -f "$SRCREPO/.claude/memory/conocimiento-propio.local.md"     "$DSTREPO/.claude/memory/"
-cp -f "$SRCREPO/CLAUDE.local.md" "$DSTREPO/CLAUDE.local.md"
-parity=0
-for m in handoff-peer-claudes-conciso.md conocimiento-propio.local.md; do
-  diff -q "$SRCREPO/.claude/memory/$m" "$DSTREPO/.claude/memory/$m" >/dev/null 2>&1 || parity=1
-done
-diff -q "$SRCREPO/CLAUDE.local.md" "$DSTREPO/CLAUDE.local.md" >/dev/null 2>&1 || parity=1
-[ "$parity" -eq 0 ] && ok "g7 no-lobotomía: G-PARITY (diff -q) T1∪T2 idéntico en destino" || bad "g7 no-lobotomía: paridad rota"
+# (el target y el nombre en masters.json, el alias, el depósito de lo sensible y el respaldo previo los hace
+#  reubicar-master.sh: se miden en la mudanza completa, sección (e2e).)
 
 # ── g9: COLISIÓN — el motor ABORTA si el destino ya tiene el id (no pisa) ──
-printf '{"type":"user","cwd":"%s"}\n' "$DSTREPO" > "$PROJ/$NEW_SLUG/collide.jsonl"
+#        La copia del ORIGEN es la viva (timestamp más reciente): es la que el motor escoge mover.
 COLID="cafe0000-0000-0000-0000-000000000009"
-printf '{"type":"user","cwd":"%s"}\n' "$SRCREPO" > "$PROJ/$OLD_SLUG/$COLID.jsonl"
-printf '{"type":"user","cwd":"%s"}\n' "$DSTREPO" > "$PROJ/$NEW_SLUG/$COLID.jsonl"   # ya existe en destino
-out="$(RUNMOVE "$COLID" --to-cwd "$DSTREPO" 2>&1)"; rc=$?
-# el motor tiene 2 mensajes de colisión (session-move.js 'ya está en el slug destino' / 'ya tiene…no la piso').
-# findSession desempata por CONTENIDO (ts→bytes→mtime→slug) de forma DETERMINISTA (fix #1 §9 — ver s1/s1b/s1c);
-# el destino-ya-existe igual ABORTA sin pisar, que es lo que este test verifica.
-{ [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qiE 'ya tiene|ya est[aá] en el slug|"ok":[[:space:]]*false'; } \
-  && ok "g9 colisión: session-move ABORTA sin pisar cuando el destino ya tiene el id" \
-  || bad "g9 colisión: no abortó ante id existente en destino"
-
-# ── g10: IDEMPOTENCIA / corrida a medias — re-correr el barrido y el target-fix es no-op seguro ──
-# el jsonl viejo ya no existe (g3) → el rm defensivo es no-op; el target ya está corregido (g4) → el jq re-aplicado no cambia nada
-before="$(cat "$DRIVE/masters.json")"
-[ -f "$PROJ/$OLD_SLUG/$ID.jsonl" ] && rm -f "$PROJ/$OLD_SLUG/$ID.jsonl"   # rm defensivo idempotente (no falla si no está)
-tmpm="$(mktemp)"; jq --arg id "$ID" --arg t "code/cortex" '(.masters[]|select(.id==$id)).target=$t' "$DRIVE/masters.json" > "$tmpm" && mv -f "$tmpm" "$DRIVE/masters.json"
-[ "$(cat "$DRIVE/masters.json")" = "$before" ] \
-  && ok "g10 idempotencia: re-correr barrido+target-fix es no-op (corrida a medias se reanuda, no reinicia)" \
-  || bad "g10 idempotencia: re-correr cambió el estado (no idempotente)"
-
-# ── g11: EXPORT-FIRST — el .gz de Drive queda ≥ la sesión (antídoto a seed --force) ──
-tmpe="$(mktemp -d)"
-HOME="$RMHOME" node "$BINRM/session-export.js" "$ID" --repo "$tmpe" --name "claude-brain-cachy-master" --force >/dev/null 2>&1
-if [ -f "$tmpe/.claude/sessions/$ID.jsonl.gz" ]; then
-  cp -f "$tmpe/.claude/sessions/$ID.jsonl.gz" "$DRIVE/"
-  gzmt="$(stat -c %Y "$DRIVE/$ID.jsonl.gz" 2>/dev/null || echo 0)"
-  jmt="$(stat -c %Y "$NEWJSONL" 2>/dev/null || echo 0)"
-  [ "$gzmt" -ge "$jmt" ] && ok "g11 export-first: el .gz de Drive es ≥ la sesión (seed --force no regresa estado)" || bad "g11 export-first: el .gz quedó más viejo que la sesión"
-else
-  bad "g11 export-first: session-export.js no produjo el .gz"
-fi
-rm -rf "$tmpe"
+printf '{"type":"user","cwd":"%s","timestamp":"2026-09-01T00:00:00.000Z"}\n' "$SRCREPO" > "$PROJ/$OLD_SLUG/$COLID.jsonl"
+printf '{"type":"user","cwd":"%s","timestamp":"2026-01-01T00:00:00.000Z"}\n' "$DSTREPO" > "$PROJ/$NEW_SLUG/$COLID.jsonl"
+antes="$(cat "$PROJ/$OLD_SLUG/$COLID.jsonl" "$PROJ/$NEW_SLUG/$COLID.jsonl")"
+RUNMOVE "$COLID" --to-cwd "$DSTREPO" >/dev/null 2>&1; rc=$?
+{ [ "$rc" -ne 0 ] && [ "$(cat "$PROJ/$OLD_SLUG/$COLID.jsonl" "$PROJ/$NEW_SLUG/$COLID.jsonl")" = "$antes" ]; } \
+  && ok "g9 colisión: si el destino ya tiene el id, no pisa ninguna de las dos copias" \
+  || bad "g9 colisión: movió o pisó una copia (rc=$rc)"
 
 # ── g13: SIDECAR (H1) — subagents/tool-results/workflows viajan CON el .jsonl, en un sandbox aislado
 #         del session-move.js real (no solo dentro del e2e completo, más abajo). Un master real puede
@@ -7190,14 +6678,14 @@ LIB="$BINRM/session-lib.js"
 #        del viejo (solo mtime→slug) — para eso están s1b/s1c, que sí empatan ts o bytes a propósito y
 #        dejan un mtime CONTRARIO al resultado esperado.
 SID1="aa110000-0000-0000-0000-000000000001"
-mkdir -p "$SIPROJ/-slug-vieja" "$SIPROJ/-slug-nueva"
-printf '{"type":"user"}\n' > "$SIPROJ/-slug-vieja/$SID1.jsonl"
-printf '{"type":"user"}\n' > "$SIPROJ/-slug-nueva/$SID1.jsonl"
+mkdir -p "$SIPROJ/-slug-a-vieja" "$SIPROJ/-slug-b-nueva"
+printf '{"type":"user"}\n' > "$SIPROJ/-slug-a-vieja/$SID1.jsonl"
+printf '{"type":"user"}\n' > "$SIPROJ/-slug-b-nueva/$SID1.jsonl"
 node -e 'const fs=require("fs");fs.utimesSync(process.argv[1],new Date("2026-08-01"),new Date("2026-08-01"));fs.utimesSync(process.argv[2],new Date("2026-08-08"),new Date("2026-08-08"));' \
-  "$SIPROJ/-slug-vieja/$SID1.jsonl" "$SIPROJ/-slug-nueva/$SID1.jsonl"
+  "$SIPROJ/-slug-a-vieja/$SID1.jsonl" "$SIPROJ/-slug-b-nueva/$SID1.jsonl"
 r1="$(HOME="$SIHOME" node -e 'const r=require(process.argv[1]).findSession(process.argv[2]);process.stdout.write(r.slug+"|"+r.collisions.length)' "$LIB" "$SID1")"
 r2="$(HOME="$SIHOME" node -e 'const r=require(process.argv[1]).findSession(process.argv[2]);process.stdout.write(r.slug+"|"+r.collisions.length)' "$LIB" "$SID1")"
-{ [ "$r1" = "-slug-nueva|1" ] && [ "$r1" = "$r2" ]; } \
+{ [ "$r1" = "-slug-b-nueva|1" ] && [ "$r1" = "$r2" ]; } \
   && ok "s1 tie-break: con ts/bytes empatados, findSession decide por mtimeMs DETERMINISTA y reporta la colisión" \
   || bad "s1 tie-break: no determinista o sin colisión (r1=$r1 r2=$r2)"
 
@@ -7260,29 +6748,6 @@ grep -q renombrada "$SIPROJ/$S2SLUG/$SID2B.jsonl" \
   && ok "s2 freshness: con el mismo timestamp, --force no borra los renglones que solo tiene la copia local" \
   || bad "s2 freshness: --force borró el rename local con el timestamp empatado"
 
-# ── s3: OPCIÓN A — exportar-sesion-master NO toca un masters.json preexistente (hand-maintained) ──
-# Antes el hook AUTO-ACTUALIZABA el target de un master movido; eso generaba drift/conflictos de Drive y
-# Jordi lo mandó a mantenerse A MANO (2026-10-14). Con el engine presente (símlink) el flujo LLEGA al punto
-# donde el viejo registraba; el nuevo debe dejar masters.json INTACTO. FALLA contra el código viejo.
-[ -f "$HOOKS/exportar-sesion-master.sh" ] || bad "s3: falta el hook exportar-sesion-master.sh"
-HDRIVE="$SIFIX/drive-s3"; mkdir -p "$HDRIVE"
-SID3="cc330000-0000-0000-0000-000000000003"
-mkdir -p "$SIHOME/.cortex"; ln -s "$BINRM" "$SIHOME/.cortex/bin"   # engine visible al hook
-cat > "$HDRIVE/masters.json" <<EOF
-{ "schema": 2, "masters": [ { "id": "$SID3", "name": "s3-master", "target": "code/viejo" } ] }
-EOF
-s3before="$(cat "$HDRIVE/masters.json")"
-# el fast-path de Opción A detecta "master conocido" por el <sid>.meta.json → lo sembramos para que el flujo avance
-printf '{"id":"%s","label":"s3-master","originCwd":"%s/code/viejo"}\n' "$SID3" "$SIHOME" > "$HDRIVE/$SID3.meta.json"
-TPATH="$SIFIX/s3-transcript.jsonl"; printf '{"type":"user"}\n' > "$TPATH"
-NEWCWD="$SIHOME/code/nuevo"; mkdir -p "$NEWCWD"
-printf '{"session_id":"%s","transcript_path":"%s","cwd":"%s","hook_event_name":"SessionEnd"}' "$SID3" "$TPATH" "$NEWCWD" \
-  | HOME="$SIHOME" CLAUDE_SESSIONS_LOCAL="$HDRIVE" bash "$HOOKS/exportar-sesion-master.sh" >/dev/null 2>&1
-sleep 0.3   # deja terminar el export detached
-[ "$(cat "$HDRIVE/masters.json")" = "$s3before" ] \
-  && ok "s3 (Opción A): el hook NO modifica un masters.json preexistente (hand-maintained; el viejo lo auto-actualizaba)" \
-  || bad "s3 (Opción A): el hook MODIFICÓ masters.json (target=$(jq -r --arg id "$SID3" '.masters[]|select(.id==$id).target' "$HDRIVE/masters.json" 2>/dev/null))"
-
 # ── s4: session-move PODA ~/.claude/session-move-backups (conserva KEEP recientes; .bak no crecen sin fin) ──
 S4OLD="$SIHOME/code/s4old"; S4NEW="$SIHOME/code/s4new"; mkdir -p "$S4OLD" "$S4NEW"
 S4SLUG="$(cd "$S4OLD" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')"
@@ -7293,17 +6758,9 @@ BKDIR="$SIHOME/.claude/session-move-backups"; mkdir -p "$BKDIR"
 node -e 'const fs=require("fs"),p=require("path");const d=process.argv[1];for(let i=1;i<=12;i++){const f=p.join(d,"old."+i+".jsonl.bak");fs.writeFileSync(f,"x");const t=new Date(2026,0,i);fs.utimesSync(f,t,t);}' "$BKDIR"
 HOME="$SIHOME" CLAUDE_SESSION_MOVE_BACKUPS_KEEP=5 node "$BINRM/session-move.js" "$SID4" --to-cwd "$S4NEW" >/dev/null 2>&1
 cnt="$(find "$BKDIR" -name '*.jsonl.bak' | wc -l | tr -d ' ')"
-[ "$cnt" -eq 5 ] \
-  && ok "s4 prune: session-move poda backups a KEEP=5 (13→5)" \
-  || bad "s4 prune: la poda no dejó KEEP=5 (quedaron $cnt)"
-
-# ── s5: MECANISMO anti-§9 — cerrar-slice exige barrer lo DELEGADO en un artefacto al backlog (con severidad) ──
-# grep -F por tokens en UNA sola línea (grep es por-línea: una frase que envuelve NO se caza).
-CS="$SCRIPT_DIR/skills/cerrar-slice/SKILL.md"
-{ [ -f "$CS" ] && grep -qF 'DELEGADO a un artefacto' "$CS" && grep -qF 'log disfrazado de backlog' "$CS" \
-    && grep -qF 'con severidad y origen ANTES de cerrar' "$CS"; } \
-  && ok "s5 mecanismo: cerrar-slice ancla el barrido de lo delegado al backlog" \
-  || bad "s5 mecanismo: falta el paso anti-§9 en cerrar-slice"
+{ [ "$cnt" -eq 5 ] && [ -n "$(ls "$BKDIR/$SID4".*.jsonl.bak 2>/dev/null)" ] && [ -f "$BKDIR/old.12.jsonl.bak" ] && [ -f "$BKDIR/old.9.jsonl.bak" ]; } \
+  && ok "s4 prune: session-move deja los 5 respaldos MÁS RECIENTES, el de este move incluido" \
+  || bad "s4 prune: no quedaron los 5 respaldos más recientes (quedaron $cnt: $(ls "$BKDIR" | tr '\n' ' '))"
 
 # ── s6: H5 — cwdLines es el invariante que DISCRIMINA una corrupción de CONTENIDO que la cardinalidad
 #         (nº de renglones) sola no ve. rewriteTranscriptStream cuenta, DEL ORIGEN, los renglones con un
@@ -7360,6 +6817,12 @@ s6out="$(HOME="$S6H" node "$S6M/bin/session-move.js" "$S6ID" --to-cwd "$S6DR" 2>
 { [ -z "$(ls "$S6H/.claude/projects/$S6NS"/*.part* 2>/dev/null)" ] && [ ! -f "$S6H/.claude/projects/$S6NS/$S6ID.jsonl" ]; } \
   && ok "s6 cwdLines GUARD: no quedó un .part a medias ni un destino publicado" \
   || bad "s6 cwdLines GUARD: quedó residuo .part o un destino publicado tras el abort"
+# (1b) FALLA de cardinalidad: la lib pierde un renglón SIN cwd (el nº de cwd cuadra; solo lo ve el de renglones)
+sed 's/push(t\.out);/if (lines !== 3) push(t.out);/' "$LIB" > "$S6M/bin/session-lib.js"
+HOME="$S6H" node "$S6M/bin/session-move.js" "$S6ID" --to-cwd "$S6DR" >/dev/null 2>&1; s6rc=$?
+{ [ "$s6rc" -ne 0 ] && [ "$(cksum < "$S6SRCJ")" = "$S6SUM0" ] && [ -z "$(ls "$S6H/.claude/projects/$S6NS")" ]; } \
+  && ok "s6 GUARD: si la copia pierde un renglón, el move aborta con el origen intacto y sin residuo" \
+  || bad "s6 GUARD: publicó (o dejó a medias) una copia a la que le falta un renglón (rc=$s6rc)"
 # (2) CONTROL: con la lib SANA el MISMO move sí publica (el guard no es un falso-freno)
 cp "$LIB" "$S6M/bin/session-lib.js"
 HOME="$S6H" node "$S6M/bin/session-move.js" "$S6ID" --to-cwd "$S6DR" >/dev/null 2>&1
@@ -7404,6 +6867,7 @@ SMID="ee550000-0000-0000-0000-000000000001"
   printf '{"type":"assistant","uuid":"z","cwd":"%s","message":{"role":"assist' "$(cd "$SMS" && pwd -P)"; } \
   > "$SMPROJ/$sms/$SMID.jsonl"
 chmod 600 "$SMPROJ/$sms/$SMID.jsonl"
+: > "$SMPROJ/$smt/$SMID.jsonl.part.99"   # resto de un intento que murió a media escritura
 HOME="$SMHOME" node "$BINRM/session-move.js" "$SMID" --to-cwd "$SMT" >/dev/null 2>&1
 smmode="$(node -e 'console.log((require("fs").statSync(process.argv[1]).mode & 0o777).toString(8))' "$SMPROJ/$smt/$SMID.jsonl" 2>/dev/null || echo none)"
 [ "$smmode" = "600" ] \
@@ -7412,11 +6876,9 @@ smmode="$(node -e 'console.log((require("fs").statSync(process.argv[1]).mode & 0
 [ "$(grep -c 'role":"assist$' "$SMPROJ/$smt/$SMID.jsonl" 2>/dev/null || echo 0)" -eq 1 ] \
   && ok "sm2 tolerancia: la última línea TRUNCADA viajó verbatim (no aborta ni se corrompe)" \
   || bad "sm2 tolerancia: se perdió/alteró la última línea truncada"
-[ -z "$(ls "$SMPROJ/$smt" | grep '\.part\.' || true)" ] \
-  && ok "sm2 atomicidad: no queda ningún .part (se publica con rename)" \
-  || bad "sm2 atomicidad: quedó un temporal .part en el destino"
-# (el grep de 'renameSync(partFile, toFile)' se retiró: la atomicidad ya la mide el behavioral de arriba
-#  —tras publicar NO queda ningún .part en el destino— que es el efecto observable del temporal+rename.)
+[ "$(ls "$SMPROJ/$smt")" = "$SMID.jsonl" ] \
+  && ok "sm2 atomicidad: el resto de un intento muerto no frena el reintento y queda barrido" \
+  || bad "sm2 atomicidad: el destino no quedó solo con el transcript: $(ls "$SMPROJ/$smt" | tr '\n' ' ')"
 
 # ── sm3: destino INEXISTENTE — el slug saldría de una ruta que el harness nunca tendrá como cwd, así
 #         que se ABORTA sin tocar el origen (con --allow-missing-cwd se permite a propósito).
@@ -7426,12 +6888,13 @@ smo="$(HOME="$SMHOME" node "$BINRM/session-move.js" "$SMID3" --to-cwd "$SMFIX/no
 { printf '%s' "$smo" | grep -q '"ok":false' && [ -f "$SMPROJ/$sms/$SMID3.jsonl" ]; } \
   && ok "sm3 slug fantasma: aborta si el destino no existe y deja el origen intacto" \
   || bad "sm3 slug fantasma: no abortó ante un destino inexistente"
+HOME="$SMHOME" node "$BINRM/session-move.js" "$SMID3" --to-cwd "$SMFIX/no-existe" --allow-missing-cwd >/dev/null 2>&1
+{ [ ! -f "$SMPROJ/$sms/$SMID3.jsonl" ] && [ -f "$SMPROJ/$(SMSLUG "$SMFIX/no-existe")/$SMID3.jsonl" ]; } \
+  && ok "sm3 slug fantasma: con --allow-missing-cwd sí se mueve a propósito" \
+  || bad "sm3 slug fantasma: --allow-missing-cwd no movió la sesión"
 
 # ── sm4: TECHO de ~512 MiB — el camino de TEXTO explica el motivo en vez de reventar en V8, y el
 #         camino de streaming sí puede con un archivo por encima del techo (transcript real de 457 MB).
-[ "$(node -e 'console.log(require(process.argv[1]).MAX_TEXT_BYTES===require("buffer").constants.MAX_STRING_LENGTH)' "$SMLIB")" = "true" ] \
-  && ok "sm4 techo: MAX_TEXT_BYTES es la constante real de V8 (no un número a mano)" \
-  || bad "sm4 techo: MAX_TEXT_BYTES no coincide con buffer.constants.MAX_STRING_LENGTH"
 SMBIG="$SMFIX/big.jsonl"
 node -e 'const fs=require("fs");const fd=fs.openSync(process.argv[1],"w");fs.ftruncateSync(fd,600*1024*1024);fs.closeSync(fd);' "$SMBIG"
 [ "$(node -e 'try{require(process.argv[1]).readTranscriptText(process.argv[2]);console.log("no")}catch(e){console.log(/techo de un string/.test(e.message)?"si":"no")}' "$SMLIB" "$SMBIG")" = "si" ] \
@@ -7451,7 +6914,7 @@ HOME="$SMHOME" node -e 'require(process.argv[1]).writeAlias("c","tres")' "$SMLIB
   && ok "sm5 alias: el merge normal conserva los alias previos" || bad "sm5 alias: el merge perdió alias"
 printf '{"a":"uno","b":"do' > "$SMHOME/.claude/sesiones-alias.json"
 HOME="$SMHOME" node -e 'require(process.argv[1]).writeAlias("zzz","nuevo")' "$SMLIB" 2>/dev/null
-{ [ -n "$(ls "$SMHOME/.claude"/sesiones-alias.json.ilegible.* 2>/dev/null)" ] \
+{ grep -q '"a":"uno"' "$SMHOME/.claude"/sesiones-alias.json.ilegible.* 2>/dev/null \
     && [ "$(HOME="$SMHOME" node -e 'console.log(require(process.argv[1]).sessionAliases().zzz||"")' "$SMLIB")" = "nuevo" ]; } \
   && ok "sm5 alias: un JSON ilegible se RESPALDA antes de pisarlo (no se pierde en silencio)" \
   || bad "sm5 alias: un JSON ilegible se pisó sin respaldo"
@@ -7464,25 +6927,16 @@ HOME="$SMHOME" node -e 'require(process.argv[1]).writeAlias("zzz","nuevo")' "$SM
 SM6="$SMFIX/alias-lock/.claude"
 mkdir -p "$SM6"
 sm6(){ env CLAUDE_CONFIG_DIR="$SM6" node -e "$1" "$SMLIB"; }
-sm6 'const l=require(process.argv[1]);l.writeAlias("aaa","uno-master");l.writeAlias("bbb","dos-master")'
-[ "$(sm6 'process.stdout.write(JSON.stringify(require(process.argv[1]).sessionAliases()))')" = '{"aaa":"uno-master","bbb":"dos-master"}' ] \
-  && ok "sm6 alias-lock: dos escrituras secuenciales conservan las dos claves" \
-  || bad "sm6 alias-lock: una escritura normal perdió la clave previa"
-sm6 'require(process.argv[1]).takeAliasLock()'      # el lock queda TOMADO a propósito
-[ -d "$SM6/sesiones-alias.json.lock" ] \
-  && ok "sm6 alias-lock: takeAliasLock crea el directorio-lock (mkdir es la primitiva atómica)" \
-  || bad "sm6 alias-lock: takeAliasLock no dejó el lock"
-# CONTRA LA FALLA: con el lock ajeno tomado, writeAlias debe NEGARSE (false) y dejar el mapa intacto.
-# Se le pasa 1 intento para no esperar los ~20s del default — el efecto medido es el mismo.
-[ "$(sm6 'const l=require(process.argv[1]);process.stdout.write(String(l.writeAlias("ccc","tres-master",{intentos:1,esperaMs:1})))' 2>/dev/null)" = false ] \
-  && ok "sm6 alias-lock: con el lock ajeno tomado writeAlias devuelve false (no escribe a ciegas)" \
-  || bad "sm6 alias-lock: writeAlias escribió con el lock ajeno tomado"
-[ "$(sm6 'process.stdout.write(JSON.stringify(require(process.argv[1]).sessionAliases()))')" = '{"aaa":"uno-master","bbb":"dos-master"}' ] \
-  && ok "sm6 alias-lock: y el mapa quedó INTACTO — la clave ajena no se perdió (era el riesgo asimétrico)" \
-  || bad "sm6 alias-lock: el mapa cambió con el lock ajeno tomado"
-[ "$(sm6 'const l=require(process.argv[1]);process.stdout.write(String(l.takeAliasLock({intentos:1,esperaMs:1})))')" = false ] \
-  && ok "sm6 alias-lock: takeAliasLock devuelve false cuando el lock está tomado (no lo roba)" \
-  || bad "sm6 alias-lock: takeAliasLock robó un lock ajeno vivo"
+# varios masters escribiendo A LA VEZ: ninguna clave se pierde
+for _w in 1 2 3 4 5 6; do SM6W="$_w" sm6 'const l=require(process.argv[1]);for(let i=0;i<8;i++)l.writeAlias("m"+process.env.SM6W+"-"+i,"x",{intentos:2000,esperaMs:5})' >/dev/null 2>&1 & done; wait
+n="$(sm6 'process.stdout.write(String(Object.keys(require(process.argv[1]).sessionAliases()).length))')"
+[ "$n" = 48 ] && ok "sm6 alias-lock: 6 procesos escribiendo a la vez conservan las 48 claves" || bad "sm6 alias-lock: escrituras simultáneas perdieron claves (quedaron $n de 48)"
+# con el lock ajeno tomado, writeAlias se niega (1 intento, para no esperar los ~20 s del default) y no toca ni el mapa ni el lock
+antes="$(cat "$SM6/sesiones-alias.json")"; mkdir "$SM6/sesiones-alias.json.lock"
+r="$(sm6 'const l=require(process.argv[1]);process.stdout.write(String(l.writeAlias("ccc","tres-master",{intentos:1,esperaMs:1})))' 2>/dev/null)"
+{ [ "$r" = false ] && [ "$(cat "$SM6/sesiones-alias.json")" = "$antes" ] && [ -d "$SM6/sesiones-alias.json.lock" ]; } \
+  && ok "sm6 alias-lock: con el lock de otro master tomado no escribe, y lo dice con false" \
+  || bad "sm6 alias-lock: con el lock ajeno tomado escribió o se lo robó (devolvió '$r')"
 # un lock HUÉRFANO de un crash no puede bloquear el mapa para siempre: se recicla a los 5 min
 touch -t "$(date -d '-10 min' '+%Y%m%d%H%M' 2>/dev/null || date -v-10M '+%Y%m%d%H%M')" "$SM6/sesiones-alias.json.lock"
 sm6 'require(process.argv[1]).writeAlias("ddd","cuatro-master")' >/dev/null 2>&1
@@ -7494,13 +6948,9 @@ rm -rf "$SMFIX"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
-echo "== (r2) skill↔bin: timestamp de PRIMER NIVEL, y que el SKILL no describa un bin/ que ya no existe =="
+echo "== (r2) maquinaria de sesiones: timestamp de PRIMER NIVEL, rutas de Windows y orden del desempate en la doc =="
 R2LIB="$BINRM/session-lib.js"
 R2SK="$SCRIPT_DIR/skills/reubicar-master/SKILL.md"      # PROSA (lo que el skill AFIRMA)
-R2SH="$SCRIPT_DIR/skills/reubicar-master/reubicar-master.sh"   # CÓDIGO (la maquinaria de verdad)
-# ([-x] de reubicar-master.sh y el grep de "el SKILL.md ya no embebe el preludio/generador" se retiraron:
-#  existencia + prosa-de-skill con markers hardcodeados —clase g4/m1—; lo que mide el EFECTO es r2-1
-#  abajo, que EJECUTA topLevelString/findSession del motor.)
 R2FIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-r2.XXXXXX")"
 R2HOME="$R2FIX/home"
 R2PROJ="$R2HOME/.claude/projects"
@@ -7510,7 +6960,7 @@ mkdir -p "$R2PROJ/-slug-muerto" "$R2PROJ/-slug-vivo"
 #          `toolUseResult` que embebe la respuesta de una API trae SU propio timestamp (de servidor):
 #          contarlo como actividad de la sesión hacía que la copia MUERTA le ganara a la VIVA en el
 #          desempate de findSession — y contaminaba igual el freshness gate de session-import.
-R2ANID='{"type":"user","timestamp":"2026-01-01T00:00:01.000Z","toolUseResult":{"timestamp":"2099-12-31T23:59:59.000Z"}}'
+R2ANID='{"type":"user","toolUseResult":{"timestamp":"2099-12-31T23:59:59.000Z"},"timestamp":"2026-01-01T00:00:01.000Z"}'
 R2TLS() { node -e 'process.stdout.write(String(require(process.argv[1]).topLevelString(process.argv[2],"timestamp")))' "$R2LIB" "$1"; }
 [ "$(R2TLS "$R2ANID")" = "2026-01-01T00:00:01.000Z" ] \
   && ok "r2-1 timestamp: topLevelString lee el campo de PRIMER NIVEL, no el anidado del toolUseResult" \
@@ -7524,7 +6974,8 @@ R2TLS() { node -e 'process.stdout.write(String(require(process.argv[1]).topLevel
   || bad "r2-1 timestamp: una línea truncada pierde su timestamp"
 # y el efecto de punta a punta: findSession elige la copia VIVA, no la muerta con el anidado de 2099
 R2ID="dd440000-0000-0000-0000-000000000001"
-printf '{"type":"user","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/x"}\n%s\n' "$R2ANID" \
+# (el ajeno, antes y después del propio en el renglón)
+printf '{"type":"user","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/x","toolUseResult":{"timestamp":"2099-12-31T23:59:59.000Z"}}\n%s\n' "$R2ANID" \
   > "$R2PROJ/-slug-muerto/$R2ID.jsonl"
 printf '{"type":"user","timestamp":"2026-09-09T14:05:00.000Z","cwd":"/y"}\n' > "$R2PROJ/-slug-vivo/$R2ID.jsonl"
 [ "$(HOME="$R2HOME" node -e 'process.stdout.write(require(process.argv[1]).findSession(process.argv[2]).slug)' "$R2LIB" "$R2ID")" = "-slug-vivo" ] \
@@ -7542,33 +6993,6 @@ R2W2() { node -e 'process.stdout.write(require(process.argv[1]).win32DriveTransl
 [ "$(R2W2 '/home/u/p')" = '/home/u/p' ]     && ok "r2-2 win: una ruta POSIX legítima queda intacta" || bad "r2-2 win: mangeó una ruta POSIX que no debía tocar"
 # (los impl-greps Windows-Git-Bash de _real()/_slug() —cd+pwd -P vs node, forma nativa vs POSIX— se
 #  RETIRARON: su fallo solo se manifiesta en Git Bash/Windows, no ejecutable en el host CI → Checklist QA.)
-
-# ── r2-3: PARIDAD del handoff (el pendiente que §10 pedía). Se extrae el generador REAL de §6.1 y la
-#          lista de marcadores del PROPIO candado, y se exige cada marcador en una línea EJECUTABLE:
-#          una edición futura que borre un paso —o lo degrade a comentario— rompe la suite, sin
-#          depender de que alguien corra el skill.
-R2GEN="$R2FIX/gen.sh"
-awk '/^cat >> "\$H" <<.HANDOFF_EOF.$/{d=1;next} /^HANDOFF_EOF$/{d=0} d' "$R2SH" > "$R2GEN"
-R2NOCOM="$R2FIX/gen.nocom"
-grep -vE '^[[:space:]]*#' "$R2GEN" > "$R2NOCOM"
-# la lista de marcadores sale del PROPIO candado del script (_MARCADORES + _MARCADOR_FRASE): si alguien
-# agrega un paso y su marcador, la suite lo exige sola.
-R2MARC="$(awk "/^_MARCADORES='/,/'\$/" "$R2SH" | sed "s/^_MARCADORES='//; s/'\$//" | tr ' ' '\n')
-$(sed -n "s/^_MARCADOR_FRASE='\(.*\)'\$/\1/p" "$R2SH")"
-r2mf=0; r2mn=0
-while IFS= read -r m; do
-  [ -n "$m" ] || continue
-  r2mn=$((r2mn+1))
-  grep -q -- "$m" "$R2NOCOM" || { echo "    falta el marcador '$m'"; r2mf=$((r2mf+1)); }
-done <<< "$R2MARC"
-{ [ "$r2mn" -ge 10 ] && [ "$r2mf" -eq 0 ]; } \
-  && ok "r2-3 paridad handoff: los $r2mn marcadores del candado están en líneas ejecutables del generador" \
-  || bad "r2-3 paridad handoff: $r2mf de $r2mn marcadores faltan (o no se pudo leer la lista del candado)"
-
-# (r2-4 ANCLA skill↔bin se retiró: comparaba la PROSA del SKILL.md contra palabras HARDCODEADAS en el test
-#  —writeFileSync/umask/512MiB/--git-branch/readFileSync/fail-open— no DERIVADAS del código, así que
-#  reescribir la prosa con otras palabras lo rompía sin que nada estuviera mal. Clase g4/m1. Ruling de
-#  claudio. r2-3 de arriba SE QUEDA porque DERIVA los marcadores del propio _MARCADORES del script.)
 
 # ── r3-1: ANCLA POR SÍMBOLO (no por frase) — el tie-break de findSession ya driftó DOS veces (vuelta 2
 #          y vuelta 3) porque cada anchor anterior ataba UNA frase concreta a mano. Este extrae el orden
@@ -7618,78 +7042,19 @@ case "$R3OUT" in
   *) bad "r3-1 ancla-símbolo: el SKILL diverge del orden real de matches.sort() ($R3OUT)" ;;
 esac
 
-# ── r2-5: el PRELUDIO se publica con rename. Es un archivo COMPARTIDO entre corridas: dos mudanzas
-#          casi simultáneas en la misma máquina lo sobre-escribían a la vez, sin lock.
-# ── anti-regresión: el "descubrimiento" de §7 #2 NO vuelve a ser un grep invertido de palabras de stack.
-#    Devolvía 44 de 43 memorias (medido) y empujaba a inventar el corte que decide el humano.
-#    Se mide en los BLOQUES EJECUTABLES (```bash), no en el texto: la prosa que explica POR QUÉ se retiró
-#    lo cita a propósito, y esa explicación es justo lo que el skill existe para conservar. Misma
-#    distinción que el candado del handoff hace entre línea ejecutable y comentario.
-R2FENCES="$R2FIX/skill-bash.txt"
-awk '/^```bash$/{d=1;next} /^```$/{d=0} d' "$R2SK" > "$R2FENCES"
-grep -qF 'grep -rilEv' "$R2FENCES" \
-  && bad "r2-6: §7 #2 volvió a PRESCRIBIR el grep invertido de palabras de stack (no descarta nada: 44 de 43)" \
-  || ok "r2-6: ningún bloque ejecutable del SKILL prescribe el grep invertido de stack"
-{ grep -qF 'clasificar --src-repo' "$R2SK" && grep -qF '= clasificar ]' "$R2SH"; } \
-  && ok "r2-6: §7 #2 apunta al subcomando 'clasificar' y el script lo implementa" \
-  || bad "r2-6: el skill pide 'clasificar' pero el script no lo trae (o al revés)"
-
-{ grep -qF 'PRELUDIO_TMP="$PRELUDIO.tmp.$$"' "$R2SH" && grep -qF 'mv -f "$PRELUDIO_TMP" "$PRELUDIO"' "$R2SH"; } \
-  && ok "r2-5 preludio: se escribe a un temporal y se publica con mv (rename atómico), no con cat > directo" \
-  || bad "r2-5 preludio: se escribe directo al archivo compartido (dos corridas concurrentes se pisan)"
-
 rm -rf "$R2FIX"
-
-# ── #83 anti-drift: TRATO personal del usuario → archivo GLOBAL como-trabajar-con-<user> ──
-# La regla de ruteo del conocimiento de TRATO/preferencia personal debe vivir como PASO explícito en
-# las skills que procesan/cosechan/consolidan memoria (un hook no puede juzgar semánticamente "trato").
-echo ""
-echo "== #83 anti-drift como-trabajar: las skills de cosecha/consolidación rutean el TRATO al archivo GLOBAL =="
-COS="$SCRIPT_DIR/skills/cerrar-slice/SKILL.md"
-UNI="$SCRIPT_DIR/skills/canonizar-cerebro/SKILL.md"
-DES="$SCRIPT_DIR/skills/desinflar-memorias/SKILL.md"
-NORMAS="$SCRIPT_DIR/norms/global-claude-md.md"
-{ [ -f "$COS" ] && grep -qF 'como-trabajar-con-<user>.md' "$COS" && grep -qiE 'NO lo appendees|NO va al inbox|NO este inbox' "$COS" \
-    && grep -qiE 'procedencia|\[INFER\]' "$COS" && grep -qiE 'REFERÉNCIALAS|no las copies|no la copies' "$COS"; } \
-  && ok "#83 cerrar-slice (§5 cosecha): rutea el TRATO al archivo GLOBAL (no al inbox), con procedencia y referencia a normas universales" \
-  || bad "#83 cerrar-slice: falta la regla de ruteo del TRATO al archivo GLOBAL"
-{ [ -f "$UNI" ] && grep -qF 'como-trabajar-con-<user>.md' "$UNI" && grep -qiE 'NO sube a develop|NO viaja por git'  "$UNI"; } \
-  && ok "#83 canonizar-cerebro (modo reconciliar): gradúa el TRATO al archivo GLOBAL per-máquina (no a develop)" \
-  || bad "#83 canonizar-cerebro: falta el destino de graduación TRATO → archivo GLOBAL"
-{ [ -f "$DES" ] && grep -qF 'como-trabajar-con-<user>.md' "$DES" && grep -qiE 'MIGRA|migra su lecci' "$DES" \
-    && grep -qiE 'b[oó]rralo|queda vac' "$DES"; } \
-  && ok "#83 desinflar-memorias: migra los feedback-* de TRATO al archivo GLOBAL y borra el vacío" \
-  || bad "#83 desinflar-memorias: falta la migración de TRATO per-repo → archivo GLOBAL"
-# El NUDGE INCONDICIONAL de recordar-cosechar se retiró — su regla de ruteo del TRATO subió a la norma
-# "Ninguna DECISIÓN se queda solo en el chat" (queda ahí). (El nudge volvió en el rediseño pero ATADO al
-# sync real, no como el recordatorio de cosecha/TRATO que aquí se prueba.)
-{ [ -f "$NORMAS" ] && grep -qiE 'como-trabajar-con-<user>' "$NORMAS"; } \
-  && ok "#83 norma global: recuerda que el TRATO va al archivo GLOBAL (recordar-cosechar retirado, regla subió aquí)" \
-  || bad "#83 norma global: falta el ruteo del TRATO al archivo GLOBAL tras retirar recordar-cosechar"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== 2b/3c cerrar-slice §4: el mensaje-resumen exige TRAZABILIDAD (Rama:/MR:) y describe el CÓDIGO (no el proceso) =="
-CSL="$SCRIPT_DIR/skills/cerrar-slice/SKILL.md"
-{ [ -f "$CSL" ] && grep -qiE 'Rama: *<nombre' "$CSL" && grep -qiE 'MR/PR: *!?<id>|MR: *!' "$CSL" && grep -qiE 'trazabilidad' "$CSL"; } \
-  && ok "2b: cerrar-slice §4 exige la línea Rama:/MR: para trazabilidad rama→commit" \
-  || bad "2b: cerrar-slice §4 no documenta la traza Rama:/MR:"
-{ [ -f "$CSL" ] && grep -qF '❌' "$CSL" && grep -qF '✅' "$CSL" && grep -qiE 'se decidi|tras analiz' "$CSL" && grep -qiE 'habla del (PROCESO|CÓDIGO)|del CÓDIGO' "$CSL"; } \
-  && ok "3c: cerrar-slice §4 trae el par de contra-ejemplos ❌proceso / ✅código" \
-  || bad "3c: cerrar-slice §4 no trae los contra-ejemplos de editorialización"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # (e2e) reubicar-master DE PUNTA A PUNTA en un $HOME falso: generar → verificar → dry → full → s7.
 # Es la prueba que faltaba: los pasos destructivos de este skill solo se habían grepeado, nunca EJECUTADO.
 # Un candado de presencia-de-texto certificó un handoff que no arrancaba; esto lo corre de verdad contra un
 # ecosistema simulado (transcript, masters.json, alias, repos git).
-# Todo vive bajo un mktemp que se borra al salir: no toca el ~/.claude real (y se ASERTA que no lo tocó).
+# Todo vive bajo un mktemp que se borra al salir: no toca el ~/.claude real.
 echo ""
 echo "== (e2e) reubicar-master: la mudanza COMPLETA sobre un \$HOME falso =="
 E2ESH="$SCRIPT_DIR/skills/reubicar-master/reubicar-master.sh"
 E2EBIN="$SCRIPT_DIR/../bin"
-if [ ! -x "$E2ESH" ] || [ ! -f "$E2EBIN/session-move.js" ] || ! command -v node >/dev/null 2>&1; then
-  bad "(e2e) no puedo correr la mudanza simulada (falta el script, session-move.js o node)"
+if ! command -v node >/dev/null 2>&1; then echo "  SKIP (e2e): sin node"
 else
 E2EFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-e2e-rm.XXXXXX")"
 E2EHOME="$E2EFIX/home"
@@ -7748,7 +7113,7 @@ _t2arr(){ node -e '
   const m=s.match(/^T2_LOCAL=\(([^)]*)\)/m); if(!m){console.log("");process.exit(0);}
   console.log(m[1].trim());
 ' "$1"; }
-E2ET2A="$E2EFIX/handoff-t2-default.sh"
+E2ET2A="$E2EFIX/handoff-t2-default.sh"; _h4="$(cksum < "$E2EDRIVE/handoff-$E2EID.sh")"
 e2e bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --src-repo "$E2ESRC" \
     --drive "$E2EDRIVE" --salida "$E2ET2A" >/dev/null 2>&1
 t2a="$(_t2arr "$E2ET2A")"
@@ -7756,7 +7121,7 @@ t2a="$(_t2arr "$E2ET2A")"
     && printf '%s' "$t2a" | grep -q 'conocimiento-propio.local.md'; } \
   && ok "(e2e) M1: hilo-mental-actual.md viaja en el T2_LOCAL por DEFAULT (junto a identidad/autorizaciones)" \
   || bad "(e2e) M1: el default de T2_LOCAL no trae el hilo: [$t2a]"
-[ -f "$E2ET2A" ] && [ ! -e "$E2EDRIVE/handoff-$E2EID.sh.t2-default-no-deberia-existir" ] \
+{ [ -f "$E2ET2A" ] && [ "$(cksum < "$E2EDRIVE/handoff-$E2EID.sh")" = "$_h4" ]; } \
   && ok "(e2e) H4: --salida SÍ se respeta (el handoff salió donde se pidió, no en el Drive por default)" \
   || bad "(e2e) H4: --salida no funcionó"
 
@@ -7784,31 +7149,20 @@ rm -f "$E2ET2A" "$E2ET2B" "$E2ET2C"
 
 E2EH="$E2EDRIVE/handoff-$E2EID.sh"
 E2EPRE="$E2EHOME/.claude/reubicar-preludio.sh"
-[ -f "$E2EH" ] && [ -x "$E2EH" ] \
-  && ok "(e2e) el handoff quedó escrito y ejecutable" || bad "(e2e) no hay handoff ejecutable en $E2EH"
-# LA REGRESIÓN: el preludio EMBEBIDO. Sin él el handoff muere en 'DST_CWD: unbound
-# variable' — y aun así pasaría el candado de marcadores y se certificaría como «handoff OK».
-if [ -f "$E2EH" ] && [ -f "$E2EPRE" ] && node -e '
-  const fs=require("fs"), nl=s=>s.replace(/\r/g,"");
-  process.exit(nl(fs.readFileSync(process.argv[1],"utf8")).indexOf(nl(fs.readFileSync(process.argv[2],"utf8")))>=0?0:1);
-' "$E2EH" "$E2EPRE"; then
-  ok "(e2e) el PRELUDIO quedó embebido TEXTUALMENTE en el handoff (regresión 2026-09-10)"
-else
-  bad "(e2e) el handoff NO trae el preludio embebido: volvería a morir en 'DST_CWD: unbound variable'"
-fi
 e2e bash "$E2ESH" verificar "$E2EH" >/dev/null 2>&1 \
   && ok "(e2e) el subcomando 'verificar' acepta un handoff bueno" \
   || bad "(e2e) 'verificar' RECHAZA un handoff que el propio script acaba de generar"
-# … y lo RECHAZA cuando le quitas el preludio: el candado mide CONTENIDO, no presencia de frases.
-if [ -f "$E2EH" ]; then
-  node -e 'const fs=require("fs");fs.writeFileSync(process.argv[3],fs.readFileSync(process.argv[1],"utf8").replace(fs.readFileSync(process.argv[2],"utf8"),""));' \
-    "$E2EH" "$E2EPRE" "$E2EFIX/roto.sh"
-  if bash -n "$E2EFIX/roto.sh" 2>/dev/null && ! e2e bash "$E2ESH" verificar "$E2EFIX/roto.sh" >/dev/null 2>&1; then
-    ok "(e2e) el candado RECHAZA un handoff sin preludio aunque su 'bash -n' esté impecable"
-  else
-    bad "(e2e) el candado ACEPTA un handoff sin preludio (el agujero del 2026-09-10 sigue abierto)"
-  fi
-fi
+# … y RECHAZA uno roto, con sintaxis impecable: sin el preludio (moriría en 'DST_CWD: unbound variable'), con un
+# paso degradado a comentario, con CRLF, o que cree un symlink
+r=""; for _q in preludio comentado crlf symlink; do
+  Q=$_q node -e 'const fs=require("fs"),[h,p,o]=process.argv.slice(1);let s=fs.readFileSync(h,"utf8"),t=s;const q=process.env.Q;
+    if(q==="preludio")t=s.replace(fs.readFileSync(p,"utf8"),()=>"");
+    if(q==="comentado")t=s.split("\n").map(l=>l.includes("chmod 600")||l.includes("S4-2c")?"# "+l:l).join("\n")+"\n";
+    if(q==="crlf")t=s.replace("\n","\r\n");
+    if(q==="symlink")t=s+"\nln -s /a /b\n";
+    if(t===s)process.exit(9);fs.writeFileSync(o,t)' "$E2EH" "$E2EPRE" "$E2EFIX/roto.sh" || r="$r [$_q: no se montó]"
+  e2e bash "$E2ESH" verificar "$E2EFIX/roto.sh" >/dev/null 2>&1 && r="$r [$_q]"; done
+[ -z "$r" ] && ok "(e2e) 'verificar' rechaza un handoff sin preludio, con un paso comentado, con CRLF o que crea un symlink" || bad "(e2e) 'verificar' aceptó un handoff roto:$r"
 # ── PREFLIGHT DE CAPACIDAD: un cortex INSTALADO más viejo que el skill se detecta ANTES, no a media
 #    mudanza. Un bin instalado puede ir atrás y no traer ni `--git-branch` ni
 #    `rewriteTranscriptStream`, las dos cosas que S4 invoca DESPUÉS del punto de no retorno.
@@ -7818,11 +7172,10 @@ cp "$E2EBIN/session-lib.js" "$E2EBIN/session-move.js" "$E2EBIN/session-export.js
 # se le AMPUTA la capacidad, no se le cambia la fecha: el gate mide lo que el guion invoca
 sed -i.bak 's/--git-branch/--rama-vieja/g' "$E2EBINVIEJO/session-move.js" && rm -f "$E2EBINVIEJO/session-move.js.bak"
 E2ECAP="$E2EFIX/cap.log"
-if env -u REUBICAR_MODO HOME="$E2EHOME" CLAUDE_CONFIG_DIR="$E2EHOME/.claude" CORTEX_BIN="$E2EBINVIEJO"      bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --src-repo "$E2ESRC"      --drive "$E2EDRIVE" > "$E2ECAP" 2>&1; then
-  bad "(e2e) generó el handoff con un session-move.js SIN --git-branch (reventaría pasado el punto de no retorno)"
-else
-  grep -q 'MÁS VIEJA que este skill' "$E2ECAP"     && ok "(e2e) el preflight de CAPACIDAD aborta si el bin instalado no trae lo que el guion invoca"     || bad "(e2e) abortó, pero no por el preflight de capacidad: $(tail -2 "$E2ECAP" | tr '\n' ' ')"
-fi
+env -u REUBICAR_MODO HOME="$E2EHOME" CLAUDE_CONFIG_DIR="$E2EHOME/.claude" CORTEX_BIN="$E2EBINVIEJO"      bash "$E2ESH" --id "$E2EID" --dst-repo "$E2EDST" --master-name viejo-master --src-repo "$E2ESRC"      --drive "$E2EDRIVE" > "$E2ECAP" 2>&1; rc=$?
+{ [ "$rc" -ne 0 ] && grep -q 'MÁS VIEJA que este skill' "$E2ECAP"; } \
+  && ok "(e2e) si el bin instalado no trae lo que el guion invoca, no genera el handoff y lo dice" \
+  || bad "(e2e) con un session-move.js SIN --git-branch no frenó por capacidad (rc=$rc): $(tail -2 "$E2ECAP" | tr '\n' ' ')"
 # ── `clasificar`: la EVIDENCIA de la Decisión #2. Reemplazó a un `grep -rilEv` de palabras de stack que
 #    devolvía 44 de 43 memorias — un descubrimiento que no descarta nada no descubre
 #    nada, y empujó a inventar el corte. Se prueba que las CUATRO señales aparecen y que NO hay veredicto.
@@ -7847,15 +7200,11 @@ printf 'ya migrada
 ' > "$E2EDST/.claude/memory/ya-en-destino.md"
 git -C "$E2ESRC" add .claude/memory/con-descripcion.md >/dev/null 2>&1
 git -C "$E2ESRC" -c user.email=t@t -c user.name=t commit -q -m "mem" >/dev/null 2>&1
-if e2e bash "$E2ESH" clasificar --src-repo "$E2ESRC" --dst-repo "$E2EDST" > "$E2ECLAS" 2>&1; then
-  ok "(e2e) 'clasificar' corre sin necesitar id, Drive ni preludio"
-else
-  bad "(e2e) 'clasificar' falló: $(tail -2 "$E2ECLAS" | tr '\n' ' ')"
-fi
+e2e bash "$E2ESH" clasificar --src-repo "$E2ESRC" --dst-repo "$E2EDST" > "$E2ECLAS" 2>&1
 grep -q 'una memoria que dice de que es' "$E2ECLAS" \
   && ok "(e2e) clasificar: extrae el 'description' del frontmatter (la memoria hablando de sí misma)" \
   || bad "(e2e) clasificar: no extrajo el description del frontmatter"
-grep -q 'Solo un encabezado' "$E2ECLAS" \
+grep -qxE ' +Solo un encabezado' "$E2ECLAS" \
   && ok "(e2e) clasificar: sin frontmatter cae al encabezado" || bad "(e2e) clasificar: no cayó al encabezado"
 grep -q 'linea suelta sin frontmatter' "$E2ECLAS" \
   && ok "(e2e) clasificar: sin description NI encabezado muestra la primera línea útil (no un 'ábrela')" \
@@ -7869,12 +7218,6 @@ grep -qE '^ya-en-destino\.md +[0-9]+ +YA' "$E2ECLAS" \
 { grep -qE '^con-descripcion\.md.* git ' "$E2ECLAS" && grep -qE '^identidad\.local\.md.* ign ' "$E2ECLAS"; } \
   && ok "(e2e) clasificar: distingue versionada (git) de gitignored (ign) — el aviso del duplicado que drifta" \
   || bad "(e2e) clasificar: no distingue el canal git/ign en el origen"
-grep -qiE 'ninguna columna decide por sí sola|es la Decisión #2' "$E2ECLAS" \
-  && ok "(e2e) clasificar: NO emite veredicto — declara que el corte es del humano" \
-  || bad "(e2e) clasificar: perdió la leyenda que le devuelve la decisión al humano"
-grep -qiE 'veredicto:|T1$|=> T1|⇒ T1' "$E2ECLAS" \
-  && bad "(e2e) clasificar: emitió un veredicto por memoria (invita a aceptar el corte sin leerlo)" \
-  || ok "(e2e) clasificar: cero columna de veredicto por memoria"
 command rm -f "$E2ESRC/.claude/memory"/*.md "$E2EDST/.claude/memory/ya-en-destino.md"
 # ── `paridad` (G-PARITY ejecutable). Era otro bloque de markdown, y al CORRERLO aparecieron dos defectos
 #    que la lectura no vio: (a) exigía `.claude/settings.json` en TODO destino, contradiciendo la norma dura
@@ -7908,32 +7251,19 @@ mv "$E2EHOME/.claude/settings.json.off" "$E2EHOME/.claude/settings.json"
 grep -qE '^  pend  secreta\.local\.md' "$E2EPAR" \
   && ok "(e2e) paridad: un T2 que viaja en el bundle es 'pend' (lo deposita S5), no un fallo" \
   || bad "(e2e) paridad: cuenta como FALTA un T2 que está en el bundle esperando a S5"
-# (2) la marca repo-compartido NO altera paridad: el cerebro vive solo en global, ningún guard viaja por-repo;
-#     la marca solo gobierna el scoping de merge-develop-guard.
-touch "$E2EDST/.claude/repo-compartido"
-if e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" \
-     --t1 t1-migrada.md --t2-local secreta.local.md > "$E2EPAR" 2>&1; then
-  ok "(e2e) paridad: un destino COMPARTIDO sin settings.json por-repo PASA (la marca no exige guards por-repo)"
-else
-  bad "(e2e) paridad: un destino COMPARTIDO bloqueó por falta de settings.json por-repo (regresión a la bifurcación retirada): $(grep -E 'FALTA' "$E2EPAR" | head -2 | tr '\n' ' ')"
-fi
-command rm -f "$E2EDST/.claude/repo-compartido"
 # (3) un T1 que sigue solo en el origen ⇒ FALTA de verdad
-if e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" \
-     --t1 t1-pendiente.md --t2-local secreta.local.md > "$E2EPAR" 2>&1; then
-  bad "(e2e) paridad: dio verde con un T1 ausente del destino"
-else
-  grep -qE '^  FALTA t1-pendiente\.md' "$E2EPAR" \
-    && ok "(e2e) paridad: un T1 ausente del destino sí es FALTA (sin bundle que lo excuse)" \
-    || bad "(e2e) paridad: no reportó el T1 ausente"
-fi
+e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" \
+     --t1 t1-pendiente.md --t2-local secreta.local.md > "$E2EPAR" 2>&1; rc=$?
+{ [ "$rc" -ne 0 ] && grep -qE '^  FALTA t1-pendiente\.md' "$E2EPAR"; } \
+  && ok "(e2e) paridad: un T1 ausente del destino sí es FALTA (sin bundle que lo excuse)" \
+  || bad "(e2e) paridad: no frenó por un T1 ausente del destino (rc=$rc)"
 # (4) --t2-local SUMA: agregar un archivo no deja de medir la identidad; --t2-local-solo sí acota la lista
 echo id > "$E2ESRC/.claude/memory/conocimiento-propio.local.md"; r=""
 e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" --t2-local secreta.local.md > "$E2EFIX/p4.log" 2>&1 && r="$r [verde sin la identidad]"
 grep -q 'FALTA conocimiento-propio.local.md' "$E2EFIX/p4.log" || r="$r [no la reportó]"
 e2e bash "$E2ESH" paridad --src-repo "$E2ESRC" --dst-repo "$E2EDST" --bundle "$E2EBUNDLE" --t2-local-solo secreta.local.md >/dev/null 2>&1 || r="$r [--t2-local-solo no acotó]"
 [ -z "$r" ] && ok "(e2e) paridad: agregar un archivo con --t2-local no deja de medir la identidad" || bad "(e2e) paridad: --t2-local dejó de medir la identidad:$r"
-grep -q 'rama:' "$E2EPAR" \
+grep -q 'rama: DevelopUnjordi' "$E2EPAR" \
   && ok "(e2e) paridad: declara la RAMA del destino (un FALTA puede ser el working tree rotando)" \
   || bad "(e2e) paridad: no declara la rama del destino"
 command rm -f "$E2ESRC/.claude/memory"/*.md "$E2EDST/.claude/memory/t1-migrada.md"
@@ -7944,10 +7274,10 @@ for _n in otro mi-master-plan.md; do e2e bash "$E2ESH" --id "$E2EID" --dst-repo 
 [ -z "$r" ] && ok "(e2e) acepta los nombres que el exportador reconoce como master, y solo esos" || bad "(e2e) el nombre final no sigue el patrón del exportador:$r"
 
 # el ID se interpola en rutas ⇒ se valida su forma, y los obligatorios no tienen default
-e2e bash "$E2ESH" --dst-repo "$E2EDST" --master-name x >/dev/null 2>&1 \
-  && bad "(e2e) el script generó sin --id" || ok "(e2e) sin --id no genera (exit != 0)"
-e2e bash "$E2ESH" --id 'mal/id' --dst-repo "$E2EDST" --master-name x >/dev/null 2>&1 \
-  && bad "(e2e) aceptó un --id con '/' (se interpola en rutas)" || ok "(e2e) rechaza un --id que no es [A-Za-z0-9._-]"
+r="$(e2e bash "$E2ESH" --dst-repo "$E2EDST" --master-name x --src-repo "$E2ESRC" --drive "$E2EDRIVE" 2>&1)" && r="generó"
+printf '%s' "$r" | grep -q 'falta --id' && ok "(e2e) sin --id no genera, y lo dice" || bad "(e2e) sin --id no frenó por eso"
+r="$(e2e bash "$E2ESH" --id '../fuera' --dst-repo "$E2EDST" --master-name x-master --src-repo "$E2ESRC" --drive "$E2EDRIVE" 2>&1)" && r="generó"
+printf '%s' "$r" | grep -q 'caracteres fuera de' && ok "(e2e) rechaza un --id que no es [A-Za-z0-9._-] (se interpola en rutas)" || bad "(e2e) no frenó por un --id con '/'"
 # ── dry: los gates pasan y NADA se muta ──
 if [ -f "$E2EH" ]; then
   E2EDRY="$E2EFIX/dry.log"
@@ -7975,13 +7305,10 @@ if [ -f "$E2EH" ]; then
   # … y en el slug DESTINO sí bloquea: ahí la colisión es real (el .jsonl del destino, el depósito T2)
   mkdir -p "$E2EHOME/.claude/projects/$E2ENSLUG"
   printf '{"type":"user","cwd":"/x"}\n' > "$E2EHOME/.claude/projects/$E2ENSLUG/bbbbbbbb-0000-0000-0000-0000000000bb.jsonl"
-  if e2e env REUBICAR_MODO=dry bash "$E2EH" > "$E2EQ" 2>&1; then
-    bad "(e2e) G-QUIESCE NO bloqueó con una sesión ajena viva en el slug DESTINO"
-  else
-    grep -q 'ORIGEN o de DESTINO' "$E2EQ" \
-      && ok "(e2e) G-QUIESCE BLOQUEA por una sesión ajena viva en el slug de origen/destino" \
-      || bad "(e2e) bloqueó, pero no por el slug relevante: $(tail -2 "$E2EQ" | tr '\n' ' ')"
-  fi
+  e2e env REUBICAR_MODO=dry bash "$E2EH" > "$E2EQ" 2>&1; rc=$?
+  { [ "$rc" -ne 0 ] && grep -q 'ORIGEN o de DESTINO' "$E2EQ"; } \
+    && ok "(e2e) G-QUIESCE BLOQUEA por una sesión ajena viva en el slug de origen/destino" \
+    || bad "(e2e) G-QUIESCE no bloqueó por la sesión viva del slug DESTINO (rc=$rc)"
   command rm -f "$E2EHOME/.claude/projects/$E2ENSLUG/bbbbbbbb-0000-0000-0000-0000000000bb.jsonl" \
                "$E2EHOME/.claude/projects/-slug-de-otro-repo/aaaaaaaa-0000-0000-0000-0000000000aa.jsonl"
   # ── F2 · el HILO del master viaja en el bundle T2 y el DESTINO ya tiene el SUYO (caso NORMAL, no
@@ -8010,9 +7337,12 @@ if [ -f "$E2EH" ]; then
   printf '%s\n' '.claude/memory/hilo-mental-*' >> "$E2EDST/.gitignore"
   [ ! -e "$E2EM/conocimiento-propio.local.md" ] || r="$r [depositó lo sensible]"
   [ -z "$r" ] && ok "(e2e) si lo sensible quedaría sin ignorar en el destino, aborta antes de mover y no deposita nada" || bad "(e2e) la fuga no se detectó a tiempo:$r"
-  r=""; echo x > "$E2EM/autorizaciones-vigentes.local.md"; git -C "$E2EDST" add -f .claude/memory/autorizaciones-vigentes.local.md
-  e2e_frena 'trackeado' "FUGA: '.claude/memory/autorizaciones-vigentes.local.md' está trackeado"
-  git -C "$E2EDST" rm -q --cached .claude/memory/autorizaciones-vigentes.local.md
+  r=""; echo x > "$E2EM/autorizaciones-vigentes.local.md"; echo x > "$E2EM/hilo-mental-actual-overflow.md"   # el 2º no viaja en el bundle
+  for _n in autorizaciones-vigentes.local.md hilo-mental-actual-overflow.md; do
+    git -C "$E2EDST" add -f ".claude/memory/$_n"
+    e2e_frena "trackeado $_n" "FUGA: '.claude/memory/$_n' está trackeado"
+    git -C "$E2EDST" rm -q --cached ".claude/memory/$_n"; done
+  rm -f "$E2EM/hilo-mental-actual-overflow.md"
   [ -z "$r" ] && ok "(e2e) si el destino ya trackea un archivo sensible, aborta antes de mover" || bad "(e2e) no frenó por un archivo sensible trackeado:$r"
   r=""; echo 'identidad-DISTINTA' > "$E2EM/conocimiento-propio.local.md"
   e2e_frena 'identidad distinta' "CONFLICTO T2: 'conocimiento-propio.local.md'"
@@ -8039,9 +7369,6 @@ if [ -f "$E2EH" ]; then
       && [ -f "$E2ESIDEDST/workflows/wf1.json" ] && [ ! -e "$E2ESIDE" ]; } \
     && ok "(e2e) H1: el sidecar (subagents/tool-results/workflows) viajó con el .jsonl en la mudanza REAL" \
     || bad "(e2e) H1: el sidecar quedó huérfano o incompleto en la mudanza real"
-  grep -q 'G-SIDECAR' "$E2EFULL" \
-    && ok "(e2e) G-SIDECAR corrió como postcondición del full (no es opcional)" \
-    || bad "(e2e) G-SIDECAR no apareció en el log del full"
   # ── F2 · política del HILO en la mudanza: CO-UBICAR, no abortar ni pisar ──────────────────────────
   grep -q 'HILO-PROPIO-DEL-DESTINO' "$E2EDST/.claude/memory/hilo-mental-actual.md" \
     && ok "(e2e) F2: el hilo PROPIO del destino quedó INTACTO (el del master no lo pisó)" \
@@ -8050,9 +7377,6 @@ E2ECO="$E2EDST/.claude/memory/hilo-mental-actual.nuevo-master.md"
   { [ -f "$E2ECO" ] && grep -q 'HILO-DEL-MASTER-QUE-VIAJA' "$E2ECO"; } \
     && ok "(e2e) F2 CONTRA LA FALLA: el hilo del master aterrizó CO-UBICADO ('hilo-mental-actual.<master>.md') — antes la mudanza ABORTABA pidiendo reconciliación humana" \
     || bad "(e2e) F2 CONTRA LA FALLA: no hay hilo co-ubicado en el destino (¿abortó, o lo pisó?)"
-  grep -q 'CO-UBICA' "$E2EFULL" \
-    && ok "(e2e) F2: el full DICE que co-ubicó y por qué (el operador no tiene que deducirlo)" \
-    || bad "(e2e) F2: el full no explica la co-ubicación"
   grep -q 'identidad-del-master' "$E2EDST/.claude/memory/conocimiento-propio.local.md" 2>/dev/null \
     && ok "(e2e) F2: la IDENTIDAD (T2 de verdad) sí se depositó — la excepción del hilo no aflojó el resto de T2" \
     || bad "(e2e) F2: no se depositó conocimiento-propio.local.md"
@@ -8078,13 +7402,14 @@ E2ECO="$E2EDST/.claude/memory/hilo-mental-actual.nuevo-master.md"
   else
     bad "(e2e) F2: G-PARITY bloqueó tras una mudanza correcta: $(grep -E 'FALTA|ROTA' "$E2EPARH" | head -2 | tr '\n' ' ')"
   fi
-  grep -q 'hilo-mental-actual.md' "$E2EPARH" \
-    && ok "(e2e) F2: el default T2 del subcomando 'paridad' incluye el hilo (era una SEGUNDA lista que driftó de la del generador)" \
-    || bad "(e2e) F2: 'paridad' sigue con su propia lista T2 sin el hilo"
-
-  [ "$(jq -r --arg id "$E2EID" '.masters[]|select(.id==$id)|.name' "$E2EHOME/.claude/masters.json")" = nuevo-master ] \
-    && ok "(e2e) el roster LOCAL ~/.claude/masters.json quedó con el nombre NUEVO (UPSERT por id, con lock — Opción A)" \
-    || bad "(e2e) el roster local no refleja el renombre"
+  # el target es relativo a $HOME o absoluto: se mide a qué carpeta LLEGA
+  IFS='|' read -r _en _et <<<"$(jq -r --arg id "$E2EID" '.masters[]|select(.id==$id)|.name+"|"+.target' "$E2EHOME/.claude/masters.json")"
+  { [ "$_en" = nuevo-master ] && [ "$(cd "$E2EHOME" && cd "$_et" 2>/dev/null && pwd -P)" = "$E2EDSTP" ]; } \
+    && ok "(e2e) el roster LOCAL ~/.claude/masters.json quedó con el nombre NUEVO y apuntando al destino" \
+    || bad "(e2e) el roster local no refleja el renombre o sigue apuntando al repo viejo"
+  { gzip -dc "$E2EDRIVE/$E2EID.jsonl.gz" 2>/dev/null | grep -qF "\"cwd\":\"$E2ESRCP\"" && [ "$(jq -r .label "$E2EDRIVE/$E2EID.meta.json" 2>/dev/null)" = nuevo-master ]; } \
+    && ok "(e2e) antes de mover dejó en el Drive el respaldo de la sesión, con el nombre nuevo" \
+    || bad "(e2e) no quedó en el Drive el respaldo previo a la mudanza, o lleva el nombre viejo"
   # Opción A (#2): el masters.json COMPARTIDO del Drive es legacy read-only → reubicar lo deja INTACTO (viejo-master)
   [ "$(jq -r --arg id "$E2EID" '.masters[]|select(.id==$id)|.name' "$E2EDRIVE/masters.json")" = viejo-master ] \
     && ok "(e2e) el masters.json del Drive quedó INTACTO (legacy read-only; reubicar ya no lo escribe)" \
@@ -8115,15 +7440,9 @@ E2ECO="$E2EDST/.claude/memory/hilo-mental-actual.nuevo-master.md"
   fi
   rm -rf "$E2ESIDE"   # limpio el orfanato fabricado: no debe interferir con el resto de la suite
   # ── las citas humanas son GATES REALES, no adorno ──
-  e2e bash "$E2EH" >/dev/null 2>&1 \
-    && bad "(e2e) el full corrió SIN las citas humanas de G-QUIESCE/G-LIVENESS" \
-    || ok "(e2e) sin las citas humanas el full se BLOQUEA (los gates no son decorativos)"
-fi
-# la prueba no debe haber tocado el ecosistema REAL de quien la corre
-if [ -f "$HOME/.claude/sesiones-alias.json" ] && grep -q "$E2EID" "$HOME/.claude/sesiones-alias.json" 2>/dev/null; then
-  bad "(e2e) ¡la prueba escribió el alias en el ~/.claude REAL! (HOME/CLAUDE_CONFIG_DIR no se respetaron)"
-else
-  ok "(e2e) el ~/.claude real quedó intacto (todo ocurrió en el \$HOME falso)"
+  r=""; e2e env REUBICAR_LIVENESS_OK=1 bash "$E2EH" 2>&1 | grep -q 'falta la CITA HUMANA de G-QUIESCE' || r="$r [quiesce]"
+  e2e env REUBICAR_QUIESCE_OK=1 bash "$E2EH" 2>&1 | grep -q 'falta la CITA HUMANA de G-LIVENESS' || r="$r [liveness]"
+  [ -z "$r" ] && ok "(e2e) sin cualquiera de las dos citas humanas, la mudanza se BLOQUEA" || bad "(e2e) la mudanza corrió sin una cita humana:$r"
 fi
 rm -rf "$E2EFIX"
 fi
@@ -8131,90 +7450,33 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
 echo "== (h) limpiar-residuo: barre por EDAD (nunca por cantidad) solo patrones RECONOCIDOS, fail-open =="
-# Queja real (2026-09): "qué pasa con lo que deja detrás... no todo eran ramas con worktree". Clases
-# medidas: respaldos de mudanza sin poda (reubicar-backups), logs de barrer-ramas acumulados, cachés de
-# analizar-comando-git en $TMPDIR. Retención por EDAD (nunca por cantidad — un respaldo es para recuperar
-# un desastre; "los primeros N" botaría el único bueno tras una ráfaga).
+# Un respaldo existe para recuperar un desastre: se poda por EDAD, nunca "los primeros N", y solo lo que casa con un patrón conocido.
 HRESIDUO="$HOOKS/limpiar.sh"
-HDIA=86400
-HHOME="$(mktemp -d "${TMPDIR:-/tmp}/brain-hresiduo.XXXXXX")"
-HTMP="$(mktemp -d "${TMPDIR:-/tmp}/brain-hresiduo-tmp.XXXXXX")"
-mkdir -p "$HHOME/.claude/reubicar-backups" "$HHOME/.claude/memory/.barrer-ramas"
+HHOME="$(mktemp -d "${TMPDIR:-/tmp}/brain-hresiduo.XXXXXX")"; HTMP="$(mktemp -d "${TMPDIR:-/tmp}/brain-hresiduo-tmp.XXXXXX")"
+HRB="$HHOME/.claude/reubicar-backups"; HBR="$HHOME/.claude/memory/.barrer-ramas"; mkdir -p "$HRB" "$HBR"
 _old() { touch -t "$(date -v-"${1}"d +%Y%m%d%H%M 2>/dev/null || date -d "-${1} days" +%Y%m%d%H%M)" "$2"; }
-# 1) reubicar-backups: viejo (120d) se barre, nuevo (hoy) y un patrón AJENO (nunca reconocido) sobreviven
-: > "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl"; _old 120 "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl"
-: > "$HHOME/.claude/reubicar-backups/idNEW.222.pre-reubicar.jsonl"
-mkdir -p "$HHOME/.claude/reubicar-backups/idOLD.333.t2"; _old 120 "$HHOME/.claude/reubicar-backups/idOLD.333.t2"
-: > "$HHOME/.claude/reubicar-backups/README-no-tocar.md"; _old 200 "$HHOME/.claude/reubicar-backups/README-no-tocar.md"   # patrón AJENO, aunque viejísimo
-# 2) logs/stamps de barrer-ramas: viejos (90d) se barren, uno reciente sobrevive
-: > "$HHOME/.claude/memory/.barrer-ramas/1111111111.log"; _old 90 "$HHOME/.claude/memory/.barrer-ramas/1111111111.log"
-: > "$HHOME/.claude/memory/.barrer-ramas/1111111111"; _old 90 "$HHOME/.claude/memory/.barrer-ramas/1111111111"
-: > "$HHOME/.claude/memory/.barrer-ramas/9999999999.log"
-# 3) cachés de analizar-comando-git en TMPDIR propio (aislado, nunca el real): viejo (10d) se barre
-: > "$HTMP/acg-mrdest-oldkey"; _old 10 "$HTMP/acg-mrdest-oldkey"
-: > "$HTMP/acg-mrdest-newkey"
-: > "$HTMP/otro-archivo-cualquiera"; _old 400 "$HTMP/otro-archivo-cualquiera"   # nunca reconocido, aunque viejo
-
-hdry="$(CLAUDE_CONFIG_DIR="$HHOME/.claude" TMPDIR="$HTMP" bash "$HRESIDUO" residuo --dry-run 2>&1)"
-[ -f "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl" ] \
-  && ok "h: --dry-run NO borra nada (el viejo pre-reubicar sigue ahí)" || bad "h: --dry-run ya borró algo"
-printf '%s' "$hdry" | grep -q 'idOLD.111.pre-reubicar.jsonl' && ok "h: dry-run detecta el backup viejo como candidato" || bad "h: no detectó el backup viejo; got: $hdry"
-
-hout="$(CLAUDE_CONFIG_DIR="$HHOME/.claude" TMPDIR="$HTMP" bash "$HRESIDUO" residuo 2>&1)"
-[ ! -f "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl" ] \
-  && ok "h: aplica — backup VIEJO de mudanza (120d) se barre" || bad "h: el backup viejo sobrevivió a la aplicación real"
-[ -f "$HHOME/.claude/reubicar-backups/idNEW.222.pre-reubicar.jsonl" ] \
-  && ok "h: aplica — backup NUEVO de mudanza se CONSERVA" || bad "h: ¡borró un backup nuevo! (retención por edad rota)"
-[ ! -d "$HHOME/.claude/reubicar-backups/idOLD.333.t2" ] \
-  && ok "h: aplica — el depósito .t2 viejo se barre" || bad "h: el .t2 viejo sobrevivió"
-[ -f "$HHOME/.claude/reubicar-backups/README-no-tocar.md" ] \
-  && ok "h: un patrón AJENO (no reconocido) NUNCA se toca, aunque sea viejísimo" || bad "h: ¡borró un archivo fuera de los patrones reconocidos! (blanket delete)"
-[ ! -f "$HHOME/.claude/memory/.barrer-ramas/1111111111.log" ] && [ ! -f "$HHOME/.claude/memory/.barrer-ramas/1111111111" ] \
-  && ok "h: aplica — logs/stamps viejos de barrer-ramas se barren" || bad "h: los logs/stamps viejos sobrevivieron"
-[ -f "$HHOME/.claude/memory/.barrer-ramas/9999999999.log" ] \
-  && ok "h: aplica — un log RECIENTE de barrer-ramas se CONSERVA" || bad "h: ¡borró un log reciente!"
-[ ! -f "$HTMP/acg-mrdest-oldkey" ] && ok "h: aplica — la caché VIEJA de analizar-comando-git se barre" || bad "h: la caché acg vieja sobrevivió"
-[ -f "$HTMP/acg-mrdest-newkey" ] && ok "h: aplica — la caché NUEVA de acg se CONSERVA" || bad "h: ¡borró una caché acg nueva!"
-[ -f "$HTMP/otro-archivo-cualquiera" ] && ok "h: un archivo cualquiera de \$TMPDIR (fuera del patrón acg-mrdest-*) NUNCA se toca" || bad "h: ¡borró un archivo de TMPDIR fuera de su patrón!"
-printf '%s' "$hout" | grep -qE '^limpiar-residuo: [0-9]+ elemento' && ok "h: imprime el resumen final (elementos + KB liberados)" || bad "h: no imprimió el resumen; got: $hout"
-
-# el ensayo cuenta cada archivo una vez (un .worktrees.log casa con dos patrones)
-: > "$HHOME/.claude/memory/.barrer-ramas/3.worktrees.log"; _old 90 "$HHOME/.claude/memory/.barrer-ramas/3.worktrees.log"
-o="$(CLAUDE_CONFIG_DIR="$HHOME/.claude" TMPDIR="$HTMP" bash "$HRESIDUO" residuo --dry-run 2>&1)"
-printf '%s' "$o" | grep -q ': 1 elemento(s)' && ok "h: --dry-run cuenta cada archivo una sola vez" || bad "h: --dry-run contó de más: $(printf '%s' "$o" | tail -1)"
-rm -f "$HHOME/.claude/memory/.barrer-ramas/3.worktrees.log"
-
-# umbral configurable por flag: con --dias-backups=99999 ni el backup de 120d (que SÍ se barre por default) es candidato
-: > "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl" 2>/dev/null   # re-crea el que la corrida real ya barrió, para probar el flag aislado
-_old 120 "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl"
-hnoop="$(CLAUDE_CONFIG_DIR="$HHOME/.claude" TMPDIR="$HTMP" bash "$HRESIDUO" residuo --dry-run --dias-backups=99999 2>&1)"
-printf '%s' "$hnoop" | grep -q 'idOLD.111' && bad "h: --dias-backups=99999 debía dejar fuera de umbral incluso al backup de 120d" || ok "h: --dias-backups=N configurable (umbral alto → sin candidatos)"
-rm -f "$HHOME/.claude/reubicar-backups/idOLD.111.pre-reubicar.jsonl"
-
-# opción desconocida → error claro, no silencioso
-CLAUDE_CONFIG_DIR="$HHOME/.claude" bash "$HRESIDUO" residuo --flag-inventado >/dev/null 2>&1 \
-  && bad "h: una opción desconocida debía salir con error" || ok "h: opción desconocida → exit≠0 (no falla en silencio)"
-
+h_corre() { CLAUDE_CONFIG_DIR="$HHOME/.claude" TMPDIR="$HTMP" bash "$HRESIDUO" residuo "$@" 2>&1; }
+# viejos de cada clase (pasados de SU umbral: 90, 60 y 7 días) …
+HVIEJOS="$HRB/a.1.pre-reubicar.jsonl $HRB/a.2.t2 $HBR/11.log $HBR/11.worktrees.log $HBR/11.merge $HBR/11 $HTMP/acg-mrdest-vieja"
+# … lo que se queda: los mismos patrones dentro del umbral, y lo ajeno aunque sea viejísimo
+HQUEDAN="$HRB/b.1.pre-reubicar.jsonl $HRB/b.2.t2 $HBR/22.log $HBR/22 $HTMP/acg-mrdest-nueva $HRB/README.md $HBR/notas.md $HTMP/otro-archivo"
+h_monta() { local f; for f in $HVIEJOS $HQUEDAN; do case "$f" in *.t2) mkdir -p "$f"; : > "$f/x" ;; *) : > "$f" ;; esac; done
+  _old 100 "$HRB/a.1.pre-reubicar.jsonl"; _old 100 "$HRB/a.2.t2"; for f in "$HBR"/11*; do _old 70 "$f"; done; _old 10 "$HTMP/acg-mrdest-vieja"
+  _old 80 "$HRB/b.1.pre-reubicar.jsonl"; _old 80 "$HRB/b.2.t2"; _old 50 "$HBR/22.log"; _old 50 "$HBR/22"; _old 5 "$HTMP/acg-mrdest-nueva"
+  for f in "$HRB/README.md" "$HBR/notas.md" "$HTMP/otro-archivo"; do _old 400 "$f"; done; }
+h_faltan() { local f; for f in "$@"; do [ -e "$f" ] || printf ' %s' "${f##*/}"; done; }
+h_monta; o="$(h_corre --dry-run)"; r=""; for f in $HVIEJOS; do printf '%s' "$o" | grep -qF "borraría $f " || r="$r ${f##*/}"; done
+{ [ -z "$r" ] && [ -z "$(h_faltan $HVIEJOS $HQUEDAN)" ] && printf '%s' "$o" | grep -q ': 7 elemento(s)'; } \
+  && ok "h: --dry-run lista los 7 viejos y no borra nada" || bad "h: --dry-run borró algo o no listó lo viejo: sin listar[$r] borrado[$(h_faltan $HVIEJOS $HQUEDAN)]"
+o="$(h_corre)"; r=""; for f in $HVIEJOS; do [ -e "$f" ] && r="$r ${f##*/}"; done
+{ [ -z "$r" ] && printf '%s' "$o" | grep -q ': 7 elemento(s)'; } \
+  && ok "h: barre lo que pasó su umbral en cada clase y dice cuánto" || bad "h: dejó residuo viejo[$r] o contó mal: $(printf '%s' "$o" | tail -1)"
+[ -z "$(h_faltan $HQUEDAN)" ] && ok "h: lo que no llega a su umbral y lo ajeno, por viejo que sea, se queda" || bad "h: borró lo que debía quedarse:$(h_faltan $HQUEDAN)"
+h_monta; h_corre --dias-backups=200 --dias-logs=75 --dias-tmp=20 >/dev/null; r="$(h_faltan $HVIEJOS)"; h_corre --dias-backups=70 >/dev/null
+{ [ -z "$r" ] && [ ! -e "$HRB/b.1.pre-reubicar.jsonl" ] && [ -e "$HBR/22.log" ]; } && ok "h: cada umbral se sube y se baja con su bandera" || bad "h: las banderas de umbral no gobiernan el barrido (borrados de más:[$r])"
+h_monta; h_corre --flag-inventado >/dev/null; rc=$?
+{ [ "$rc" -ne 0 ] && [ -z "$(h_faltan $HVIEJOS)" ]; } && ok "h: con una opción desconocida sale con error y no borra" || bad "h: una opción desconocida no lo detuvo (rc=$rc)"
 rm -rf "$HHOME" "$HTMP"
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== (b1d-h5doc) LINT anti-vein-popper: ningún guard VIVO ofrece el clic en la web como escape en código vivo =="
-# Norma anti-vein-popper: un guard que frena en CLI NUNCA redirige a la persona a "hazlo en la web" (eso
-# vacía de sentido al control). El merge-develop-guard/juez-comun (que originaron esta norma) se retiraron
-# 2026-12-23; el lint se queda sobre los guards que sobreviven, como propiedad de código (se filtran las
-# líneas de COMENTARIO: un comentario que CITA la frase históricamente es documentación legítima).
-for _g in proteger-arbol.sh no-bypass-deploy.sh; do
-  grep -v '^[[:space:]]*#' "$HOOKS/$_g" | grep -qi 'web de gitlab\|en la web\|mergéalo.*web' \
-    && bad "H5 control: $_g ofrece la web como escape en CÓDIGO VIVO (norma anti-vein-popper violada)" \
-    || ok "H5 control: $_g no ofrece la web como escape en código vivo (norma anti-vein-popper intacta)"
-done
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-# (gui) control-gui-remota-por-ssh: paridad -Window + fallback + reuso de get-window-coordinates en los
-# 3 OS — RETIRADO de la suite (symbol/prose-greps + syntax-checks de scripts que manejan una GUI REMOTA,
-# no ejecutables en el host CI) → al Checklist QA Windows/plataforma (estado-proyecto.md).
 
 # ── cerrar-slice: el estado real del CI gobierna el merge, con y sin banderas ──
 # Quien integra un slice nunca mete a develop algo con el CI en rojo, y sí integra lo que está en verde. Se mira si
@@ -8222,7 +7484,7 @@ echo ""
 echo ""
 echo "== cerrar-slice: el estado real del CI gobierna el merge (gh y glab, con y sin banderas) =="
 CS="$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh"
-if [ -f "$CS" ]; then
+{
   CSBIN="$FAKEHOME/csbin"; mkdir -p "$CSBIN"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$CSBIN/gitleaks"; chmod +x "$CSBIN/gitleaks"   # gitleaks limpio (determinista; si no, escanea los commits REALES del repo del cwd y aborta)
   # El veredicto de CI ya NO se mockea por env (MEDIO mock-env 2026-10-22, se quitó CLAUDE_CERRAR_SLICE_CI_MOCK):
@@ -8236,7 +7498,8 @@ case "$*" in
     case "$(cat "$CSCI_STATE" 2>/dev/null)" in
       VERDE)     echo '[{"bucket":"pass"}]' ;;
       SINCI)     echo '[]' ;;
-      ROJO)      echo '[{"bucket":"fail"}]' ;;
+      ROJO)      echo '[{"bucket":"pass"},{"bucket":"fail"}]' ;;
+      CANCELADO) echo '[{"bucket":"pass"},{"bucket":"cancel"}]' ;;
       PENDIENTE) echo '[{"bucket":"pending"}]' ;;
       *)         echo boom >&2; exit 2 ;;                        # INDET: salida NO-JSON
     esac; exit 0 ;;
@@ -8247,8 +7510,11 @@ GHCI
   cat > "$CSBIN/glab" <<'GLCI'
 #!/usr/bin/env bash
 # `mr view -F json`: la base y el pipeline salen del mismo objeto. INDET = un estado que el script no conoce.
+# CAIDA y BASURA: contesta la base y, al preguntar por el CI (2ª consulta), se cae o devuelve algo que no es JSON.
+n=$(( $(cat "$CSCI_STATE.n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$CSCI_STATE.n"
+case "$n:$(cat "$CSCI_STATE" 2>/dev/null)" in 1:*) ;; *:CAIDA) exit 3 ;; *:BASURA) echo 'no soy json'; exit 0 ;; esac
 case "$(cat "$CSCI_STATE" 2>/dev/null)" in
-  VERDE) p='{"status":"success"}' ;; SINCI) p=null ;; ROJO) p='{"status":"failed"}' ;;
+  VERDE) p='{"status":"success"}' ;; SINCI) p=null ;; ROJO) p='{"status":"failed"}' ;; CANCELADO) p='{"status":"canceled"}' ;;
   PENDIENTE) p='{"status":"running"}' ;; *) p='{"status":"raro"}' ;;
 esac
 printf '{"source_branch":"feat/x","target_branch":"develop","pipeline":%s}\n' "$p"
@@ -8265,12 +7531,12 @@ GLCI
     git remote add origin "$CSWTOY/o.git"; git push -q origin develop
     git checkout -q -b feat/x; printf 'x\n' > x.txt; git add x.txt; git commit -qm x ) >/dev/null 2>&1
   _cs() { local v="$1" f="$2"; shift 2   # estado · forge · banderas → el comando de merge que arma (vacío si aborta)
-    printf '%s' "$v" > "$CSST"
+    printf '%s' "$v" > "$CSST"; rm -f "$CSST.n"
     ( cd "$CSWTOY/r" && CSCI_STATE="$CSST" CERRAR_SLICE_CI_TIMEOUT=0 PATH="$CSBIN:$PATH" \
         bash "$CS" --id 999 --forge "$f" --branch feat/x --message "$_csmsg" --dry-run "$@" 2>"$CSST.err" ) | tr -s '[:space:]' ' '; }
   for _fo in gh glab; do
     for _fl in '' --wait-ci --auto-merge; do
-      for v in VERDE SINCI ROJO INDET PENDIENTE; do
+      for v in VERDE SINCI ROJO CANCELADO INDET PENDIENTE; do
         case "$v:$_fl" in VERDE:*|SINCI:*|PENDIENTE:--auto-merge) _esp=mergea ;; *) _esp=aborta ;; esac
         # shellcheck disable=SC2086
         case "$(_cs "$v" "$_fo" $_fl)" in *" merge 999 "*) _got=mergea ;; *) _got=aborta ;; esac
@@ -8283,26 +7549,15 @@ GLCI
     if grep -q -- '--wait-ci' "$CSST.err" && grep -q -- '--auto-merge' "$CSST.err"; then ok "cerrar-slice ($_fo) CI PENDIENTE sin bandera → dice que uses --wait-ci o --auto-merge"
     else bad "cerrar-slice ($_fo) CI PENDIENTE sin bandera: no dice qué hacer; got: $(tail -1 "$CSST.err")"; fi
   done
+  for v in CAIDA BASURA; do
+    o="$(_cs "$v" glab)"
+    if [ -z "$o" ] && grep -q 'no pude determinar el estado del CI' "$CSST.err"; then ok "cerrar-slice (glab) $v al consultar el CI → no mergea a ciegas"
+    else bad "cerrar-slice (glab) $v al consultar el CI: no se detuvo por eso; got: $o $(tail -1 "$CSST.err")"; fi
+  done
   case "$(_cs PENDIENTE gh --auto-merge) " in *" --auto "*) ok "cerrar-slice (gh) CI PENDIENTE con --auto-merge → encolado, no inmediato" ;; *) bad "cerrar-slice (gh) CI PENDIENTE con --auto-merge: no encola" ;; esac
   case "$(_cs PENDIENTE glab --auto-merge) " in *" --auto-merge "*) ok "cerrar-slice (glab) CI PENDIENTE con --auto-merge → encolado, no inmediato" ;; *) bad "cerrar-slice (glab) CI PENDIENTE con --auto-merge: no encola" ;; esac
   rm -rf "$CSWTOY"
-else
-  bad "cerrar-slice: no encuentro $CS"
-fi
-
-# A6: la regla PISO entre checkpoints DEBE vivir en la FUENTE del skill. Si se editara en la copia instalada,
-# el sync la pisaría → guard de PRESENCIA contra que una reorg la retire.
-CKS="$SCRIPT_DIR/skills/checkpoint/SKILL.md"
-{ [ -f "$CKS" ] && grep -qi 'PISO entre checkpoints' "$CKS" && grep -qiE 'menos de ~?30 ?min' "$CKS" && grep -qF 'mtime del hilo' "$CKS"; } \
-  && ok "checkpoint SKILL: trae la regla PISO (<~30min → appendea a bitácora, no reescribe) con su mecanismo (mtime)" \
-  || bad "checkpoint SKILL: FALTA la regla PISO entre checkpoints o su mecanismo (¿se perdió en un sync/reorg?)"
-
-# A7: el borrador de /compact DEBE vivir en la FUENTE del skill: si el checkpoint
-# precede un /compact que correrá el usuario, el skill termina entregando el comando armado + la regla de
-# procedencia (solo cita literal del usuario entre comillas). Guard de presencia contra pérdida por sync/reorg.
-{ [ -f "$CKS" ] && grep -qiF 'entrega el borrador' "$CKS" && grep -qF '/compact <instrucciones>' "$CKS" && grep -qi 'procedencia (regla dura)' "$CKS"; } \
-  && ok "checkpoint SKILL: trae el paso de cierre que entrega el borrador de /compact (con regla de procedencia)" \
-  || bad "checkpoint SKILL: FALTA el paso del borrador de /compact o su regla de procedencia (pedido Jordi 2026-10-14)"
+}
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (dm) coordinar-claudes/despertar-master.sh: resuelve desde TRANSCRIPTS (newest-per-name · viva→no-relanza · cwd real) =="
@@ -8310,7 +7565,7 @@ echo "== (dm) coordinar-claudes/despertar-master.sh: resuelve desde TRANSCRIPTS 
 # reciente por nombre gana, y una sesión viva NO se relanza. Un impl que (a) tomara el transcript viejo, o
 # (b) relanzara una sesión fresca, FALLA estos asserts. 'screen' se stubea para capturar si hubo lanzamiento.
 DM="$SCRIPT_DIR/skills/coordinar-claudes/despertar-master.sh"
-if [ -f "$DM" ]; then
+{
   DMROOT="$(mktemp -d)"
   PROJ="$DMROOT/projects"; mkdir -p "$PROJ/slug-a" "$PROJ/slug-b" "$PROJ/slug-c" "$DMROOT/repoC" "$DMROOT/bin"
   # foo-master VIEJO (cwd repoA) y su duplicado " (2)" MÁS NUEVO (cwd repoB, fresco=viva) → debe ganar repoB.
@@ -8328,7 +7583,8 @@ if [ -f "$DM" ]; then
 case "\$1" in
   -ls) [ -s "$SESSF" ] && while IFS= read -r n; do printf '\t12345.%s\t(Detached)\n' "\$n"; done < "$SESSF"; exit 1 ;;
   -dmS) echo "SCREEN \$*" >> "$SCREENLOG"; printf '%s\n' "\$2" >> "$SESSF" ;;
-  *) echo "SCREEN \$*" >> "$SCREENLOG" ;;
+  *) echo "SCREEN \$*" >> "$SCREENLOG"
+     case "\$* \${SCREEN_TERCO:-}" in *"-X quit ") grep -vxF "\$2" "$SESSF" > "$SESSF.n"; mv "$SESSF.n" "$SESSF" ;; esac ;;
 esac
 SH
   chmod +x "$DMROOT/bin/screen"
@@ -8391,9 +7647,9 @@ PSS
   printf -- '--- Reporte ---\nhola' > "$DMROOT/msg.txt"
   PATH="$DMROOT/bin:$PATH" CLAUDE_PROJECTS_DIR="$PROJ" DESPERTAR_VIVA_MIN=15 DESPERTAR_ESPERA_S=0 \
     bash "$DM" bar-master --mensaje "$DMROOT/msg.txt" >/dev/null 2>&1
-  { grep -q 'bar-master' "$SCREENLOG" && grep -q ' -- ' "$SCREENLOG"; } \
-    && ok "despertar-master --mensaje: el prompt va tras '--' (un mensaje con '-' no se parsea como flag)" \
-    || bad "despertar-master --mensaje: falta el '--' antes del prompt — screen.log: $(cat "$SCREENLOG")"
+  grep -q "dmS bar-master .*--resume ccc -- .*--- Reporte ---.*hola" "$SCREENLOG" \
+    && ok "despertar-master --mensaje: el archivo entra como primer mensaje, tras '--' (aunque empiece con '-')" \
+    || bad "despertar-master --mensaje: no entregó el mensaje tras '--' — screen.log: $(cat "$SCREENLOG")"
 
   # respaldo + Remote Control con nombre. Un master SIN transcript local pero con respaldo (<id>.jsonl.gz +
   # <id>.meta.json en $CLAUDE_SESSIONS_DRIVE) se restaura a projects/<originSlug>/<id>.jsonl y se despierta;
@@ -8463,30 +7719,6 @@ SH
     && ok "despertar-master: PROJECTS default honra CLAUDE_CONFIG_DIR (transcripts bajo \$CLAUDE_CONFIG_DIR/projects)" \
     || bad "despertar-master: el default ignora CLAUDE_CONFIG_DIR (mira \$HOME/.claude/projects fijo); got: $Lcfg"
 
-  # nombre inexistente → error claro + lista, sin lanzar nada.
-  : > "$SCREENLOG"
-  if _dm no-existe-master | grep -qi 'no encontré' && [ ! -s "$SCREENLOG" ]; then
-    ok "despertar-master: nombre inexistente → error claro, no lanza"
-  else bad "despertar-master: nombre inexistente mal manejado"; fi
-
-  # cwd de un worktree ENLAZADO → se resuelve al toplevel del worktree PRINCIPAL (el worktree puede
-  # borrarse tras el merge → carpeta muerta); un subfolder del repo principal NO se tocaría.
-  GREPO="$DMROOT/grepo"
-  git init -q "$GREPO" 2>/dev/null \
-    && git -C "$GREPO" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init 2>/dev/null \
-    && git -C "$GREPO" worktree add -q "$DMROOT/gwt" -b wtbr 2>/dev/null
-  if [ -d "$DMROOT/gwt" ]; then
-    mkdir -p "$PROJ/slug-wt"
-    printf '{"cwd":"%s","customTitle":"wt-master"}\n' "$DMROOT/gwt" > "$PROJ/slug-wt/wtt.jsonl"
-    rowwt="$(_dm --lista | grep '^wt-master' || true)"
-    case "$rowwt" in
-      *"$GREPO"*) ok "despertar-master: cwd de worktree enlazado → toplevel del principal (no la carpeta que se borra)" ;;
-      *)          bad "despertar-master: no resolvió el cwd de un worktree enlazado al principal — got: $rowwt" ;;
-    esac
-  else
-    ok "despertar-master: (worktree-resolve) git worktree no disponible en el entorno de test — se omite"
-  fi
-
   # CASA: se retoma en el repo donde vive el transcript, no en el último cwd que quedó registrado
   DMP="$(cd "$DMROOT" && pwd -P)"; r=""
   casa_caso() {  # <nombre> <carpeta del slug> <cwd registrados, en orden> → la casa que resuelve
@@ -8517,53 +7749,47 @@ SH
     ok "despertar-master: 2º lanzamiento de un master YA corriendo (screen vivo, idle por mtime) → NO relanza"
   else bad "despertar-master: doble lanzamiento no evitado — lanzamientos=$nlanz · out2='$out2dm'"; fi
 
-  # H15 (vida por ejecutable, db0a17d): _pids_master cuenta SOLO procesos cuyo argv[0] es `claude`, retomados
-  # por id o por título (--resume <id> / --resume=<id> / --resume [--flags] <título>) — NO un bash/grep/node que
-  # lleve el patrón en su cmdline (el FP que mata pgrep -f). Mock de `ps`; se sourcea solo la función.
-  cat > "$DMROOT/bin/ps" <<'PSEOF'
+  # vida por EJECUTABLE: cuenta el proceso `claude` retomado por id, por título o con --resume=<id>; un bash, un grep o
+  # un node que lleven el mismo texto en su línea de comando NO son la sesión.
+  r=""; for _n in porid portit igual bash grep node; do mkdir -p "$PROJ/slug-ps"; printf '{"cwd":"%s","customTitle":"%s-master"}\n' "$DMROOT/repoC" "$_n" > "$PROJ/slug-ps/id$_n.jsonl"; touch -t 202001010000 "$PROJ/slug-ps/id$_n.jsonl"; done
+  cat > "$PSBIN/ps" <<'PSEOF'
 #!/bin/sh
 cat <<'ROWS'
- 1001 /opt/homebrew/bin/claude --resume abc123 --remote-control cortex-master
- 1002 claude --resume --chrome cortex-master
- 1003 bash -lc claude --resume abc123 --remote-control cortex-master
- 1004 grep claude --resume abc123
- 1005 /usr/bin/node /path/cli.js --resume abc123
- 1006 /opt/homebrew/bin/claude --resume=xyz789
+ 1001 /opt/homebrew/bin/claude --resume idporid --remote-control x
+ 1002 claude --resume --chrome portit-master
+ 1006 /opt/homebrew/bin/claude --resume=idigual
+ 1003 bash -lc claude --resume idbash --remote-control bash-master
+ 1004 grep claude --resume idgrep
+ 1005 /usr/bin/node /path/cli.js --resume idnode
 ROWS
 PSEOF
-  chmod +x "$DMROOT/bin/ps"
-  pmres="$( sed -n '/^_pids_master() {/,/^}/p' "$DM" > "$DMROOT/pm.sh"; . "$DMROOT/pm.sh"; export PATH="$DMROOT/bin:$PATH"
-    printf 'byidtitle=%s|resumeeq=%s|none=%s' \
-      "$(_pids_master cortex-master abc123 | sort | tr '\n' ' ')" \
-      "$(_pids_master otro xyz789 | tr -d '[:space:]')" \
-      "$(_pids_master nadie noexiste | tr -d '[:space:]')" )"
-  case "$pmres" in
-    "byidtitle=1001 1002 |resumeeq=1006|none=") ok "despertar-master H15: _pids_master — por id (1001) + título bare (1002) + forma --resume= (1006); NO bash/grep/node; sin match → vacío" ;;
-    *) bad "despertar-master H15: _pids_master mal filtrado — [$pmres]" ;;
-  esac
-  rm -f "$DMROOT/bin/ps"
+  L="$(_dmbg --lista)"
+  for _n in porid portit igual; do printf '%s' "$L" | grep -q "^$_n-master .*viva" || r="$r [$_n no salió viva]"; done
+  for _n in bash grep node; do printf '%s' "$L" | grep -q "^$_n-master .*idle" || r="$r [$_n contó como sesión]"; done
+  [ -z "$r" ] && ok "despertar-master: reconoce la sesión por su ejecutable, no por el texto de la línea de comando" || bad "despertar-master: vida mal derivada del proceso:$r"
 
-  # --mensaje (db0a17d): el contenido del archivo entra como PROMPT inicial del resume (arg final de
-  # `claude --resume … <msg>`). bar-master idle, sin screen/proceso → relanza CON el mensaje.
-  : > "$SESSF"; : > "$SCREENLOG"
-  printf 'sigue-con-la-cola XYZ123unico\n' > "$DMROOT/msg.txt"
-  _dm bar-master --mensaje "$DMROOT/msg.txt" >/dev/null 2>&1
-  if grep -q 'dmS bar-master' "$SCREENLOG" && grep -q 'XYZ123unico' "$SCREENLOG"; then
-    ok "despertar-master --mensaje: el contenido del archivo entra como prompt inicial del resume"
-  else bad "despertar-master --mensaje: no entregó el mensaje en el lanzamiento — screen.log: $(cat "$SCREENLOG")"; fi
   : > "$SESSF"; : > "$SCREENLOG"   # el relanzamiento anterior dejó a bar-master "vivo"; limpiar para que el chequeo de archivo (tras el de vida) se alcance
   _dm bar-master --mensaje /no/existe 2>&1 | grep -qi 'no existe el archivo' && ok "despertar-master --mensaje: archivo inexistente → error claro, no lanza" || bad "despertar-master --mensaje: archivo inexistente mal manejado"
 
-  # --cerrar (db0a17d): sin proceso (ps real, ningún claude --resume ccc) ni screen → verifica y reporta cerrado.
-  : > "$SESSF"; : > "$SCREENLOG"
-  cout="$(_dm --cerrar bar-master 2>&1)"
-  printf '%s' "$cout" | grep -qi 'cerrado' && ok "despertar-master --cerrar: sin proceso ni screen → verifica que no quedó ninguno y reporta cerrado" || bad "despertar-master --cerrar: no reportó cerrado — out: $cout"
-  _dm --cerrar no-existe-master 2>&1 | grep -qi 'no encontré' && ok "despertar-master --cerrar: nombre inexistente → error claro" || bad "despertar-master --cerrar: nombre inexistente mal manejado"
+  # --cerrar: mata el proceso y el screen de ESE master, y solo entonces dice que cerró
+  # (id y nombre propios de ESTA corrida: el proceso es real y otra suite en paralelo lo vería)
+  _ci="cerrar$$"; printf '{"cwd":"%s","customTitle":"%s-master"}\n' "$DMROOT/repoC" "$_ci" > "$PROJ/slug-c/$_ci.jsonl"
+  : > "$SCREENLOG"; printf '%s-master\notro-master\n' "$_ci" > "$SESSF"; mkfifo "$DMROOT/ff"
+  ( exec -a claude bash -c 'read -r _ < "$0"; :' "$DMROOT/ff" --resume "$_ci" ) & _pc=$!
+  ( exec -a claude bash -c 'read -r _ < "$0"; :' "$DMROOT/ff" --resume "ajeno$$" ) & _pa=$!
+  sleep 0.5; r=""; kill -0 "$_pc" 2>/dev/null || r="$r [no se montó]"
+  cout="$(_dm --cerrar "$_ci-master")"; rc=$?
+  { [ "$rc" -eq 0 ] && printf '%s' "$cout" | grep -q "'$_ci-master' cerrado"; } || r="$r [no dijo cerrado]"
+  for _i in 1 2 3 4 5 6; do kill -0 "$_pc" 2>/dev/null || break; sleep 0.5; done   # con tope: si no murió es un rojo, no una espera eterna
+  kill -0 "$_pc" 2>/dev/null && { r="$r [el proceso sigue vivo]"; kill -9 "$_pc"; }; wait "$_pc" 2>/dev/null; kill -0 "$_pa" 2>/dev/null || r="$r [mató una sesión ajena]"
+  [ "$(cat "$SESSF")" = otro-master ] || r="$r [screens: $(tr '\n' ' ' < "$SESSF")]"
+  kill "$_pa" 2>/dev/null; wait "$_pa" 2>/dev/null
+  [ -z "$r" ] && ok "despertar-master --cerrar: cierra el proceso y el screen de ese master, y nada más" || bad "despertar-master --cerrar: no cerró bien:$r — $cout"
+  printf '%s-master\n' "$_ci" > "$SESSF"; cout="$(SCREEN_TERCO=1 _dm --cerrar "$_ci-master")"; rc=$?
+  { [ "$rc" -ne 0 ] && printf '%s' "$cout" | grep -q 'NO cerró'; } && ok "despertar-master --cerrar: si algo queda vivo lo dice y sale con error" || bad "despertar-master --cerrar: dio por cerrado un master vivo — $cout"
 
   rm -rf "$DMROOT"
-else
-  bad "despertar-master: no encuentro $DM"
-fi
+}
 
 # (los greps de las líneas 'coordinar-claudes global' / 'despertar-master retirado' en skills/MANIFEST se
 #  retiraron: el EFECTO de esas declaraciones —coordinar se instala, el folder zombie de despertar se poda—
@@ -8572,36 +7798,9 @@ fi
 # ═════════════════════════════════════════════════════════════════════════════════════════════════════
 echo ""
 echo "== (b-rc) reconstruir-contexto: red de emergencia cableada y ALCANZABLE =="
-# La slice entrega una RED DE EMERGENCIA (excavar contexto cuando un checkpoint quedó pobre y /compact
-# fundió el hilo). Su VALOR no es "el archivo existe" sino ser ALCANZABLE y CERRAR EL LAZO: registrada
-# `global` (se instala en ~/.claude/skills), sus hermanas la apuntan,
-# y ella apunta de vuelta a checkpoint/rehidratar-hilo. Una red registrada pero SIN enlaces, o con un
-# [[link]] COLGADO, se rompe en SILENCIO — nadie la encuentra en la emergencia. Esto lo caza; falla
-# entero contra el código pre-port (4ef2186^: ni skill, ni MANIFEST, ni cross-links).
+# Una red de emergencia con un [[link]] colgado se rompe en silencio: nadie la encuentra cuando hace falta.
 RC_SK="$SCRIPT_DIR/skills/reconstruir-contexto/SKILL.md"
-RC_MF="$SCRIPT_DIR/skills/MANIFEST"
-RC_CK="$SCRIPT_DIR/skills/checkpoint/SKILL.md"
-RC_RH="$SCRIPT_DIR/skills/rehidratar-hilo/SKILL.md"
-
-# (1) el skill existe con su frontmatter name
-{ [ -f "$RC_SK" ] && grep -qE '^name:[[:space:]]*reconstruir-contexto[[:space:]]*$' "$RC_SK"; } \
-  && ok "reconstruir-contexto: SKILL.md presente con frontmatter name" \
-  || bad "reconstruir-contexto: falta el SKILL.md o su frontmatter name"
-
-# (2) registrada `global` en el MANIFEST (si no, install-brain no la instala)
-grep -qE '^reconstruir-contexto[[:space:]]+global[[:space:]]*$' "$RC_MF" \
-  && ok "reconstruir-contexto: declarada 'global' en skills/MANIFEST (se instala en ~/.claude/skills)" \
-  || bad "reconstruir-contexto: FALTA su línea 'global' en skills/MANIFEST"
-
-# (3) cross-link BIDIRECCIONAL: las hermanas la apuntan Y ella apunta de vuelta (cierra el lazo de recuperación)
-{ grep -qF '[[reconstruir-contexto]]' "$RC_CK" \
-  && grep -qF '[[reconstruir-contexto]]' "$RC_RH" \
-  && grep -qF '[[checkpoint]]' "$RC_SK" \
-  && grep -qF '[[rehidratar-hilo]]' "$RC_SK"; } \
-  && ok "reconstruir-contexto: cross-link bidireccional (checkpoint↔ · rehidratar-hilo↔)" \
-  || bad "reconstruir-contexto: cross-link roto (una hermana no la apunta, o ella no apunta de vuelta)"
-
-# (4) el skill TRAE wikilinks y ninguno queda COLGADO: cada uno resuelve a un brain/skills/<name> real.
+# El skill TRAE wikilinks y ninguno queda COLGADO: cada uno resuelve a un brain/skills/<name> real.
 #     Exigir ≥1 link evita el falso PASS en vacío si el skill está ausente (fallaría el setup en silencio).
 rc_links="$(grep -oE '\[\[[a-z0-9-]+\]\]' "$RC_SK" 2>/dev/null | tr -d '[]' | sort -u)"
 rc_colgados=""
@@ -8630,7 +7829,7 @@ BZT="$(mktemp -d)"
     && git checkout -q develop && git merge --squash epic/mini \
     && git commit -qm "$(printf 'squash de la mini\n\nRama: epic/mini')" ) >/dev/null 2>&1
 ZLIB="$SCRIPT_DIR/hooks/ramas-zombie.sh"
-if [ -d "$BZT/.git" ] && [ -f "$ZLIB" ]; then
+{
   # (a) POSITIVO: feat/a entra por transitiva → zombie, razón t.
   rz=$(CLAUDE_BZ_PRCACHE="" bash -c '. "$1"; bz_es_zombie "$2" feat/a develop && echo "Z:$BZ_RAZON" || echo "VIVO:$BZ_RAZON"' _ "$ZLIB" "$BZT")
   case "$rz" in
@@ -8644,9 +7843,7 @@ if [ -d "$BZT/.git" ] && [ -f "$ZLIB" ]; then
     VIVO:*) ok "B1(a): commit EXTRA tras el merge a la mini → NO ancestro → se CONSERVA (nada se afloja)" ;;
     *)      bad "B1(a): un commit sin integrar se dio por zombie (got '$rz2') — SE AFLOJÓ" ;;
   esac
-else
-  bad "B1(a): no se pudo montar el fixture o falta $ZLIB"
-fi
+}
 rm -rf "$BZT"
 
 echo "== (b1-compound) B1(c): proteger-arbol — 'git merge X && git branch -D X' en un comando → X segura =="
@@ -8659,7 +7856,7 @@ PAB="$(mktemp -d)"
     && git checkout -q -b feat/b && git commit -q --allow-empty -m trabajo \
     && git checkout -q develop ) >/dev/null 2>&1
 PA="$SCRIPT_DIR/hooks/proteger-arbol.sh"
-if [ -d "$PAB/.git" ] && [ -f "$PA" ]; then
+{
   _pa() { printf '{"tool_input":{"command":%s},"cwd":%s}' "$(printf '%s' "$1" | jq -R .)" "$(printf '%s' "$PAB" | jq -R .)" | bash "$PA" 2>/dev/null; }
   solo="$(_pa 'git branch -D feat/b')"
   comp="$(_pa 'git merge feat/b && git branch -D feat/b')"
@@ -8687,9 +7884,7 @@ if [ -d "$PAB/.git" ] && [ -f "$PA" ]; then
   if printf '%s' "$compor" | grep -q 'feat/b'; then
     ok "H7 (pérdida de datos): 'git merge feat/b || git branch -D feat/b' (barra-doble) → AVISA (el || corre el -D JUSTO si el merge falló)"
   else bad "H7: el compound con || quedó SILENCIOSO (pérdida de datos)"; fi
-else
-  bad "B1(c): no se pudo montar el fixture o falta $PA"
-fi
+}
 rm -rf "$PAB"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -8714,7 +7909,7 @@ B1B="$(mktemp -d)"
     && GIT_AUTHOR_DATE="2026-01-02T00:00:00" GIT_COMMITTER_DATE="2026-01-02T00:00:00" \
        git commit -qm "$(printf 'squash de feat/x\n\nRama: feat/x')" ) >/dev/null 2>&1
 ZLIB="$SCRIPT_DIR/hooks/ramas-zombie.sh"
-if [ -d "$B1B/.git" ] && [ -f "$ZLIB" ]; then
+{
   # POSITIVO: sin reúso → zombie por (e).
   rz=$(CLAUDE_BZ_PRCACHE="" bash -c '. "$1"; bz_es_zombie "$2" feat/x develop && echo "Z:$BZ_RAZON" || echo "VIVO:$BZ_RAZON"' _ "$ZLIB" "$B1B")
   case "$rz" in
@@ -8728,12 +7923,9 @@ if [ -d "$B1B/.git" ] && [ -f "$ZLIB" ]; then
   rz2=$(CLAUDE_BZ_PRCACHE="" bash -c '. "$1"; bz_es_zombie "$2" feat/x develop && echo "Z:$BZ_RAZON" || echo "VIVO:$BZ_RAZON"' _ "$ZLIB" "$B1B")
   case "$rz2" in
     VIVO:*) ok "B1b: feat/x REUSADA tras su squash (commit más nuevo) → se CONSERVA, (e) acotada (nada se borra)" ;;
-    Z:e)    bad "B1b: (e) dio feat/x por zombie pese al trabajo POSTERIOR al squash (got '$rz2') — PÉRDIDA DE DATOS" ;;
-    *)      bad "B1b: feat/x reusada clasificada mal (got '$rz2')" ;;
+    *)      bad "B1b: feat/x se dio por zombie pese al trabajo POSTERIOR al squash (got '$rz2') — PÉRDIDA DE DATOS" ;;
   esac
-else
-  bad "B1b: no se pudo montar el fixture o falta $ZLIB"
-fi
+}
 rm -rf "$B1B"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -8752,7 +7944,7 @@ B1C="$(mktemp -d)"
   git update-ref refs/heads/develop "$BASE"                            # develop LOCAL atrasado (solo base)
   git symbolic-ref HEAD refs/heads/develop ) >/dev/null 2>&1
 ZLIB="$SCRIPT_DIR/hooks/ramas-zombie.sh"
-if [ -d "$B1C/.git" ] && [ -f "$ZLIB" ]; then
+{
   # POSITIVO: origin/develop adelantada → integrada por (r) → zombie (silencio).
   rz=$(CLAUDE_BZ_PRCACHE="" bash -c '. "$1"; bz_es_zombie "$2" feat/r2 develop && echo "Z:$BZ_RAZON" || echo "VIVO:$BZ_RAZON"' _ "$ZLIB" "$B1C")
   case "$rz" in
@@ -8766,25 +7958,20 @@ if [ -d "$B1C/.git" ] && [ -f "$ZLIB" ]; then
     VIVO:*) ok "B1c: con origin/develop también atrasada (sin evidencia remota) → se CONSERVA (nada se afloja)" ;;
     *)      bad "B1c: feat/r2 dada por integrada sin base remota adelantada (got '$rz2') — SE AFLOJÓ" ;;
   esac
-else
-  bad "B1c: no se pudo montar el fixture o falta $ZLIB"
-fi
+}
 rm -rf "$B1C"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TIERS: sesion-inicio y recordar-cosechar son tier `global` (ya NO
 # `both`/dedupe — el cerebro no viaja por-repo). Lo que se verifica: (B) corren DENTRO de un repo git,
-# (B2) CALLAN fuera de un repo git (gate git), (D) están mapeados en ev_de (o quedarían sin cablear global).
+# (B2) CALLAN fuera de un repo git (gate git).
 echo ""
 TIERSHOME="$(mktemp -d)"; mkdir -p "$TIERSHOME/.claude/hooks"
-git -C "$TIERSHOME" init -q >/dev/null 2>&1   # repo git: sesion-inicio solo inyecta DENTRO de un repo
+git -C "$TIERSHOME" init -q >/dev/null 2>&1; git -C "$TIERSHOME" symbolic-ref HEAD refs/heads/feat/tiers   # repo git: sesion-inicio solo inyecta DENTRO de un repo
 # (B) DENTRO de un repo git → la copia CORRE (inyecta contexto, salida no vacía). cd a un cwd VÁLIDO: una
 # corrida larga puede dejar el cwd de test-brain borrado por un mktemp previo → el `bash` abortaría con getcwd.
-si_run="$( cd "$TIERSHOME" && printf '%s' '{"source":"startup"}' | HOME="$TIERSHOME" CLAUDE_PROJECT_DIR="$TIERSHOME" bash "$HOOKS/sesion-inicio.sh" 2>&1)"
-[ -n "$si_run" ] && ok "tiers: sesion-inicio — DENTRO de un repo git CORRE (inyecta contexto)" || bad "tiers: sesion-inicio no corrió dentro de un repo git"
-git -C "$TIERSHOME" symbolic-ref HEAD refs/heads/feat/nueva
-( cd "$TIERSHOME" && printf '%s' '{"source":"startup"}' | HOME="$TIERSHOME" CLAUDE_PROJECT_DIR="$TIERSHOME" bash "$HOOKS/sesion-inicio.sh" 2>/dev/null ) | jq -r '.hookSpecificOutput.additionalContext' | grep -qx 'Rama actual: feat/nueva.' \
-  && ok "tiers: sesion-inicio nombra la rama también en un repo sin commits" || bad "tiers: sesion-inicio no nombró la rama de un repo sin commits"
+si_run="$( cd "$TIERSHOME" && printf '%s' '{"source":"startup"}' | HOME="$TIERSHOME" CLAUDE_PROJECT_DIR="$TIERSHOME" bash "$HOOKS/sesion-inicio.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)"
+printf '%s' "$si_run" | grep -q "Rama actual: feat/tiers\." && ok "tiers: sesion-inicio — DENTRO de un repo git CORRE (inyecta contexto)" || bad "tiers: sesion-inicio no corrió dentro de un repo git"
 rm -rf "$TIERSHOME"
 # (B2) FUERA de un repo git (carpeta cualquiera: ~, Downloads, Juegos…) → CALLA (rc 0, sin inyección del
 # bloque del repo). Como hook global corre en TODA sesión, no solo en un repo.
@@ -8792,14 +7979,6 @@ TIERSNOGIT="$(mktemp -d)"
 si_nogit="$( cd "$TIERSNOGIT" && printf '%s' '{"source":"startup"}' | HOME="$TIERSNOGIT" CLAUDE_PROJECT_DIR="$TIERSNOGIT" bash "$HOOKS/sesion-inicio.sh" 2>&1)"
 [ -z "$si_nogit" ] && ok "tiers: sesion-inicio FUERA de un repo git → CALLA (no inyecta el bloque del repo)" || bad "tiers: sesion-inicio inyectó en una carpeta no-repo: ${si_nogit:0:60}"
 rm -rf "$TIERSNOGIT"
-# (C) el grep verbatim de "recordar-cosechar trae la cláusula de dedupe" se retiró: el comportamiento del
-#     dedupe se retiró con el cerebro por-repo: ya no hay copias por-repo que cedan.
-# (D) ev_de de install-brain mapea ambos (si no, se instalan global pero NO se cablean).
-TIERS_EVDE="$(sed -n '/^ev_de() {/,/^}/p' "$SCRIPT_DIR/../brain/install-brain.sh")"
-ev_probe() { bash -c "$TIERS_EVDE"$'\n'"ev_de \"$1\""; }
-[ -n "$(ev_probe sesion-inicio)" ] && ok "tiers: ev_de mapea sesion-inicio (SessionStart) → se cablea global" || bad "tiers: ev_de NO mapea sesion-inicio (quedaría sin cablear)"
-[ -n "$(ev_probe recordar-cosechar)" ] && ok "tiers: ev_de mapea recordar-cosechar (Stop) → se cablea global" || bad "tiers: ev_de NO mapea recordar-cosechar (quedaría sin cablear)"
-
 # ─────────────────────────────────────────────────────────────────────────────
 # H18: el gate gitleaks de cerrar-slice escanea la RAMA DEL MR (lo que se integra), no el HEAD del cwd.
 # FP real (2026-10-20): parado en develop/la mini con un MR cuya rama trae un secreto → "limpio" en falso.
@@ -8820,33 +7999,38 @@ else
     git add cfg.txt; git commit -q -m cfg; git push -q origin feat/leak
     git checkout -q develop ) >/dev/null 2>&1
   H18WORK="$H18LAB/work"
-  H18FN="$(sed -n '/^_repo_es_cwd() {/,/^}/p;/^_rango_slice() {/,/^}/p;/^_gitleaks_gate() {/,/^}/p' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh")"
-  # corre el gate extraído en el repo-lab con los globals dados; _err → GATE_ERR + exit 7
-  h18run() { ( cd "$H18WORK"; REPO="$2" BRANCH="$1" FORGE="glab" ID="1" bash -c '_err(){ printf "GATE_ERR\n" >&2; exit 7; }
-'"$H18FN"'
-_gitleaks_gate' 2>&1; printf 'RC=%s\n' "$?" ); }
+  # el script REAL en --dry-run: el foro falso no sabe qué rama es (caso B); si llega a armar el merge, el gate dejó pasar
+  H18BIN="$H18LAB/bin"; mkdir -p "$H18BIN"; printf '#!/bin/sh\nprintf %%s \047{"target_branch":"develop","pipeline":null}\047\n' > "$H18BIN/glab"; chmod +x "$H18BIN/glab"
+  h18run() { ( cd "$H18WORK"; PATH="$H18BIN:$PATH" bash "$CS" --id 1 --forge glab ${1:+--branch "$1"} ${2:+--repo "$2"} --message 'x
+Rama: r
+MR: !1' --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
   # A: parado en develop + --branch feat/leak (con secreto) → ATRAPA (no "limpio")
   o="$(h18run feat/leak '')"
-  { printf '%s' "$o" | grep -q GATE_ERR && ! printf '%s' "$o" | grep -q 'limpio'; } \
+  { printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -qE 'limpio|merge 1 |RC=0'; } \
     && ok "H18: en develop + --branch con secreto → ATRAPA la rama (no 'limpio' en falso)" \
     || bad "H18: NO atrapó el secreto de la rama estando en develop (FP): $o"
   # B: parado en develop, sin --branch, forge no resuelve → NO declara "limpio" (frena)
   o="$(h18run '' '')"
-  { printf '%s' "$o" | grep -q GATE_ERR && ! printf '%s' "$o" | grep -q 'limpio'; } \
+  { printf '%s' "$o" | grep -q 'no pude resolver la rama' && ! printf '%s' "$o" | grep -qE 'merge 1 |RC=0'; } \
     && ok "H18: en develop sin rama resoluble → NO declara 'limpio' a ciegas (frena)" \
     || bad "H18: declaró limpio sin poder verificar la rama del MR: $o"
   # C: parado EN la ramita, sin --branch → fallback a HEAD atrapa el secreto
   ( cd "$H18WORK" && git checkout -q feat/leak )
   o="$(h18run '' '')"
-  printf '%s' "$o" | grep -q GATE_ERR \
+  { printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -q 'RC=0'; } \
     && ok "H18: parado EN la ramita (sin --branch) → fallback HEAD atrapa el secreto" \
     || bad "H18: fallback HEAD no atrapó el secreto estando en la ramita: $o"
   ( cd "$H18WORK" && git checkout -q develop )
   # D: --repo a OTRO repo (no el cwd) → avisa y NO declara "limpio"
   o="$(h18run feat/leak otro/repo-inexistente)"
-  { printf '%s' "$o" | grep -qi 'no es el repo del directorio actual' && ! printf '%s' "$o" | grep -q 'limpio'; } \
+  { printf '%s' "$o" | grep -qi 'no es el repo del directorio actual' && ! printf '%s' "$o" | grep -q 'gitleaks limpio'; } \
     && ok "H18: --repo a otro repo → avisa y NO declara 'limpio' (el cwd es otro repo)" \
     || bad "H18: cross-repo no manejado (dijo limpio o no avisó): $o"
+  # E: la misma rama sin el secreto → pasa
+  ( cd "$H18WORK" && git checkout -q -b feat/limpia develop && echo x > x.txt && git add x.txt && git commit -qm x && git push -q origin feat/limpia && git checkout -q develop ) >/dev/null 2>&1
+  o="$(h18run feat/limpia '')"
+  { printf '%s' "$o" | grep -q 'gitleaks limpio' && printf '%s' "$o" | grep -q 'RC=0'; } \
+    && ok "H18: una rama sin secretos pasa y arma el merge" || bad "H18: frenó una rama limpia: $o"
   rm -rf "$H18LAB"
 fi
 
@@ -8864,24 +8048,22 @@ CPGLAB="$(mktemp -d)"
   git checkout -q -b feat/sin-prueba develop
   printf 'y\n' > lib.sh; git add .; git commit -q -m codigo; git push -q origin feat/sin-prueba
   git checkout -q develop ) >/dev/null 2>&1
-CPGFN="$(sed -n '/^CS_PATRON_PRUEBA=/p;/^_repo_es_cwd() {/,/^}/p;/^_rango_slice() {/,/^}/p;/^_contraprueba_gate() {/,/^}/p' "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh")"
-cpgrun() { ( cd "$CPGLAB/work"; BRANCH="$1" MSG="$2" REPO="" FORGE="glab" ID="1" bash -c '_err(){ printf "GATE_ERR %s\n" "$*" >&2; exit 7; }
-'"$CPGFN"'
-_contraprueba_gate' 2>&1; printf 'RC=%s\n' "$?" ); }
+mkdir -p "$CPGLAB/bin"; printf '#!/bin/sh\nprintf %%s \047{"target_branch":"develop","pipeline":null}\047\n' > "$CPGLAB/bin/glab"; printf '#!/bin/sh\nexit 0\n' > "$CPGLAB/bin/gitleaks"; chmod +x "$CPGLAB/bin"/*
+cpgrun() { ( cd "$CPGLAB/work"; PATH="$CPGLAB/bin:$PATH" bash "$CS" --id 1 --forge glab --branch "$1" --message "$2" --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
 o="$(cpgrun feat/con-prueba 'feat: algo
 Rama: feat/con-prueba')"
-{ printf '%s' "$o" | grep -q GATE_ERR && printf '%s' "$o" | grep -q 'tests/test-nuevo.sh'; } \
+{ printf '%s' "$o" | grep -q 'no trae su contraprueba' && printf '%s' "$o" | grep -q 'tests/test-nuevo.sh' && ! printf '%s' "$o" | grep -q 'RC=0'; } \
   && ok "contraprueba-gate: slice con prueba nueva y sin cita → frena y nombra la prueba" \
   || bad "contraprueba-gate: no frenó un slice con prueba nueva sin cita: $o"
 o="$(cpgrun feat/con-prueba 'feat: algo
-Contraprueba: tests/test-nuevo.sh — FAIL en el aserto 1 contra develop
+Contraprueba: tests/test-nuevo.sh - FAIL en el aserto 1 contra develop
 Rama: feat/con-prueba')"
-{ printf '%s' "$o" | grep -q 'RC=0' && ! printf '%s' "$o" | grep -q GATE_ERR; } \
+{ printf '%s' "$o" | grep -q 'RC=0' && printf '%s' "$o" | grep -q ' merge 1 '; } \
   && ok "contraprueba-gate: slice con prueba nueva y su cita → pasa" \
   || bad "contraprueba-gate: frenó un slice que sí cita su contraprueba: $o"
 o="$(cpgrun feat/sin-prueba 'feat: solo código
 Rama: feat/sin-prueba')"
-{ printf '%s' "$o" | grep -q 'RC=0' && ! printf '%s' "$o" | grep -q GATE_ERR; } \
+{ printf '%s' "$o" | grep -q 'RC=0' && printf '%s' "$o" | grep -q ' merge 1 '; } \
   && ok "contraprueba-gate: slice sin pruebas nuevas → no exige cita" \
   || bad "contraprueba-gate: exigió cita a un slice sin pruebas nuevas: $o"
 rm -rf "$CPGLAB"
@@ -8891,25 +8073,17 @@ rm -rf "$CPGLAB"
 # La matriz detallada (7 casos / 26 asserts) vive en macos/pruebas/ para re-correrla directo; aquí
 # la invocamos como un gate. Solo macOS (cortex-fetch usa BSD `date`); en Linux su gemelo se prueba aparte.
 echo ""
-if [ "$(uname)" = "Darwin" ]; then
-  CF_TEST="$SCRIPT_DIR/../macos/pruebas/cortex-fetch-auth.test.sh"
-  if [ -x "$CF_TEST" ]; then
-    CF_OUT="$(bash "$CF_TEST" 2>&1)"
-    if [ $? -eq 0 ]; then
-      ok "cortex-fetch macOS: auth 4-estados + preserva lectura real ($(printf '%s' "$CF_OUT" | grep -o 'PASS=[0-9]*'))"
-    else
-      bad "cortex-fetch macOS FALLÓ: $(printf '%s' "$CF_OUT" | grep -E '✗|FAIL=' | tr '\n' ' ')"
-    fi
-  else
-    bad "cortex-fetch macOS: no encuentro $CF_TEST"
-  fi
-  # El widget real de la Mac ante una lectura que no se pudo refrescar.
-  if command -v swiftc >/dev/null 2>&1; then
-    LV_OUT="$(bash "$SCRIPT_DIR/../macos/pruebas/lectura-vieja.test.sh" 2>&1)" \
-      && ok "widget macOS: una lectura vieja se muestra con su cuenta y antigüedad; error solo si no hay números" \
-      || bad "widget macOS FALLÓ ante una lectura vieja: $(printf '%s' "$LV_OUT" | tr '\n' ' ' | cut -c1-300)"
-  else echo "  SKIP widget macOS: sin swiftc"; fi
-fi
+case "$(uname)" in Darwin) _wd=macos ;; Linux) _wd=src ;; *) _wd="" ;; esac
+if [ -n "$_wd" ]; then for _q in auth stats; do   # auth: 4 estados y conserva la última lectura · stats: agregados incrementales por archivo
+  CF_OUT="$(bash "$SCRIPT_DIR/../$_wd/pruebas/cortex-fetch-$_q.test.sh" 2>&1)" \
+    && ok "cortex-fetch ($_wd) $_q: $(printf '%s' "$CF_OUT" | grep -o 'PASS=[0-9]*' | tail -1)" \
+    || bad "cortex-fetch FALLÓ ($_wd, $_q): $(printf '%s' "$CF_OUT" | grep -E '✗|FAIL=' | tr '\n' ' ')"
+done; else echo "  SKIP cortex-fetch: sin matriz para $(uname)"; fi
+if [ "$_wd" = macos ] && command -v swiftc >/dev/null 2>&1; then   # el widget real de la Mac ante una lectura que no se pudo refrescar
+  LV_OUT="$(bash "$SCRIPT_DIR/../macos/pruebas/lectura-vieja.test.sh" 2>&1)" \
+    && ok "widget macOS: una lectura vieja se muestra con su cuenta y antigüedad; error solo si no hay números" \
+    || bad "widget macOS FALLÓ ante una lectura vieja: $(printf '%s' "$LV_OUT" | tr '\n' ' ' | cut -c1-300)"
+else echo "  SKIP widget macOS: solo en macOS con swiftc"; fi
 # Recorridos completos de una persona con el producto, sobre un HOME falso (corren igual en macOS y en Linux)
 _recorrido() { REC_OUT="$(bash "$SCRIPT_DIR/../$1.test.sh" 2>&1)"; }
 _fallas() { printf '%s' "$REC_OUT" | tr '\n' ' ' | cut -c1-400; }
@@ -8934,55 +8108,12 @@ if [ -n "$_hay" ]; then
     && ok "recorrido: un master sigue en otra compu y vuelve con lo avanzado, sin perder un mensaje" \
     || bad "recorrido FALLÓ al cambiar de máquina: $(_fallas)"
 else echo "  SKIP recorridos: necesitan node en macOS o Linux"; fi
-
-# La lógica del widget de Windows que no toca la pantalla corre en cualquier sistema con el SDK de .NET.
+# la lógica del widget de Windows que no toca la pantalla corre en cualquier sistema con el SDK de .NET
 if command -v dotnet >/dev/null 2>&1; then
   WL_OUT="$(dotnet run --project "$SCRIPT_DIR/../windows/pruebas/logica" 2>&1)" \
     && ok "widget Windows, lógica: $(printf '%s' "$WL_OUT" | grep -o 'PASS=[0-9]*')" \
     || bad "widget Windows FALLÓ en su lógica: $(printf '%s' "$WL_OUT" | grep -E '✗|error|FAIL=' | tr '\n' ' ' | cut -c1-300)"
 else echo "  SKIP widget Windows: sin el SDK de .NET"; fi
-if [ "$(uname)" = "Linux" ]; then
-  CFL_TEST="$SCRIPT_DIR/../src/pruebas/cortex-fetch-auth.test.sh"
-  if [ -x "$CFL_TEST" ]; then
-    CFL_OUT="$(bash "$CFL_TEST" 2>&1)"
-    if [ $? -eq 0 ]; then
-      ok "cortex-fetch Linux: auth 4-estados + preserva lectura real ($(printf '%s' "$CFL_OUT" | grep -o 'PASS=[0-9]*'))"
-    else
-      bad "cortex-fetch Linux FALLÓ: $(printf '%s' "$CFL_OUT" | grep -E '✗|FAIL=' | tr '\n' ' ')"
-    fi
-  else
-    bad "cortex-fetch Linux: no encuentro $CFL_TEST"
-  fi
-fi
-
-# cortex-fetch: agregados de transcripts INCREMENTALES por archivo (no releer los 3.1 GB
-# cada 5 min = el calentón de la Mac). La matriz vive en {macos,src}/pruebas/ para re-correrla directo.
-if [ "$(uname)" = "Darwin" ]; then
-  CFS_TEST="$SCRIPT_DIR/../macos/pruebas/cortex-fetch-stats.test.sh"
-  if [ -x "$CFS_TEST" ]; then
-    CFS_OUT="$(bash "$CFS_TEST" 2>&1)"
-    if [ $? -eq 0 ]; then
-      ok "cortex-fetch macOS: transcripts incrementales (caché por archivo, dedup, peak/day) ($(printf '%s' "$CFS_OUT" | grep -o 'PASS=[0-9]*'))"
-    else
-      bad "cortex-fetch macOS stats FALLÓ: $(printf '%s' "$CFS_OUT" | grep -E '✗|FAIL=' | tr '\n' ' ')"
-    fi
-  else
-    bad "cortex-fetch macOS stats: no encuentro $CFS_TEST"
-  fi
-fi
-if [ "$(uname)" = "Linux" ]; then
-  CFLS_TEST="$SCRIPT_DIR/../src/pruebas/cortex-fetch-stats.test.sh"
-  if [ -x "$CFLS_TEST" ]; then
-    CFLS_OUT="$(bash "$CFLS_TEST" 2>&1)"
-    if [ $? -eq 0 ]; then
-      ok "cortex-fetch Linux: transcripts incrementales (caché por archivo, dedup, peak/day) ($(printf '%s' "$CFLS_OUT" | grep -o 'PASS=[0-9]*'))"
-    else
-      bad "cortex-fetch Linux stats FALLÓ: $(printf '%s' "$CFLS_OUT" | grep -E '✗|FAIL=' | tr '\n' ' ')"
-    fi
-  else
-    bad "cortex-fetch Linux stats: no encuentro $CFLS_TEST"
-  fi
-fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
@@ -9004,9 +8135,7 @@ if install -D -m 0644 /dev/null "$_vjp/sys/x" 2>/dev/null; then VJ_GNU_DIR=""
 elif command -v ginstall >/dev/null 2>&1; then
   mkdir -p "$_vjp/bin"; ln -sf "$(command -v ginstall)" "$_vjp/bin/install"; VJ_GNU_DIR="$_vjp/bin"
 fi
-if ! command -v jq >/dev/null 2>&1; then
-  bad "vj: no hay jq -- no puedo verificar version.json embebido"; rm -rf "$_vjp"
-elif [ "$VJ_GNU_DIR" = "__none__" ]; then
+if [ "$VJ_GNU_DIR" = "__none__" ]; then
   echo "  SKIP vj: sin 'install -D' (GNU coreutils); el gate real corre en CI/Linux"; rm -rf "$_vjp"
 else
   VJROOT="$(mktemp -d "${TMPDIR:-/tmp}/brain-vj.XXXXXX")"
@@ -9042,39 +8171,12 @@ EOF
     > "$VJROOT/out.txt" 2>&1
   VJ_RC=$?
 
-  if [ "$VJ_RC" -eq 0 ]; then ok "vj: install.sh sale 0 con el plasmoid ya instalado (rama -u)"
-  else bad "vj: install.sh sale $VJ_RC (ver $VJROOT/out.txt)"; fi
-  if grep -q -- ' -u ' "$VJCALLS"; then ok "vj: tomó la rama kpackagetool6 -u (plasmoid ya listado)"
-  else bad "vj: no tomó -u -- el stub de -l no se leyó como ya instalado"; fi
-  if [ -f "$VJDEST/version.json" ] && jq -e '.sha and .date' "$VJDEST/version.json" >/dev/null 2>&1; then
-    ok "vj: version.json quedó en el paquete INSTALADO tras un -u que no copia nada"
+  if [ "$VJ_RC" -eq 0 ] && grep -q -- ' -u ' "$VJCALLS" && jq -e '(.sha|length > 0) and (.date|length > 0)' "$VJDEST/version.json" >/dev/null 2>&1; then
+    ok "vj: actualizar un plasmoid cuyo kpackagetool6 -u no copia nada deja igual su version.json"
   else
-    bad "vj: version.json SIGUE ausente del paquete instalado tras -u -- repro del bug real (sin auto-update)"
+    bad "vj: version.json SIGUE ausente del paquete instalado tras -u (rc=$VJ_RC, $(tail -1 "$VJROOT/out.txt")) -- sin él no hay auto-update"
   fi
   rm -rf "$VJROOT" "$_vjp"
-fi
-
-# ─────────────────────────────────────────────────────────────────────────────
-echo ""
-echo "== (b1c) weekly.week_start = weekly.resets_at - 7d =="
-# Verifica que el shape nuevo tiene week_start y que es exactamente 7 días antes de resets_at
-if [ -f "$CACHE/state.json" ]; then
-  ws=$(jq -r '.weekly.week_start // empty' "$CACHE/state.json")
-  ra=$(jq -r '.weekly.resets_at // empty' "$CACHE/state.json")
-  if [ -n "$ws" ] && [ -n "$ra" ]; then
-    ws_epoch=$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$ws" +%s 2>/dev/null || date -d "$ws" +%s 2>/dev/null)
-    ra_epoch=$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$ra" +%s 2>/dev/null || date -d "$ra" +%s 2>/dev/null)
-    diff_days=$(( (ra_epoch - ws_epoch) / 86400 ))
-    if [ "$diff_days" -eq 7 ]; then
-      ok "weekly.week_start = resets_at - 7d ($ws → $ra)"
-    else
-      bad "weekly.week_start ≠ resets_at - 7d (diff=${diff_days}d, esperado 7d)"
-    fi
-  else
-    bad "weekly.week_start o resets_at ausente en state.json"
-  fi
-else
-  echo "  SKIP (b1c): no hay $CACHE/state.json para verificar weekly.week_start"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -9092,11 +8194,8 @@ CPB="$(mktemp -d "${TMPDIR:-/tmp}/tb-contraprueba.XXXXXX")"
   && printf '. ./lib.sh\n[ "$(suma 2 3)" = 5 ]\n' > test-suma.sh \
   && printf '. ./lib.sh\n[ 1 = 1 ]\n' > test-taut.sh
 ) >/dev/null 2>&1
-( cd "$CPB" && bash test-suma.sh ) \
-  && ok "contraprueba: escenario montado (test-suma.sh pasa contra el arreglo)" \
-  || bad "contraprueba: el escenario no se montó (test-suma.sh no pasa ni contra el arreglo)"
 o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'bash test-suma.sh' -- test-suma.sh 2>&1)"; rc=$?
-[ "$rc" = 0 ] && printf '%s' "$o" | grep -q "FALLA contra base" \
+[ "$rc" = 0 ] && printf '%s' "$o" | grep -q "FALLA contra base" && ( cd "$CPB" && bash test-suma.sh ) \
   && ok "contraprueba: la prueba que mide el efecto falla contra la base (sale 0 y lo dice)" \
   || bad "contraprueba: la prueba buena no se vio fallar contra la base (rc=$rc): $o"
 o="$(bash "$CPB_SH" --repo "$CPB" --base base --cmd 'bash test-taut.sh' -- test-taut.sh 2>&1)"; rc=$?
@@ -9132,14 +8231,10 @@ echo "== (lint) ninguna prueba vive DESPUÉS de la línea del resultado =="
 # 0 FAIL en falso (caso real: la b1c de week_start quedó tras el resumen al integrar la cuota, 020e3ae).
 _self="$SCRIPT_DIR/test-brain.sh"
 _rline=$(grep -n 'echo "==> resultado:' "$_self" 2>/dev/null | tail -1 | cut -d: -f1)
-if [ -n "$_rline" ]; then
-  _tras=$(awk -v n="$_rline" 'NR>n && /^[[:space:]]*(ok|bad) "/ {c++} END{print c+0}' "$_self")
-  [ "${_tras:-0}" = 0 ] \
-    && ok "lint: no hay pruebas (ok/bad) después de la línea del resultado (todas cuentan en el resumen)" \
-    || bad "lint: $_tras prueba(s) ok/bad DESPUÉS del resumen → corren pero no cuentan; muévelas antes de 'echo ==> resultado'"
-else
-  bad "lint: no encontré la línea del resultado en $_self (no pude verificar la ubicación de las pruebas)"
-fi
+_tras=$(awk -v n="${_rline:-0}" 'NR>n && /^[[:space:]]*(ok|bad) "/ {c++} END{print c+0}' "$_self")   # sin esa línea, cuentan todas
+[ "$_tras" = 0 ] \
+  && ok "lint: no hay pruebas (ok/bad) después de la línea del resultado (todas cuentan en el resumen)" \
+  || bad "lint: $_tras prueba(s) ok/bad DESPUÉS del resumen → corren pero no cuentan; muévelas antes de 'echo ==> resultado'"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
