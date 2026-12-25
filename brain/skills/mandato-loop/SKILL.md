@@ -5,7 +5,10 @@ description: El MOLDE con el que cualquier master redacta un mandato de `/loop` 
 
 # Plantilla de mandato de loop
 
-Un mandato de loop vive versionado en `docs/loop-<tema>.md` del repo, con la frase «Texto con el que se lanza `/loop <intervalo> …`. Fuente única: si cambia, se cambia aquí y se relanza». Abajo va UN bloque `text` con estas secciones, en este orden. Lo que va entre `<…>` se llena.
+Un mandato de loop vive versionado en `docs/loop-<tema>.md` del repo, con la frase "Texto con el que se lanza `/loop <mandato>`, sin intervalo. Fuente única: si cambia, se cambia aquí y se relanza". Abajo va UN bloque `text` con estas secciones, en este orden. Lo que va entre `<…>` se llena.
+
+## Cómo se lanza
+Siempre `/loop <mandato>`, sin intervalo: el loop se programa solo en cada ronda (ScheduleWakeup). ❌ `/loop 30m …`: con intervalo queda como una tarea recurrente cualquiera, el freno de contexto no la reconoce como loop y se detiene a pedir que compacten.
 
 ## Cómo se redacta
 - Sin trazabilidad: ni citas, ni fechas, ni «decidido el…», ni números de PR de referencia. Se releen en cada vuelta y no ayudan. Las citas del usuario sirven para REDACTAR bien cada instrucción, en sus términos; la procedencia vive en la memoria y en el commit.
