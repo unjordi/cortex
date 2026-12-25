@@ -204,24 +204,26 @@ M="$(payload BATCHM '' gpt-4o)"  # metered (API externa de pago)
 o1="$(run_gate "$M")"; out="$(run_gate "$M")"
 is_ask "$o1" && is_ask "$out" && ok "varios agentes de pago a la vez · pregunta por cada uno" || bad "varios agentes de pago a la vez: alguno pasó sin preguntar; got: $o1 / $out"
 
-# El usuario dice que no y luego se reintenta: vuelve a preguntar. La ventana en que los hermanos callan la
-# gobierna CLAUDE_DELEG_COALESCE_S.
+# El usuario dice que no (el agente no corre, nada se registra) y Claude lo intenta otra vez: 10 s después ya no es un hermano del
+# mismo mensaje, es otro intento, y se vuelve a preguntar. turno_hace <segundos>: envejece el turno que dejó la primera pregunta.
+turno_hace() { touch -t "$(date -v-"$1"S +%Y%m%d%H%M.%S 2>/dev/null || date -d "-$1 seconds" +%Y%m%d%H%M.%S)" "$CDIR"/.delegacion-ask.*.lock; }
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
-H6P="$(payload H6SESS '' sonnet)"   # incluido (ventana 19% < 90%)
-o1="$(run_gate "$H6P")"
-# sin registrar (= el usuario NEGÓ) + reintento FUERA de la ventana (COALESCE_S=0 recicla el lock)
-out="$(HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" CLAUDE_DELEG_COALESCE_S=0 bash "$HOOKS/delegacion-gate.sh" <<<"$H6P")"
-is_ask "$o1" && is_ask "$out" && ok "H6 · 'no' + reintento fuera de ventana → RE-pregunta (no cuela en silencio)" || bad "H6: el reintento tras negar coló en silencio; got: $out"
-# y el registrar LIBERA el lock al APROBAR → la ruta feliz no deja fantasma
-rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
-run_gate "$H6P" >/dev/null 2>&1        # crea el lock del lote
-run_registrar "$H6P"                    # aprobar → registra consentimiento + libera el lock
-ls "$CDIR"/.delegacion-ask.*.lock >/dev/null 2>&1 && bad "H6: el registrar dejó el lock del lote (fantasma)" || ok "H6 · registrar libera el lock de coalescencia al aprobar (sin fantasma)"
-# el registrar emite el DIENTE de revisión crítica al recibir el agente (mecanismo de "agente PROPONE, usuario DECIDE")
-dnt="$(run_registrar "$H6P" 2>/dev/null)"
-printf '%s' "$dnt" | jq -e '.systemMessage | test("PROPONE")' >/dev/null 2>&1 \
-  && ok "H6b · registrar emite el DIENTE de revisión crítica (output del agente PROPONE, no veredicto)" \
-  || bad "H6b: el registrar no emitió el diente de revisión crítica; got: $dnt"
+H6P="$(payload H6SESS '' sonnet)"; o1="$(run_gate "$H6P")"
+turno_hace 4; o2="$(run_gate "$H6P")"; turno_hace 12; o3="$(run_gate "$H6P")"
+{ is_ask "$o1" && is_silent "$o2" && is_ask "$o3"; } && ok "dijo que no · a los 12 s el reintento vuelve a preguntar; a los 4 s todavía es hermano del primero" || bad "dijo que no: el reintento pasó sin preguntar, o un hermano repitió la pregunta; got: $o1 / $o2 / $o3"
+
+# Delegar no deja carpetas sueltas en ~/.claude: el turno del lote se suelta cuando el agente aceptado termina.
+turnos() { find "$CDIR" -maxdepth 1 -name '.delegacion-ask.*.lock' | grep -c .; }
+rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock; write_state 19; P="$(payload TURNO '' sonnet)"
+run_gate "$P" >/dev/null; _antes="$(turnos)"; run_registrar "$P" >/dev/null; _luego="$(turnos)"
+{ [ "$_antes" = 1 ] && [ "$_luego" = 0 ]; } && ok "aceptar un agente · no deja la carpeta del turno en ~/.claude" || bad "delegar: quedó la carpeta del turno en ~/.claude, o nunca se creó; había $_antes, quedan $_luego"
+
+# Al volver un agente, el Claude que lo lanzó recibe el recordatorio de verificar lo que dice. Claude solo lee additionalContext:
+# systemMessage se le muestra a la persona.
+out="$(run_registrar "$(payload VUELVE '' sonnet)")"
+printf '%s' "$out" | jq -e '.hookSpecificOutput | .hookEventName == "PostToolUse" and (.additionalContext // "" | test("Verifica sus afirmaciones"))' >/dev/null 2>&1 \
+  && ok "vuelve un agente · Claude recibe el recordatorio de verificar lo que dice" \
+  || bad "vuelve un agente: a Claude no le llegó el recordatorio de verificar; got: $out"
 
 # Lo que se autoriza es lo que se preguntó. Mientras el agente trabaja la ventana de 5 h se mueve, y el permiso se guarda al
 # terminar. cs_ <función> <tool_use_id> <% de la ventana>: el mismo agente de Claude, en la sesión COSTO.

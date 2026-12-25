@@ -5,8 +5,7 @@
 #   gratis/incluido → registra por COMPU (permanente hasta que cambie la firma/nivel).
 #   metered         → registra por WORKFLOW (session_id) → silencioso el resto del workflow.
 # Si el usuario NIEGA el ask, el Task no corre → este hook no dispara → no se registra nada.
-# ADEMÁS emite el DIENTE de revisión crítica del entregable: al recibir un agente, su output PROPONE
-# (no es veredicto) — el mecanismo de la norma "el reporte de un agente PROPONE, el usuario DECIDE".
+# ADEMÁS le recuerda al Claude que lanzó el agente que lo que vuelve es una propuesta, no un veredicto.
 set -u
 input=$(cat 2>/dev/null || true)
 command -v jq >/dev/null 2>&1 || exit 0
@@ -36,6 +35,6 @@ fi
 # del gate.) Ruta del lock vía el helper COMPARTIDO → sin drift del hash con el gate.
 [ -z "$key" ] || rmdir "$(deleg_lock_path "$DG_SID" "$key")" 2>/dev/null || true
 
-# Diente de revisión crítica del entregable: al RECIBIR un agente, el output es PROPUESTA, no veredicto.
-jq -n --arg m '🔎 Agente terminó: su output PROPONE, no dictamina. Verifica sus afirmaciones contra la realidad antes de actuar o reportar. Su veredicto ("coherente/listo/aceptado") no es tu decisión ni un hecho — no lo relates como verdad ni como la voz del usuario.' '{systemMessage:$m}' 2>/dev/null || true
+# Va en additionalContext, que es lo que lee Claude; systemMessage solo se le muestra a la persona.
+jq -n --arg m '🔎 Agente terminó: su output PROPONE, no dictamina. Verifica sus afirmaciones contra la realidad antes de actuar o reportar. Su veredicto ("coherente/listo/aceptado") no es tu decisión ni un hecho — no lo relates como verdad ni como la voz del usuario.' '{hookSpecificOutput:{hookEventName:"PostToolUse",additionalContext:$m}}' 2>/dev/null || true
 exit 0
