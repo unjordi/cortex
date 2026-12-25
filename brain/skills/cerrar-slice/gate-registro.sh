@@ -13,7 +13,6 @@ _sonda_registro_gate() {
   local reg="docs/registro-pruebas.tsv" adap=".claude/estandar-pruebas-adaptador.sh" dir sonda rng ref arbol rc=0 otros
   dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../estandar-pruebas" 2>/dev/null && pwd)"
   sonda="$dir/sonda-registro.sh"
-  _repo_es_cwd || return 0                                    # sin clon no hay qué leer; ya se avisó
   rng="$(_rango_slice)"; ref="${rng##*..}"; [ -n "$ref" ] || return 0
   if ! git cat-file -e "$ref:$adap" 2>/dev/null; then
     ! git cat-file -e "$ref:$reg" 2>/dev/null || _err "hay registro de pruebas ($reg) pero falta su adaptador ($adap): la sonda no puede enumerar las pruebas."

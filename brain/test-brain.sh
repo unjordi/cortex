@@ -8446,34 +8446,29 @@ else
   H18WORK="$H18LAB/work"
   # el script REAL en --dry-run: el foro falso no sabe qué rama es (caso B); si llega a armar el merge, el gate dejó pasar
   H18BIN="$H18LAB/bin"; mkdir -p "$H18BIN"; printf '#!/bin/sh\nprintf %%s \047{"target_branch":"develop","pipeline":null}\047\n' > "$H18BIN/glab"; chmod +x "$H18BIN/glab"
-  h18run() { ( cd "$H18WORK"; PATH="$H18BIN:$PATH" bash "$CS" --id 1 --forge glab ${1:+--branch "$1"} ${2:+--repo "$2"} --message 'x
+  h18run() { ( cd "$H18WORK"; PATH="$H18BIN:$PATH" bash "$CS" --id 1 --forge glab ${1:+--branch "$1"} --message 'x
 Rama: r
 MR: !1' --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
   # A: parado en develop + --branch feat/leak (con secreto) → ATRAPA (no "limpio")
-  o="$(h18run feat/leak '')"
+  o="$(h18run feat/leak)"
   { printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -qE 'limpio|merge 1 |RC=0'; } \
     && ok "H18: en develop + --branch con secreto → ATRAPA la rama (no 'limpio' en falso)" \
     || bad "H18: NO atrapó el secreto de la rama estando en develop (FP): $o"
   # B: parado en develop, sin --branch, forge no resuelve → NO declara "limpio" (frena)
-  o="$(h18run '' '')"
+  o="$(h18run)"
   { printf '%s' "$o" | grep -q 'no pude resolver la rama' && ! printf '%s' "$o" | grep -qE 'merge 1 |RC=0'; } \
     && ok "H18: en develop sin rama resoluble → NO declara 'limpio' a ciegas (frena)" \
     || bad "H18: declaró limpio sin poder verificar la rama del MR: $o"
   # C: parado EN la ramita, sin --branch → fallback a HEAD atrapa el secreto
   ( cd "$H18WORK" && git checkout -q feat/leak )
-  o="$(h18run '' '')"
+  o="$(h18run)"
   { printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -q 'RC=0'; } \
     && ok "H18: parado EN la ramita (sin --branch) → fallback HEAD atrapa el secreto" \
     || bad "H18: fallback HEAD no atrapó el secreto estando en la ramita: $o"
   ( cd "$H18WORK" && git checkout -q develop )
-  # D: --repo a OTRO repo (no el cwd) → avisa y NO declara "limpio"
-  o="$(h18run feat/leak otro/repo-inexistente)"
-  { printf '%s' "$o" | grep -qi 'no es el repo del directorio actual' && ! printf '%s' "$o" | grep -q 'gitleaks limpio'; } \
-    && ok "H18: --repo a otro repo → avisa y NO declara 'limpio' (el cwd es otro repo)" \
-    || bad "H18: cross-repo no manejado (dijo limpio o no avisó): $o"
-  # E: la misma rama sin el secreto → pasa
+  # D: la misma rama sin el secreto → pasa
   ( cd "$H18WORK" && git checkout -q -b feat/limpia develop && echo x > x.md && git add x.md && git commit -qm x && git push -q origin feat/limpia && git checkout -q develop ) >/dev/null 2>&1
-  o="$(h18run feat/limpia '')"
+  o="$(h18run feat/limpia)"
   { printf '%s' "$o" | grep -q 'gitleaks limpio' && printf '%s' "$o" | grep -q 'RC=0'; } \
     && ok "H18: una rama sin secretos pasa y arma el merge" || bad "H18: frenó una rama limpia: $o"
   rm -rf "$H18LAB"

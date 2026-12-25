@@ -33,7 +33,8 @@ cerrar-slice.sh — arma el merge de un slice a develop (squash, con rastro; --a
   --forge glab|gh      forge a usar. Default: autodetecta por el HOST del remoto origin (github.com→gh;
                        gitlab.com o uno donde glab tenga sesión→glab); si nadie tiene sesión en el host, corre
                        lo que solo necesita git y se detiene al integrar, diciendo cómo entrar (no adivina).
-  --repo <slug>        org/grupo/repo LITERAL (no una $VAR). Se pasa a glab -R / gh -R.
+  --repo <slug>        org/grupo/repo LITERAL (no una $VAR). Se integra desde su clon, en esta carpeta o en una vecina; si no
+                       está clonado se detiene y da la orden para clonarlo. Se pasa a glab -R / gh -R.
   --branch <feat/…>    nombre de la ramita (informativo; para el rastro si el mensaje no lo trae — NO lo inventa).
   --revision <f>       la revisión escrita de quien revisa (skill estandar-pruebas §6). REQUERIDA si el PR toca algún
                        archivo que no sea .md. Nombra el commit que se integra (7 o más caracteres de la cabeza del PR);
@@ -85,18 +86,6 @@ _sin_foro() { local h; h="$(bz_host "$(git remote get-url origin 2>/dev/null)")"
 # ¿la rama es una mini Develop<Usuario>? Nunca se borra al integrarla: es la rama viva de esa persona.
 _es_mini() { case "$1" in Develop*) return 0 ;; *) return 1 ;; esac; }
 
-# _repo_es_cwd: 0 si el cwd es el clon de --repo (o no hay --repo). Con --repo el flujo ya entró (cd) al clon
-# local de ESE slug; esto es DEFENSA: un gate no declara "limpio" sobre el repo equivocado.
-_repo_es_cwd() {
-  local url
-  [ -n "$REPO" ] || return 0
-  url="$(git remote get-url origin 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
-  case "${url%.git}" in
-    *[/:]"$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')") return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 # _rango_slice: imprime el rango de commits que de verdad se integran, <base>..<rama del MR>. La rama sale de
 # --branch o del forge (no del HEAD del cwd, que puede ser develop/la mini); parado EN una ramita sin poder
 # resolverla, su HEAD. Vacío si no hay base o si el cwd es develop/main/HEAD sin rama resoluble.
@@ -132,7 +121,6 @@ _gitleaks_gate() {
   fi
   git rev-parse --verify -q origin/develop >/dev/null 2>&1 || git rev-parse --verify -q develop >/dev/null 2>&1 \
     || { printf 'cerrar-slice: no ubico origin/develop para el rango de gitleaks — omito el gate local (el CI lo cubre).\n' >&2; return 0; }
-  _repo_es_cwd || { printf 'cerrar-slice: ⚠️ --repo %s no es el repo del directorio actual → el gate local de gitleaks escanearía otro repo; NO verifico aquí (el CI lo cubre).\n' "$REPO" >&2; return 0; }
   rng="$(_rango_slice)"
   [ -n "$rng" ] || _err "no pude resolver la rama del MR #$ID (sin --branch y sin poder leerla de $FORGE) y estás parado en '$(git rev-parse --abbrev-ref HEAD 2>/dev/null)', NO en la ramita → no puedo escanear los commits que se integrarán y NO declaro 'limpio' a ciegas. Párate en la ramita del MR, pásame --branch <feat/…>, o confía en el CI de gitleaks (backstop server-side)."
   if ! out="$(gitleaks git . --log-opts="$rng" --redact --no-banner 2>&1)"; then
@@ -147,7 +135,6 @@ _gitleaks_gate() {
 TOCA=""; PIDE=""; CABEZA=""
 _lee_pr() {
   local rng
-  _repo_es_cwd || { _warn "no hay clon de $REPO: no puedo ver qué toca el PR ni exigir aquí su revisión."; return 0; }
   rng="$(_rango_slice)"; [ -n "$rng" ] || _err "no sé qué rama se integra, o el clon no tiene develop: no puedo ver si el PR necesita revisión. Pásala con --branch <feat/…>."
   TOCA="$(pruebas_del_pr "${rng%%..*}" "${rng##*..}")" || exit 1
   if pide_revision "${rng%%..*}" "${rng##*..}"; then PIDE=1; CABEZA="$(git rev-parse "${rng##*..}")"; fi
@@ -216,7 +203,6 @@ _dice_proteccion() {
 # Lanza el pipeline de la rama, una vez por integración, y espera SU resultado. Con --auto-merge no espera.
 _corre_ci() {
   local rama wf="${CERRAR_SLICE_WORKFLOW:-ci.yml}" ref arch antes id="" e
-  _repo_es_cwd || { _warn "no hay clon de $REPO: no puedo ver qué pipeline trae la rama; no lanzo ninguno."; return 0; }
   ref="$(_rango_slice)"; ref="${ref##*..}"; rama="${ref#origin/}"; [ "$rama" != HEAD ] || rama="$(git rev-parse --abbrev-ref HEAD)"
   arch=".gitlab-ci.yml"; [ "$FORGE" = glab ] || arch=".github/workflows/$wf"
   if ! git cat-file -e "$ref:$arch" 2>/dev/null; then echo "cerrar-slice: la rama no trae $arch → no lanzo pipeline." >&2; return 0; fi
@@ -246,9 +232,23 @@ _corre_ci() {
 }
 _corrida_gh() { gh run list --workflow "$1" --branch "$2" --event workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId // empty' ${REPO:+-R "$REPO"} 2>/dev/null; }
 
+# La orden, lista para pegar, que clona $REPO junto a los demás repos y repite esta integración desde ahí. El servidor es el de la sesión de la CLI.
+_orden_con_clon() {
+  local h="<servidor>" dir a ant=""
+  case "$FORGE" in gh) h="${GH_HOST:-github.com}" ;; glab) h="${GITLAB_HOST:-$(glab config get host 2>/dev/null)}"; h="${h#*://}"; h="${h:-gitlab.com}" ;; esac
+  dir="$(cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .)" && pwd)"; [ "${dir##*/}" != .git ] || dir="$(dirname "$(dirname "$dir")")"
+  printf '  cd %q && git clone git@%s:%s.git && cd %q && bash %q' "$dir" "$h" "$REPO" "${REPO##*/}" "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+  for a in "${ARGS[@]}"; do
+    case "$ant $a" in "--revision /"*|"--message-file /"*) ;; "--revision "*|"--message-file "*) a="$PWD/$a" ;; esac
+    printf ' %q' "$a"; ant="$a"
+  done
+}
+
 # ── parseo de args ──
+ARGS=("$@")
 ID=""; MSG=""; MSG_FILE=""; FORGE=""; REPO=""; BRANCH=""; REVISION=""; REVISION_TXT=""; WAIT_CI=0; DRY=0; ABRIR=0; AUTO_MERGE=0
 while [ $# -gt 0 ]; do
+  case "$1" in --id|--message|--message-file|--forge|--repo|--branch|--revision) [ $# -gt 1 ] || _err "a $1 le falta su valor (usa --help)." ;; esac
   case "$1" in
     --id)            ID="${2:-}"; shift 2 ;;
     --message)       MSG="${2:-}"; shift 2 ;;
@@ -311,24 +311,17 @@ if [ -n "$MSG_FILE" ]; then
 fi
 [ -n "$MSG" ] || _err "falta el resumen del squash: pásalo con --message \"…\" o --message-file <f>."
 
-# Con --repo <slug>: el forge y el gate de gitleaks se deciden/corren DESDE el clon local de ESE slug, no del
-# cwd (que puede ser otro repo/forge). El MSG ya se leyó arriba (relativo al cwd original), así que entrar al
-# clon en este punto no rompe --message-file; gh/glab llevan -R <slug> y operan igual desde cualquier cwd.
+# Con --repo <slug> todo se decide y se comprueba desde el clon de ESE repo, no desde la carpeta donde se corre. Sin clon no hay con qué
+# comprobar secretos, revisión ni registro: se detiene aquí, antes de publicar o lanzar nada, también con pura documentación.
 if [ -n "$REPO" ]; then
   for _lib in "$(dirname "$0")/../../hooks/analizar-comando-git.sh" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/analizar-comando-git.sh"; do
     [ -f "$_lib" ] && { . "$_lib"; break; }
   done
   command -v acg_clon_local_de_slug >/dev/null 2>&1 || _err "no encontré la lib analizar-comando-git.sh para ubicar el clon de $REPO."
   _clon="$(acg_clon_local_de_slug "$REPO" .)" || _clon=""
-  if [ -n "$_clon" ]; then
-    cd "$_clon" || _err "no pude entrar a $_clon."
-  elif [ -n "$FORGE" ]; then
-    # Sin clon local pero con --forge explícito: el forge ya está dado y el merge usa -R <slug> desde cualquier
-    # cwd; el gate local de gitleaks no tiene dónde correr → se omite (lo cubre el CI server-side).
-    printf 'cerrar-slice: ⚠️  no hay clon local de %s; con --forge %s sigo (el merge usa -R %s). El gate local de gitleaks se omite — lo cubre el CI.\n' "$REPO" "$FORGE" "$REPO" >&2
-  else
-    _err "no encontré un clon local de $REPO (ni el repo actual ni sus hermanos) y no me diste --forge → no puedo decidir el forge. Pásame --forge glab|gh, o corre desde un clon local de $REPO."
-  fi
+  [ -n "$_clon" ] || _err "no hay un clon de $REPO en esta carpeta ni en las vecinas, y sin él no se integra: no puedo comprobar secretos, revisión ni registro. Clónalo e intégralo desde ahí:
+$(_orden_con_clon)"
+  cd "$_clon" || _err "no pude entrar a $_clon."
 fi
 
 # ── traza + sustancia del mensaje: AYUDA, no revisión (decisión unjordi 2026-10-21: el mensaje lo redacta

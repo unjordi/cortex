@@ -49,6 +49,8 @@ ramita() { git checkout -q -b "$1" develop; echo "$2" > "$2"; git add .; git com
 
 ramita feat/viva a-medias; ramita feat/filtro filtro
 es "abrir el PR devuelve su liga" "$(bash "$CS" --abrir --repo ana/app --branch feat/filtro 2>/dev/null)" "https://github.com/ana/app/pull/1"
+r=""; for o in --id --message --message-file --forge --repo --branch --revision; do r="$r$(perl -e 'alarm 5; exec @ARGV' bash "$CS" $o 2>&1 | grep -c "^cerrar-slice: .*$o")"; done
+es "una opción a la que se le olvidó su valor se detiene y dice cuál es" "$r" 1111111
 printf 'pending\npending\npass\n' > "$FORO/ci"
 export CERRAR_SLICE_CI_POLL=1 CERRAR_SLICE_CI_ARRANQUE=1
 filtro() { bash "$CS" --id 1 --repo ana/app --branch feat/filtro "$@" --message 'feat(reporte): filtro por fechas
@@ -113,10 +115,22 @@ echo "cd '$A' && echo sorpresa >> colado && git commit -qam sorpresa && git push
 rc=0; bash "$CS" --id 6 --repo ana/app --branch feat/colado --revision "$T/rev.md" --message "feat: colado" > "$T/log" 2>&1 || rc=$?; rm "$FORO/cuela"
 es "un commit que entra mientras corre el CI no se integra sin revisar" "$([ $rc != 0 ] && echo si) $(remota log -1 --format=%s feat/colado) $([ "$(remota rev-parse develop)" = "$antes" ] && echo igual)" "si sorpresa igual"
 
+# Desde una máquina donde el repo no está clonado no se integra nada, tampoco documentación: ahí no se puede comprobar ni un secreto. La orden que
+# da sirve tal cual; y ya con el clon en la carpeta vecina, el comando de siempre integra.
+git checkout -q develop; git pull -q --ff-only 2>/dev/null; ramita docs/lejos lejos.md; ramita feat/lejos lejos; mkdir -p "$T/compu"; git init -q "$T/compu/otro"; revisa lejos; cp "$T/rev.md" "$T/compu/otro/rev.md"
+for r in feat/lejos docs/lejos; do bash "$CS" --abrir --repo ana/app --branch $r >/dev/null 2>&1; done
+lejos() { ( cd "$T/compu/otro" && bash "$CS" --id "$1" --repo ana/app --branch "$2" "${@:3}" --message "feat: hecho en otra máquina" ) > "$T/log" 2>&1; }
+antes="$(remota rev-parse develop) $(notas) $(corridas)"; lejos 8 docs/lejos --forge gh; r1=$?; lejos 7 feat/lejos --forge gh --revision rev.md; r2=$?; orden="$(sed -n 's/^  cd /cd /p' "$T/log")"
+es "sin clon del repo no integra ni código ni documentación, y no comenta ni gasta CI" "$([ $r1 != 0 ] && [ $r2 != 0 ] && echo si) $([ "$(remota rev-parse develop) $(notas) $(corridas)" = "$antes" ] && echo igual)" "si igual"
+rc=0; (cd "$T/compu/otro" && bash -c "$orden") > "$T/log" 2>&1 || rc=$?
+es "la orden que da clona el repo junto a los demás y lo integra" "$rc $(ls "$T/compu" | tr '\n' ' ')$(remota show develop:lejos | tr '\n' ' ')" "0 app otro lejos más "; [ $rc = 0 ] || tail -4 "$T/log"
+rc=0; lejos 8 docs/lejos || rc=$?
+es "con el clon en la carpeta vecina integra como siempre" "$rc $(remota show develop:lejos.md | tr '\n' ' ')" "0 lejos.md más "; [ $rc = 0 ] || tail -4 "$T/log"
+
 # Lo mismo en un GitLab propio, por ssh con puerto y sin "gitlab" en el nombre: el foro es un `glab` con sesión solo ahí, que guarda notas, pipelines y merges, con las respuestas que da glab 1.103.
 cat > "$T/bin/glab" <<'GLAB'
 #!/bin/bash
-case "$*" in "config get token --host foro.empresa.mx") echo tok; exit ;; config*) exit ;; esac
+case "$*" in "config get token --host foro.empresa.mx") echo tok; exit ;; "config get host") echo foro.empresa.mx; exit ;; config*) exit ;; esac
 [ "${GITLAB_HOST:-}" = foro.empresa.mx ] || { echo "glab: $* a otro servidor: ${GITLAB_HOST:-gitlab.com}" >&2; exit 1; }
 printf '%s\n' "$*" >> "$FORO/glab.log"
 case "$*" in
@@ -133,7 +147,9 @@ chmod +x "$T/bin/glab"; mkdir "$T/lab"; git clone -q "$FORO/ana/app.git" "$T/lab
 git checkout -q -b feat/lab; echo 'image: x' > .gitlab-ci.yml; echo 'exit 0' > tests/otra.sh; audita tests/otra.sh; git add .; git commit -qm lab; revisa
 lab() { bash "$CS" --id 9 --repo ana/app --branch feat/lab --revision "$T/rev.md" --message 'feat: en GitLab
 
-Contraprueba: tests/otra.sh — FAIL en el total contra develop' > "$T/log" 2>&1; }
+Contraprueba: tests/otra.sh — FAIL en el total contra develop' "$@" > "$T/log" 2>&1; }
+echo success > "$FORO/estado"; mkdir "$T/sola"; rc=0; (cd "$T/sola" && lab --forge glab) || rc=$?
+es "en GitLab, sin clon tampoco: no comenta, no integra y dice de qué servidor clonarlo" "$([ $rc != 0 ] && echo si) $(cat "$FORO/integrado" "$FORO/notas.json" 2>/dev/null | wc -l | tr -d ' ') $(grep -oE 'git clone [^ ]*' "$T/log")" "si 0 git clone git@foro.empresa.mx:ana/app.git"
 echo failed > "$FORO/estado"; lab; r1=$?; n1="$(grep -c x "$FORO/integrado" 2>/dev/null)"; echo success > "$FORO/estado"; rc=0; lab || rc=$?
 es "en GitLab, con el pipeline en rojo no integra; en verde, sí" "$([ $r1 != 0 ] && echo si) ${n1:-0} $rc $(grep -c x "$FORO/integrado")" "si 0 0 1"; [ $rc = 0 ] || tail -4 "$T/log"
 es "la revisión quedó en una nota del MR, una sola vez, y el squash la cita" "$(jq -r '.[0].body' "$FORO/notas.json" | tr '\n' '|') $(grep -c 'method POST' "$FORO/glab.log") $(grep -c '^Revisión: !9 (nota 41)' "$FORO/glab.log")" "<!-- revision-estandar-pruebas -->|$(tr '\n' '|' < "$T/rev.md") 1 1"

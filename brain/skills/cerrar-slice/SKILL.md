@@ -204,7 +204,8 @@ git push -u origin feat/<tema>
 # … arma el resumen curado en resumen.md (ver abajo) …
 bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md --revision revision.md   # corre el CI, lo espera en verde y mergea YA
 #   (sin --revision si el PR solo toca .md)
-#   (autodetecta glab/gh; --repo <slug LITERAL> si es multi-repo; --dry-run para revisar el comando primero)
+#   (autodetecta glab/gh; --dry-run para revisar el comando primero; --repo <slug LITERAL> para integrar otro repo: necesita su clon en
+#   una carpeta vecina, y si no lo hay se detiene, también con pura documentación, y da la orden para clonarlo)
 
 git checkout develop && git pull --ff-only
 bash ~/.claude/hooks/limpiar.sh ramas              # barre la ramita local (y su remota si quedó)
