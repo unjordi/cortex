@@ -186,10 +186,10 @@ TOPE_PCT="${FORZAR_CHECKPOINT_TOPE_PCT:-97}"
 case "$TOPE_PCT" in ''|*[!0-9]*) TOPE_PCT=97 ;; esac
 HIGH_PCT="${AVISO_CONTEXTO_HIGH_PCT:-80}"
 case "$HIGH_PCT" in ''|*[!0-9]*) HIGH_PCT=80 ;; esac
-band=0; umbral="$HIGH_PCT"
+band=0
 [ "$pctw" -ge "$HIGH_PCT" ] && band=1
-[ "$pctw" -ge "$CRIT_PCT" ] && band=2 && umbral="$CRIT_PCT"
-[ "$band" = 2 ] && [ "$en_loop" = 0 ] && [ "$pctw" -ge "$TOPE_PCT" ] && band=3 && umbral="$TOPE_PCT"
+[ "$pctw" -ge "$CRIT_PCT" ] && band=2
+[ "$band" = 2 ] && [ "$en_loop" = 0 ] && [ "$pctw" -ge "$TOPE_PCT" ] && band=3
 
 # Estado por sesión: "banda frenos desde" (desde = tamaño en bytes del transcript en el primer freno de este cruce;
 # frenos = cuántos van; frenos=0 con banda > 0 = ya se hizo el checkpoint; más de MAX_FRENOS = ya se avisó que se deja de frenar). Con bytes, tail salta directo a esa posición; con renglones lo recorrería entero.
@@ -203,6 +203,7 @@ if [ "$band" = 0 ]; then printf '0 0 0\n' > "$FCK_F" 2>/dev/null; exit 0; fi
 
 # Bajar un escalón sin compact no abre otro cruce: solo bajar del primero (arriba) re-arma.
 [ "$last_band" -gt "$band" ] && band="$last_band"
+case "$band" in 3) umbral="$TOPE_PCT" ;; 2) umbral="$CRIT_PCT" ;; *) umbral="$HIGH_PCT" ;; esac   # el del escalón que frena
 if [ "$last_band" = "$band" ]; then
   [ "$frenos" -gt 0 ] || exit 0                    # este cruce ya quedó atendido
   # Desde el primer freno: ¿hubo un /compact, o la skill checkpoint (y, en el 97%, también una pregunta al usuario)?

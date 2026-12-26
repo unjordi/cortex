@@ -25,7 +25,7 @@ set -u
 dice() { printf '{"systemMessage":"⚠️ forzar-revision: %s."}\n' "$1"; exit 0; }
 command -v jq >/dev/null 2>&1 || dice "falta jq y no puedo saber si llegó una entrega; no freno"
 
-TEXTO='ALTO. Lo que te acaban de entregar NO está revisado, por más que traiga pruebas en verde, un comando para reproducirlo o la palabra "verificado". Invoca AHORA el skill estandar-pruebas (herramienta Skill, no de memoria) y sigue, paso por paso y en su orden: §6 "Cómo se revisa una entrega", completa; §5 "Auditar las pruebas, una por una", cada prueba de la entrega, aserto por aserto. La revisión existe cuando queda ESCRITA junto al ítem que cierra, como pide §6. Sin ese texto no hay revisión, y no se integra ni se le cuenta nada al usuario. Ver caer sus pruebas contra el código anterior es un paso de §5, no la revisión.'
+TEXTO='ALTO. Lo que te acaban de entregar NO está revisado, por más que traiga pruebas en verde, un comando para reproducirlo o la palabra "verificado". Invoca AHORA el skill estandar-pruebas (herramienta Skill, no de memoria) y sigue, paso por paso y en su orden: §6 "Revisión semántica de CADA ítem", completa; §5 "Auditar las pruebas, una por una", cada prueba de la entrega, aserto por aserto. El resultado se anota junto al ítem que cierra, como pide §6. Mientras no esté, no se integra ni se le cuenta nada al usuario. Ver caer sus pruebas contra el código anterior es un paso de §5, no la revisión.'
 CONSULTA=" $(printf '%s' "${FORZAR_REVISION_CONSULTA-web-fetch Explore claude-code-guide statusline-setup}" | tr ',' ' ') "
 MAX="${FORZAR_REVISION_MAX_FRENOS:-3}"; case "$MAX" in ''|*[!0-9]*|0) MAX=3 ;; esac
 OLVIDA="${FORZAR_REVISION_OLVIDA_DIAS:-14}"; case "$OLVIDA" in ''|*[!0-9]*|0) OLVIDA=14 ;; esac; OLVIDA=$((OLVIDA * 86400))

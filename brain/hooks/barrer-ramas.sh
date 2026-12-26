@@ -58,7 +58,7 @@ tool_name=""; [ "$have_jq" = 1 ] && tool_name=$(printf '%s' "$input" | jq -r '.t
 es_merge=0; cmd=""; pcwd=""
 if [ "$tool_name" = "Bash" ]; then
   cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
-  pcwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)   # dir REAL del comando (igual que merge-develop-guard)
+  pcwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)   # dir REAL del comando
   ACG="$(dirname "$0")/analizar-comando-git.sh"
   # shellcheck source=analizar-comando-git.sh
   { [ -n "$cmd" ] && [ -f "$ACG" ] && . "$ACG" && acg_es_merge_mr "$cmd"; } || exit 0
@@ -79,8 +79,8 @@ ROOT=""
 if [ "$es_merge" = 1 ]; then
   ROOT="$(acg_target_dir "$cmd" "$pcwd" 2>/dev/null || true)"
   case "$ROOT" in ''|'.') ROOT="" ;; esac   # sin señal útil → cae al default de abajo
-  # L187: el repo OBJETIVO de un merge con `--repo <slug>` LITERAL es el del SLUG, NO el cwd — igual que
-  # merge-develop-guard B. acg_target_dir solo mira -C/cd/cwd → sin -C/cd, un `gh pr merge --repo org/X`
+  # L187: el repo OBJETIVO de un merge con `--repo <slug>` LITERAL es el del SLUG, NO el cwd.
+  # acg_target_dir solo mira -C/cd/cwd → sin -C/cd, un `gh pr merge --repo org/X`
   # desde OTRO repo resolvía el cwd y este hook (que BORRA ramas) barría el repo EQUIVOCADO (corpus L187:
   # `gh pr merge --repo unjordi/PowerScripts` desde plantilladotnet barría plantilladotnet). Resolver por el
   # SLUG; FAIL-SAFE para un DELETE: destino INCIERTO (--repo $VAR, cd $VAR, o --repo literal sin clon local)

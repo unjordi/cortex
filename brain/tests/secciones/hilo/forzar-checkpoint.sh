@@ -33,6 +33,10 @@ fck_tx 930; O1="$(fck_run fckA)"; O3="$(fck_run fckA)"
 { [ "$(fck_dec "$O1")" = block ] && [ "$(fck_dec "$O3")" = block ] && printf '%s' "$O3" | jq -r '.reason' | grep -q 'freno 2 de 3'; } \
   && ok "fck (3): al 93% frena, y sin la skill checkpoint frena otra vez (freno 2 de 3)" \
   || bad "fck (3): dejó pasar el cruce sin que se invocara la skill; got: $O1 | $O3"
+# (3a) frenado al 91% y sin checkpoint, la medición baja al 85% sin que nadie compactara: sigue siendo el freno del 90%, y así lo dice
+fck_tx 910; fck_run fckUm >/dev/null; fck_tx 850; O3a="$(fck_run fckUm)"
+printf '%s' "$O3a" | jq -r '.reason' 2>/dev/null | grep -q '85% .*(umbral 90%), freno 2 de 3' \
+  && ok "fck (3a): si la medición baja sin compact, el freno dice el umbral que se cruzó" || bad "fck (3a): dijo otro umbral, o abrió otro cruce; got: $O3a"
 # (2b) los umbrales van sobre el corte real: ventana 950K con override 95 → el CLI corta en 883K y el 80% es 706K (sin el
 # override serían 917K y 733K: por eso 715K distingue)
 printf '{"autoCompactWindow":950000,"model":"claude-opus-4-8","env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"95"}}\n' > "$FCKCFG/settings.json"
