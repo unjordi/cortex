@@ -545,6 +545,20 @@ for _bv in CLAUDE_SESSIONS_DRIVE CLAUDE_SESSIONS_DEBOUNCE_MIN; do persist_env_ac
 # ── (c1d) Permisos y autoMode de esta máquina: los pone quien la usa en ~/.claude/permisos-locales.json; sin él, nada cambia ──
 if [ "$JQ_OK" = 1 ]; then . "$SCRIPT_DIR/lib/permisos-locales.sh"; aplicar_permisos_locales "$CLAUDE_DIR" || true; fi
 
+# ── (c1e) Catálogo para la pestaña Cerebro de los widgets: las piezas que ESTE cerebro instala ──
+# Los hooks salen del MANIFEST: uno retirado no se espera, y uno sin descripción en el catálogo sale con su nombre.
+if [ "$JQ_OK" = 1 ] && [ -f "$SCRIPT_DIR/catalogo.json" ]; then
+  _cat="$(mktemp)"
+  if jq --arg h "$(awk '$1!~/^#/ && NF>=3 && $2=="global" && $3=="hook"{print $1}' "$SCRIPT_DIR/hooks/MANIFEST")" '
+      ($h | split("\n") | map(select(. != "")) | if length == 0 then error("sin hooks") else . end) as $vivos | [.niveles[] | select(.tipo == "hook") | .items[].name] as $descritos
+      | .niveles |= map(if .tipo == "hook" then .items |= map(select(.name as $n | $vivos | index($n))) else . end)
+      | (first(.niveles[] | select(.tipo == "hook" and (.title | test("Forzosos") | not))) | .title) as $auto
+      | .niveles |= map(if .title == $auto then .items += (($vivos - $descritos) | map({emoji: "🔧", name: ., desc: "sin descripción en el catálogo", event: "hook", detail: "Lo declara el MANIFEST de este cerebro; falta describirlo en brain/catalogo.json."})) else . end)
+    ' "$SCRIPT_DIR/catalogo.json" > "$_cat" 2>/dev/null && [ -s "$_cat" ]; then cat "$_cat" > "$CLAUDE_DIR/catalogo-cerebro.json"
+  else echo "aviso: no pude armar $CLAUDE_DIR/catalogo-cerebro.json; el widget usa el que trae." >&2; fi
+  rm -f "$_cat"
+fi
+
 # ── (c2) Sello de VERSIÓN del cerebro instalado ──
 # El widget (tab Cerebro de las 3 GUIs) lee ~/.claude/.brain-version — NO el repo — para mostrar
 # qué versión del brain quedó instalada en ESTA máquina. Contrato de DOS LÍNEAS:

@@ -6,7 +6,8 @@
 # Este helper es el brazo de ese mecanismo para la pestaña Cerebro:
 #
 #   brain-scan.sh scan  -> imprime en JSON el estado REAL del cerebro global (~/.claude):
-#                          hooks presentes, hooks cableados, si hay normas, y skills.
+#                          hooks presentes, hooks cableados, si hay normas, skills, el catálogo de piezas
+#                          y los ajustes que ese catálogo cita.
 #                          Espeja BrainInspector.swift (misma semántica, doc = realidad).
 #   brain-scan.sh heal  -> corre install-brain.sh (self-healing). Ver nota de RUTA abajo.
 #
@@ -61,8 +62,15 @@ scan() {
     version="$(head -1 "$CLAUDE/.brain-version" 2>/dev/null | tr -cd '0-9A-Za-z.+-' | head -c 32)"
   fi
 
-  printf '{"present":[%s],"wired":[%s],"hasNorms":%s,"skills":[%s],"version":"%s"}\n' \
-    "$present" "$wired" "$hasNorms" "$skills" "$version"
+  # (6) catálogo: el que dejó install-brain para esta máquina; si no hay, el que trae el paquete o el árbol
+  local cat="" ajustes='{}' aqui; aqui="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
+  for f in "$CLAUDE/catalogo-cerebro.json" "$aqui/brain/catalogo.json" "$aqui/../../../brain/catalogo.json"; do [ -s "$f" ] && { cat="$f"; break; }; done
+  if [ -n "$cat" ] && [ -f "$CLAUDE/settings.json" ]; then   # de env, solo las claves que el catálogo nombra
+    ajustes="$(jq -c --rawfile c "$cat" '[$c | scan("\\{([A-Z0-9_]+):")[0]] as $k | (.env // {}) | with_entries(select(.key as $x | $k | index($x)))' "$CLAUDE/settings.json" 2>/dev/null)"; [ -n "$ajustes" ] || ajustes='{}'
+  fi
+
+  printf '{"present":[%s],"wired":[%s],"hasNorms":%s,"skills":[%s],"version":"%s","ajustes":%s,"catalogo":%s}\n' \
+    "$present" "$wired" "$hasNorms" "$skills" "$version" "$ajustes" "$([ -n "$cat" ] && cat "$cat" || echo null)"
 }
 
 # ── heal: corre install-brain.sh (idempotente) ──

@@ -22,6 +22,7 @@
 ├─ 💸 delegacion-gate          delegar al llegar al 90% de tu ventana 5h → pide tu OK
 ├─ 🛑 limite-gasto             sin ventana 5h Y sin overage (ambos agotados) → freno duro
 ├─ 🧵 forzar-checkpoint        Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 80%, 90% y 97% de GOV y, desde el 92%, en cada turno, o al entregar un /compact sin checkpoint reciente; con un loop activo pide checkpoint y seguir (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)
+├─ 📖 leer-antes-de-editar     editar como-trabajar-con-<user>.md sin haberlo leído completo desde el último compact → bloquea hasta leerlo (LEER_ANTES_DE_EDITAR; GLOBAL)
 └─ 🔎 forzar-revision          Stop: llega la entrega de un agente o de otra sesión y no se invocó la skill estandar-pruebas → frena el cierre del turno hasta que se invoque (tope de 3 por turno); al llegar se lo avisa a Claude (GLOBAL)
 
 🔔 Automático — inyectan / recuerdan (no bloquean)
@@ -30,7 +31,6 @@
 ├─ 🚧 no-bypass-deploy         correr el instalador/deploy a mano (install-brain.sh/deploy.sh, helm/kubectl apply -f, aun tras sudo/nohup/VAR=/source) en vez de la herramienta oficial (el widget) → avisa (fail-safe: no --dry-run/--help/CI)
 ├─ 🌳 proteger-arbol           git destructivo que orfanaría commits sin pushear → avisa (fan-out: usa worktree aislado)
 ├─ 🛡️  proteger-fuente-cerebro  editar la copia INSTALADA de un hook/skill que tiene fuente en el clon → avisa (se perdería en el próximo sync); + un Edit a settings.json que decablea un hook del cerebro o agrega un escape de guard → avisa (tu propio candado) (GLOBAL)
-├─ 📖 leer-antes-de-editar     editar como-trabajar-con-<user>.md sin haberlo leído completo desde el último compact → bloquea hasta leerlo (LEER_ANTES_DE_EDITAR; GLOBAL)
 ├─ 🧹 barrer-ramas             al abrir sesión / al punto del merge barre en 2º plano ramas locales + remota huérfana + worktrees ya integrados (zombie squash-safe; throttle 24h) (GLOBAL)
 ├─ 💾 exportar-sesion-master   auto-export de las sesiones *-master a ~/.claude-sessions (o Drive); detached, sobrevive el cleanup de 30 días (GLOBAL)
 ├─ 🗂️ checkpoint-mecanico      PreCompact: extractor mecánico (streaming, 0 tokens) escribe el andamio del TRAMO VIVO a hilo-mental-actual.andamio.md (GLOBAL; el skill lo regenera con --self --ensure)
@@ -185,7 +185,7 @@ Reclutar un agente cuesta según su nivel (**gratis** local · **incluido** dent
 
 ## 📚 Conocimiento de desarrollo de este repo (widget + brain)
 - [Cortex Widget](cortex.md) — qué es y dónde vive (este repo, fuente única); fuente de datos (endpoint OAuth `/usage` + ccusage); look FelixDes (naranja, icono speedometer); popup de 3 pestañas (Límites/Resumen/Modelos); gotchas de iteración en KDE y de la bandeja; replicación multi-OS (macOS con paridad completa desde 2026-07-04, Windows por construir); **POLÍTICA de release 2026-07-26**: cada push a `main` reconstruye TODOS los assets precompilados (sin filtro `paths:`) — antídoto al loop de auto-update por asset rancio
-- [Árbol del Cerebro — sync](arbol-cerebro-sync.md) — la jerarquía de la pestaña Cerebro está DUPLICADA en 5 lugares (README + MEMORY.md + brainTiers de macOS/Linux/Windows) + lógica de estado por GUI que casa NOMBRES; tocar uno = tocar los 5 o se divergen (doc <= realidad). Diferencia de medio legítima: por-repo va indentado en README, con ◈ en el widget.
+- [Árbol del Cerebro — sync](arbol-cerebro-sync.md) — `brain/catalogo.json` es lo que muestran los cuatro widgets (install-brain deja en cada máquina el suyo y los textos citan la configuración vigente); el README y MEMORY.md llevan el árbol de texto. Qué revisa cada uno y qué tocar al agregar una pieza.
 - [Estrategia de memoria](estrategia-memoria.md) — PLAN (no ejecutado, en el backlog): 5 fases para hacer el cerebro más eficiente/fluido sin perder el hilo (0 gratis · 1 recall selectivo sin daemon · 2 spike Basic Memory · 3 Serena para código .NET · 4 Graphiti condicional) + qué NO haremos (Mem0/Zep cloud, Letta) + decisiones abiertas.
 - [Diseño de sync de sesiones](diseno-sync-sesiones.md) — motor GENÉRICO del brain (`bin/`) para mover una sesión/transcript de Claude Code entre máquinas y hacer `claude --resume` en otra compu (reescribe el cwd al slug local); el CANAL de transporte y QUÉ sesiones viajan son elección personal. Liberado a main 2026-07.
 - [Diseño: reconstruir-contexto en el post-compact](diseno-reconstruir-contexto-post-compact.md) — rehidratar-hilo antepone, en compact/resume, la orden de correr reconstruir-contexto (cabe en el preview de 2 KB); no cambia nada más del hook. Decidido 2026-10-19, pendiente de implementar.

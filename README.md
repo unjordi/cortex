@@ -82,6 +82,7 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 ├─ 💸 delegacion-gate          delegar al llegar al 90% de tu ventana 5h → pide tu OK
 ├─ 🛑 limite-gasto             sin ventana 5h Y sin overage (ambos agotados) → freno duro
 ├─ 🧵 forzar-checkpoint        Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 80%, 90% y 97% de GOV y, desde el 92%, en cada turno, o al entregar un /compact sin checkpoint reciente; con un loop activo pide checkpoint y seguir (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)
+├─ 📖 leer-antes-de-editar     editar como-trabajar-con-<user>.md sin haberlo leído completo desde el último compact → bloquea hasta leerlo (LEER_ANTES_DE_EDITAR; GLOBAL)
 └─ 🔎 forzar-revision          Stop: llega la entrega de un agente o de otra sesión y no se invocó la skill estandar-pruebas → frena el cierre del turno hasta que se invoque (tope de 3 por turno); al llegar se lo avisa a Claude (GLOBAL)
 
 🔔 Automático — inyectan / recuerdan (no bloquean)
@@ -90,7 +91,6 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 ├─ 🚧 no-bypass-deploy         correr el instalador/deploy a mano (install-brain.sh/deploy.sh, helm/kubectl apply -f, aun tras sudo/nohup/VAR=/source) en vez de la herramienta oficial (el widget) → avisa (fail-safe: no --dry-run/--help/CI)
 ├─ 🌳 proteger-arbol           git destructivo que orfanaría commits sin pushear → avisa (fan-out: usa worktree aislado)
 ├─ 🛡️  proteger-fuente-cerebro  editar la copia INSTALADA de un hook/skill que tiene fuente en el clon → avisa (se perdería en el próximo sync); + un Edit a settings.json que decablea un hook del cerebro o agrega un escape de guard → avisa (tu propio candado) (GLOBAL)
-├─ 📖 leer-antes-de-editar     editar como-trabajar-con-<user>.md sin haberlo leído completo desde el último compact → bloquea hasta leerlo (LEER_ANTES_DE_EDITAR; GLOBAL)
 ├─ 🧹 barrer-ramas             al abrir sesión / al punto del merge barre en 2º plano ramas locales + remota huérfana + worktrees ya integrados (zombie squash-safe; throttle 24h) (GLOBAL)
 ├─ 💾 exportar-sesion-master   auto-export de las sesiones *-master a ~/.claude-sessions (o Drive); detached, sobrevive el cleanup de 30 días (GLOBAL)
 ├─ 🗂️ checkpoint-mecanico      PreCompact: extractor mecánico (streaming, 0 tokens) escribe el andamio del TRAMO VIVO a hilo-mental-actual.andamio.md (GLOBAL; el skill lo regenera con --self --ensure)

@@ -80,7 +80,7 @@ fi
 for h in $GLOBAL_HOOKS; do
   [ -e "$HOOKS_DIR/$h" ] && _run rm -f "$HOOKS_DIR/$h"
 done
-for f in agentes-costo.json .brain-version .brain-instalado; do
+for f in agentes-costo.json .brain-version .brain-instalado catalogo-cerebro.json .permisos-locales-aplicados.json; do
   [ -e "$CLAUDE_DIR/$f" ] && _run rm -f "$CLAUDE_DIR/$f"
 done
 echo "ok: hooks globales + lib + config de costo ${_dmark}eliminados de $HOOKS_DIR"

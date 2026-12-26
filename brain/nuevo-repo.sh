@@ -12,7 +12,7 @@
 # Ejemplos:
 #   ./nuevo-repo.sh mx_pind_devops/potencia/mi-servicio            # default: dotnet
 #   ./nuevo-repo.sh mx_pind_devops/potencia/algo --from vacio
-#   ./nuevo-repo.sh mx_pind_devops/mx_megaflux_devops/x --dir ~/code/x
+#   ./nuevo-repo.sh mi-grupo/mi-subgrupo/x --dir ~/code/x
 set -euo pipefail
 
 DEST="${1:-}"; shift || true

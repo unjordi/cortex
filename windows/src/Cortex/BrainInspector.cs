@@ -13,7 +13,51 @@ public enum BrainStatus
     Installed,        // global: script presente + cableado, o norma/skill presente
     PresentNotWired,  // global: el script existe pero NO está cableado en settings.json
     Absent,           // global: se esperaba y no está
-    RepoScoped,       // viaja por repo (no verificable desde el ~/.claude global)
+}
+
+/// <summary>Una pieza del árbol del cerebro. `Event` y `Detail` se muestran al expandirla.</summary>
+public sealed record BrainItem(string Emoji, string Name, string Desc, string Event, string Detail);
+
+/// <summary>Un nivel del árbol. `Tipo` dice cómo se sabe si sus piezas están: "hook", "norma" o "skill".</summary>
+public sealed record BrainTier(string Tipo, string Emoji, string Title, string Color, string Subtitle, BrainItem[] Items);
+
+/// <summary>
+/// Qué piezas hay y sus textos: el catálogo que install-brain dejó en esta máquina o, si no hay, el del cerebro que trae
+/// el widget. Los {CLAVE:valor} de los textos se cambian por la configuración vigente (env de settings.json).
+/// </summary>
+public static class BrainCatalog
+{
+    private static readonly Regex Rx = new(@"\{([A-Z0-9_]+):([^{}]*)\}", RegexOptions.Compiled);
+
+    public static BrainTier[] Load(string claude, string? paquete, IReadOnlyDictionary<string, string> env)
+    {
+        foreach (var f in new[] { Path.Combine(claude, "catalogo-cerebro.json"), paquete is null ? "" : Path.Combine(paquete, "brain", "catalogo.json") })
+        {
+            try
+            {
+                if (!File.Exists(f)) continue;
+                var t = Parse(File.ReadAllText(f, Encoding.UTF8), env);
+                if (t.Length > 0) return t;
+            }
+            catch { /* ilegible: se prueba el siguiente */ }
+        }
+        return [];
+    }
+
+    private static BrainTier[] Parse(string json, IReadOnlyDictionary<string, string> env)
+    {
+        using var doc = JsonDocument.Parse(json);
+        string S(JsonElement e, string k) => Fill(e.TryGetProperty(k, out var v) ? v.GetString() ?? "" : "", env);
+        return doc.RootElement.GetProperty("niveles").EnumerateArray()
+            .Where(n => S(n, "tipo") != "agente")   // los agentes integrados solo se muestran en Linux
+            .Select(n => new BrainTier(S(n, "tipo"), S(n, "emoji"), S(n, "title"), S(n, "color"), S(n, "subtitle"),
+                n.GetProperty("items").EnumerateArray()
+                    .Select(i => new BrainItem(S(i, "emoji"), S(i, "name"), S(i, "desc"), S(i, "event"), S(i, "detail"))).ToArray()))
+            .ToArray();
+    }
+
+    private static string Fill(string txt, IReadOnlyDictionary<string, string> env)
+        => Rx.Replace(txt, m => env.TryGetValue(m.Groups[1].Value, out var v) && v.Length > 0 ? v : m.Groups[2].Value);
 }
 
 /// <summary>
@@ -31,59 +75,26 @@ public sealed class BrainState
     public string? VersionDate { get; set; }                // fecha del sello (línea 2, YYYY-MM-DD); null en formato viejo de 1 línea
     public DateTime ScannedAt { get; set; } = DateTime.Now;
 
-    /// Hooks de tier {global, both} (kind=hook) que install-brain.sh cablea en el ~/.claude global.
-    /// DEBE coincidir con brain/hooks/MANIFEST {global,both}; lo verifica el drift-check del widget
-    /// (test-brain.sh, chequeo e-widget). Al agregar/mover un hook en el MANIFEST, refleja aquí.
-    public static readonly HashSet<string> KnownGlobalHooks = new()
-    {
-        "proteger-arbol",
-        "proteger-fuente-cerebro",
-        "leer-antes-de-editar",
-        "forzar-checkpoint",
-        "forzar-revision",
-        "fondo-por-tiempo",
-        "limite-gasto", "delegacion-gate", "delegacion-registrar",
-        "rehidratar-hilo", "aviso-contexto", "aviso-drift-cerebro", "exportar-sesion-master", "checkpoint-mecanico", "barrer-ramas",
-        "entorno-maquina-guard", "no-bypass-deploy",
-        "sesion-inicio", "recordar-cosechar",   // tier global
-    };
+    public BrainTier[] Tiers { get; set; } = [];            // el catálogo, con los textos ya rellenados
 
-    /// Ya no hay hooks tier `repo` (el cerebro por-repo se retiró): conjunto vacío.
-    /// DEBE coincidir con brain/hooks/MANIFEST (sin tier repo) — lo verifica test-brain.sh.
-    public static readonly HashSet<string> KnownRepoHooks = new()
+    /// Estado de una pieza contra la evidencia leída. Espejo de `status(_:_:)` de Swift.
+    public BrainStatus StatusOf(string name, string tipo)
     {
-    };
-
-    /// Los 4 rótulos de NORMA (pseudo-piezas de la pestaña, gobernadas por HasNorms). NO viven en el
-    /// MANIFEST ni se retiran como skills/hooks → enumerarlos es legítimo (no es la lista drift-prone).
-    public static readonly HashSet<string> NormNames = new()
-    {
-        "Definition of Done", "Doc <= realidad", "Flujo de git", "Costo de delegación",
-    };
-
-    /// Estado real de una pieza (por nombre) contra la evidencia leída. Espejo de `status(_:_:)` de Swift.
-    public BrainStatus StatusOf(string name)
-    {
-        if (KnownGlobalHooks.Contains(name))
+        switch (tipo)
         {
-            bool p = PresentHooks.Contains(name), w = WiredHooks.Contains(name);
-            return p && w ? BrainStatus.Installed : (p ? BrainStatus.PresentNotWired : BrainStatus.Absent);
+            case "hook":
+                bool p = PresentHooks.Contains(name), w = WiredHooks.Contains(name);
+                return p && w ? BrainStatus.Installed : (p ? BrainStatus.PresentNotWired : BrainStatus.Absent);
+            case "norma": return HasNorms ? BrainStatus.Installed : BrainStatus.Absent;
+            default: return Skills.Contains(name) ? BrainStatus.Installed : BrainStatus.Absent;
         }
-        if (KnownRepoHooks.Contains(name)) return BrainStatus.RepoScoped;
-        if (NormNames.Contains(name)) return HasNorms ? BrainStatus.Installed : BrainStatus.Absent;
-        // Cualquier OTRO nombre es una SKILL y su estado se DERIVA de la fuente VIVA: los skills
-        // instalados en ~/.claude/skills (= los VIVOS del MANIFEST tras la poda de install-brain). NO
-        // hay lista de nombres tecleada: un RETIRADO no está en Skills → jamás cuenta como instalado
-        // (y el roster lo filtra por lo mismo). Antídoto al drift que subía "incompleto (N)" en rojo.
-        return Skills.Contains(name) ? BrainStatus.Installed : BrainStatus.Absent;
     }
 
-    /// ¿el ítem debe MOSTRARSE / contar, según la fuente VIVA? Hook conocido (== MANIFEST, lo verifica
-    /// test-brain e3), norma por rótulo fijo, o skill INSTALADA. Un RETIRADO no cumple ninguna → NO
-    /// vivo → ESTRUCTURALMENTE ni se muestra ni cuenta como faltante.
-    public bool IsLive(string name)
-        => KnownGlobalHooks.Contains(name) || KnownRepoHooks.Contains(name)
-           || NormNames.Contains(name) || Skills.Contains(name);
+    /// Las piezas de un nivel que se muestran y cuentan: una skill, solo si está instalada (una retirada no lo está).
+    public BrainItem[] Live(BrainTier t) => t.Tipo == "skill" ? Array.FindAll(t.Items, i => Skills.Contains(i.Name)) : t.Items;
+
+    /// Cuántas piezas faltan. Lo usan el recuadro de salud, el badge 🩹 y el botón de curar.
+    public int Missing => Tiers.Length == 0 ? 1 : Tiers.Sum(t => Live(t).Count(i => StatusOf(i.Name, t.Tipo) != BrainStatus.Installed));
 }
 
 /// <summary>
@@ -98,10 +109,12 @@ public static class BrainInspector
     private static readonly Regex HookRefRx =
         new(@"/hooks/([A-Za-z0-9._-]+)\.sh", RegexOptions.Compiled);
 
-    public static BrainState Inspect()
+    public static BrainState Inspect() => Inspect(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), AppContext.BaseDirectory);
+
+    public static BrainState Inspect(string home, string? paquete)
     {
         var st = new BrainState();
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var env = new Dictionary<string, string>();
         string claude = Path.Combine(home, ".claude");
 
         // (1) Hooks presentes: *.sh en ~/.claude/hooks
@@ -121,6 +134,9 @@ public static class BrainInspector
             if (File.Exists(settings))
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(settings, Encoding.UTF8));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("env", out var vars) && vars.ValueKind == JsonValueKind.Object)
+                    foreach (var v in vars.EnumerateObject()) env[v.Name] = v.Value.ToString();
                 if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                     doc.RootElement.TryGetProperty("hooks", out var hooks) &&
                     hooks.ValueKind == JsonValueKind.Object)
@@ -193,9 +209,9 @@ public static class BrainInspector
         }
         catch { /* fail-safe: sin versión */ }
 
-        // (6) Extras: hooks cableados que no reconocemos (ni global ni repo-scoped del catálogo)
-        var known = new HashSet<string>(BrainState.KnownGlobalHooks);
-        known.UnionWith(BrainState.KnownRepoHooks);
+        // (6) Catálogo, y los hooks cableados que no están en él
+        st.Tiers = BrainCatalog.Load(claude, paquete, env);
+        var known = st.Tiers.Where(t => t.Tipo == "hook").SelectMany(t => t.Items).Select(i => i.Name).ToHashSet();
         st.Extras = st.WiredHooks.Where(h => !known.Contains(h)).OrderBy(h => h).ToList();
 
         st.ScannedAt = DateTime.Now;
@@ -206,15 +222,14 @@ public static class BrainInspector
     //
     // De cara al usuario el glifo COLAPSA a binario (espejo de `BrainStatus.symbol` en macOS):
     // ✓ verde = bien; ! rojo = falta algo (sin cablear y ausente se ven igual → "cúralo");
-    // ○ azul discreto = por-repo (no cuenta). El matiz fino de los 4 estados sigue en `Label`.
+    // El matiz fino sigue en `Label`.
 
-    /// Glifo binario de punto de estado. ✓ instalado · ! atención (sin cablear/ausente) · ○ por-repo.
+    /// Glifo binario de punto de estado. ✓ instalado · ! atención (sin cablear/ausente).
     public static string Glyph(BrainStatus s) => s switch
     {
         BrainStatus.Installed => "✓",
         BrainStatus.PresentNotWired => "!",
         BrainStatus.Absent => "!",
-        BrainStatus.RepoScoped => "○",
         _ => "!",
     };
 
@@ -224,7 +239,6 @@ public static class BrainInspector
         BrainStatus.Installed => "instalado + cableado en tu ~/.claude",
         BrainStatus.PresentNotWired => "el script existe pero NO está cableado en settings.json",
         BrainStatus.Absent => "no instalado en tu ~/.claude",
-        BrainStatus.RepoScoped => "viaja por repo: se copia al .claude/ de cada proyecto",
         _ => "",
     };
 }

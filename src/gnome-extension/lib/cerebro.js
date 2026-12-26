@@ -33,32 +33,19 @@ function realExtPath(extPath) {
     return extPath;
 }
 
-// Instalado: install.sh copia brain-scan.sh, brain/, version.json y el main.qml del plasmoide (como
-// plasmoid-main.qml) a la raíz de la extensión. En desarrollo (dev-anidado.sh) se usan los del árbol.
+// Instalado: install.sh copia brain-scan.sh, brain/ y version.json a la raíz de la extensión. En desarrollo (dev-anidado.sh) se usan los del árbol.
 export function paths(extPath) {
     const real = realExtPath(extPath);
     const pick = (...c) => c.find(exists) || c[0];
     return {
         script: pick(`${real}/brain-scan.sh`, `${real}/../plasmoid/contents/brain-scan.sh`),
-        catalog: pick(`${real}/plasmoid-main.qml`, `${real}/../plasmoid/contents/ui/main.qml`),
         version: `${real}/version.json`,   // ausente (desarrollo / build viejo) ⇒ updater en "a mano"
         icon: `${real}/icons/cortex.svg`,
     };
 }
 
-// El catálogo se lee UNA vez por sesión del Shell (cambia solo al reinstalar, y eso exige re-login).
-let _catalog = null;
-export function catalog(extPath) {
-    if (_catalog)
-        return _catalog;
-    const p = paths(extPath).catalog;
-    try {
-        const [, bytes] = Gio.File.new_for_path(p).load_contents(null);
-        _catalog = {ok: true, ...K.parseQml(new TextDecoder().decode(bytes))};
-    } catch (e) {
-        _catalog = {ok: false, error: `${e.message} (${p})`};
-    }
-    return _catalog;
+export function catalog(ctx) {
+    return K.catalogo(ctx.state.brain);
 }
 
 function hhmm() {
@@ -91,8 +78,8 @@ export function initState(s) {
 }
 
 export function healthOf(ctx) {
-    const cat = catalog(ctx.extPath);
-    return cat.ok ? K.health(cat, ctx.state.brain) : {total: 0, active: 0, missing: 0, incomplete: false};
+    const cat = catalog(ctx);
+    return cat.ok ? K.health(cat, ctx.state.brain) : {total: 0, active: 0, missing: 0, incomplete: ctx.state.brain !== null};
 }
 
 // ctx.refresh() repinta el panel (badges) y, si el popup está abierto, la pestaña.
