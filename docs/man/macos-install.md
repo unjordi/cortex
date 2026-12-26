@@ -27,6 +27,6 @@ Cualquier otro argumento → `unknown arg: <arg>` y `exit 2`.
 
 ## Notas
 - Escribe en: `~/.local/bin/cortex-fetch`, `~/Library/LaunchAgents/io.github.unjordi.cortex.plist`, `~/.config/cortex/limits.env`, `~/Applications/Cortex Widget.app`, `~/Library/Caches/cortex/state.json`.
-- Elimina de forma irreversible las instalaciones previas de `claude-quota` y `claude-brain` (LaunchAgents, app, cache, config) — no migra, instala limpio.
+- Quita las instalaciones previas de `claude-quota` y `claude-brain` (LaunchAgents, app, cache). Lo que configuraste ahí (`limits.env`, `machine-id`, la cuenta fijada) pasa a `~/.config/cortex` si no lo tenías ya.
 - Requiere `launchctl`, `osascript`, `pkill` (macOS estándar). Para `--build` o el fallback de compilación, Xcode Command Line Tools.
 - El widget se auto-arranca vía LaunchAgent `io.github.unjordi.cortex.widget` con `RunAtLoad`.

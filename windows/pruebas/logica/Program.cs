@@ -59,6 +59,20 @@ try { lista = string.Join(",", Transcripts.De(P("proy")).Select(f => Path.GetFil
 catch (Exception e) { lista = e.GetType().Name; }
 Es("transcripts con carpetas enlazadas y negadas", lista, "a.jsonl,b.jsonl");
 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(P("proy", "negada"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+// Quien usaba el widget con sus nombres anteriores conserva lo que configuró; lo que ya tiene en el nuevo manda, y los cachés no pasan
+void Pon(string archivo, string texto) { Directory.CreateDirectory(Path.GetDirectoryName(archivo)!); File.WriteAllText(archivo, texto); }
+Pon(P("brain", "machine-id"), "esta"); Pon(P("brain", "sync-dir"), "auto"); Pon(P("brain", "account"), "vieja"); Pon(P("brain", "state.json"), "{}");
+Pon(P("quota", "machine-id"), "mas-vieja"); Pon(P("nuevo", "account"), "ana");
+bool paso = ConfigHeredada.Heredar(P("nuevo"), P("brain"), P("quota"), P("no-existe"));
+Es("lo configurado pasa al nombre nuevo", paso + " " + string.Join(" ", Directory.GetFiles(P("nuevo")).Order().Select(f => Path.GetFileName(f) + "=" + File.ReadAllText(f))), "True account=ana machine-id=esta sync-dir=auto");
+Pon(P("ocupado"), "un archivo donde iría la carpeta");
+Es("si no se pudo copiar, lo dice y el original sigue", ConfigHeredada.Heredar(P("ocupado"), P("brain")) + " " + File.ReadAllText(P("brain", "machine-id")), "False esta");
+
+// La carpeta que ya comparten sus compus manda aunque tenga un nombre anterior; en un Drive sin ninguna, la de ahora
+string Comparte(string drive) => Path.GetFileName(ConfigHeredada.CarpetaCompartida(P(drive)));
+Directory.CreateDirectory(P("drive", "claude-brain-sync")); Directory.CreateDirectory(P("vacio")); string conLaDeAntes = Comparte("drive");
+Directory.CreateDirectory(P("drive", "cortex-sync"));
+Es("carpeta compartida", $"{conLaDeAntes} {Comparte("drive")} {Comparte("vacio")}", "claude-brain-sync cortex-sync cortex-sync");
 Directory.Delete(raiz, true);
 
 // Una persona entra con otra cuenta y la primera consulta falla: los números siguen a nombre de la anterior
