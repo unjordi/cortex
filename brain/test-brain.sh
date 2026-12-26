@@ -5437,10 +5437,21 @@ for _f in master-turno master-medio-turno; do
     || bad "fr: $_f: cerró sin revisar, o siguió frenando ya invocada la skill; got: $o1 / $o2"
 done
 
+# En los repos de GitLab lo que se entrega es un MR. Si la sesión ya lo había nombrado, lo que llega es la respuesta.
+fr_nueva; fr_llega master-turno '.origin.body="MR !12 abierto: el listado ya filtra por fecha"'; o1="$(fr_hook stop)"
+fr_nueva; fr_llega mensaje-mandado '.message.content[0].input.message="MR !12 abierto: el listado ya filtra"'; fr_llega master-turno '.origin.body="MR !12 integrado"'; o2="$(fr_hook stop)"
+{ [ "$(fr_dice "$o1")" = frena ] && [ -z "$o2" ]; } && ok "fr: la entrega de un MR de GitLab frena; la respuesta sobre un MR propio, no" || bad "fr: dejó pasar la entrega de un MR, o frenó por la respuesta sobre uno propio; got: $o1 / $o2"
+
 # Le escriben algo que no es una entrega.
 fr_nueva; fr_llega master-turno '.origin.body="Estoy al 80 % de contexto, ¿me compactas?\nVoy en el PR #12."'; o1="$(fr_hook stop)"; fr_llega master-turno; o2="$(fr_hook stop)"
 { [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: un mensaje que no entrega nada en su primer renglón no frena, aunque abajo cite un PR" \
   || bad "fr: frenó por un mensaje que no es entrega, o dejó pasar la entrega siguiente; got: $o1 / $o2"
+
+# Un número largo o una palabra hecha de letras de la a a la f se parecen a un commit y no lo son. El commit de verdad, en el mismo lugar, sí frena.
+for _m in "4821093 renglones revisados, voy a la mitad" "acabada la lectura, sigo con el registro"; do
+  fr_nueva; fr_llega master-turno ".origin.body=\"$_m\""; o1="$(fr_hook stop)"; fr_llega master-turno '.origin.body="a1b2c3d listo, voy a la mitad"'; o2="$(fr_hook stop)"
+  { [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: \"${_m%% *}\" no es un commit y no frena; a1b2c3d sí" || bad "fr: tomó $_m por un commit, o dejó pasar uno de verdad; got: $o1 / $o2"
+done
 
 # Lanza un agente en segundo plano: al lanzarlo y mientras dice que sigue esperando no pasa nada; cuenta cuando entrega su reporte.
 for _f in agente-turno agente-medio-turno; do
@@ -5503,6 +5514,12 @@ r=""; for _d in 15 2; do for _junto in si no; do                    # leído tod
   fr_nueva; fr_llega mensaje-mandado ".timestamp=\"$(fr_hace $_d)\""; [ $_junto = si ] || r="$r$(fr_hook stop)"; fr_llega master-turno; r="$r$(fr_dice "$(fr_hook stop)") "
 done; done
 [ "$r" = "frena frena nada nada " ] && ok "fr: un PR nombrado hace 15 días ya no es de esta sesión y su entrega frena; nombrado hace 2, es la respuesta" || bad "fr: dejó pasar la entrega de un PR con un número viejo, u olvidó el de hace dos días; got: $r"
+
+# Quien ajusta el freno a su gusto: con un solo freno por turno suelta al segundo intento, y con un día de memoria el PR de hace dos ya es ajeno.
+fr_nueva; fr_llega master-turno; r="$(FORZAR_REVISION_MAX_FRENOS=1 fr_hook stop | jq -r .decision) $(fr_dice "$(FORZAR_REVISION_MAX_FRENOS=1 fr_hook stop '.stop_hook_active=true')")"
+[ "$r" = "block avisa" ] && ok "fr: FORZAR_REVISION_MAX_FRENOS cambia cuántas veces frena en un turno" || bad "fr: no respetó cuántos frenos se le pidieron; got: $r"
+r=""; for _o in 1 3; do fr_nueva; fr_llega mensaje-mandado ".timestamp=\"$(fr_hace 2)\""; fr_llega master-turno; r="$r$(fr_dice "$(FORZAR_REVISION_OLVIDA_DIAS=$_o fr_hook stop)") "; done
+[ "$r" = "frena nada " ] && ok "fr: FORZAR_REVISION_OLVIDA_DIAS cambia a los cuántos días olvida un PR" || bad "fr: no respetó a los cuántos días olvidar; got: $r"
 
 # El estado de una sesión que no termina nunca no crece sin límite: al guardar se quitan los vencidos.
 fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$(find "$FRH/cfg" -name '*.json')"; _viejos=$(($(date +%s) - 15 * 86400))
