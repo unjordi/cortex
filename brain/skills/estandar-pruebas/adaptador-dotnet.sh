@@ -13,16 +13,16 @@
 adaptador_sdk() { dotnet --version 2>/dev/null; }
 
 # Un proyecto por renglón. Entradas: lo que se compila en él y en los proyectos que referencia, porque al correr no se ve (una interfaz, un
-# enum, el .csproj). El rastreo ve cuáles usan la red, y esas corren siempre; al que use algo externo por otra vía, ponle 1.
+# enum, el .csproj); un espacio en una ruta va como %20. El rastreo ve cuáles usan la red, y esas corren siempre; al que use algo externo por otra vía, ponle 1.
 adaptador_listar_proyectos() {
   local p; _dotnet_pruebas proyectos | while IFS= read -r p; do printf '%s\tdotnet test %s --nologo\t%s\t0\n' "$(basename "$p" .csproj)" "$p" "$(_dotnet_entradas "$p" | tr '\n' ' ')"; done
 }
 _dotnet_entradas() {   # <proyecto.csproj>
-  git ls-files -co --exclude-standard | perl -e '
+  git -c core.quotepath=off ls-files -co --exclude-standard | perl -e '
     use File::Spec; my @f = <STDIN>; chomp @f; my (%v, @p) = (); push @p, $ARGV[0]; my @d;
     while (my $p = shift @p) { next if $v{$p}++; (my $d = $p) =~ s{[^/]*$}{}; push @d, $d; open my $h, "<", $p or next;
       while (<$h>) { while (/<ProjectReference\s[^>]*Include="([^"]+)"/g) { (my $r = $1) =~ tr{\\}{/}; my @c; for (split m{/}, "$d$r") { if ($_ eq "..") { pop @c } elsif ($_ ne "." && $_ ne "") { push @c, $_ } } push @p, join "/", @c } } }
-    for my $f (@f) { next unless -f $f && $f !~ /\.md$/ && $f !~ /\s/; print "$f\n" if $f =~ m{(?:^|/)(?:Directory\.[^/]*\.(?:props|targets)|nuget\.config|global\.json)$}i || grep { index($f, $_) == 0 } @d }
+    for my $f (@f) { next unless -f $f && $f !~ /\.md$/; print $f =~ s/ /%20/gr, "\n" if $f =~ m{(?:^|/)(?:Directory\.[^/]*\.(?:props|targets)|nuget\.config|global\.json)$}i || grep { index($f, $_) == 0 } @d }
   ' "$1"
 }
 
@@ -33,21 +33,28 @@ adaptador_unidades() { _dotnet_pruebas unidades; }
 
 adaptador_rastrear() { bash "${ESTANDAR_PRUEBAS_DIR:-$HOME/.claude/skills/estandar-pruebas}/rastrear-dotnet.sh" "$@"; }
 
-adaptador_correr() {
-  local p u f mal=0 o; o="$(mktemp)"
-  while IFS= read -r p; do
-    f=""; for u in "$@"; do [ "${u%%:*}" = "$p" ] && f="$f${f:+|}FullyQualifiedName~${u#*:}."; done
-    dotnet test "$p" --nologo --filter "$f" 2>&1 | tee "$o"; [ "${PIPESTATUS[0]}" = 0 ] && continue
-    mal=1; u=0; for u in "$@"; do [ "${u%%:*}" = "$p" ] && { grep -E '^ *(Failed|Con error|Error) ' "$o" | grep -qF -e " ${u#*:}." && echo "$u"; }; done > "$o.f"
-    if [ -s "$o.f" ]; then cat "$o.f"; else for u in "$@"; do [ "${u%%:*}" = "$p" ] && echo "$u"; done; fi >> "${FALLARON:-/dev/null}"   # no compiló: todas
-  done <<EOF
-$(printf '%s\n' "$@" | cut -d: -f1 | sort -u)
-EOF
-  rm -f "$o" "$o.f"; return $mal
-}
+# Una clase base con pruebas no corre sola: sus pruebas salen con el nombre de quien la hereda, y pedirla por el suyo da "ninguna coincide" y un
+# verde sin haber corrido nada. Si de alguna no aparece ninguna prueba, se corre su proyecto completo.
+adaptador_correr() (
+  export DOTNET_CLI_UI_LANGUAGE=en; mal=0; o="$(mktemp)"; trap 'rm -f "$o" "$o.r"' EXIT
+  for p in $(printf '%s\n' "$@" | cut -d: -f1 | sort -u); do
+    suyas=(); f=""; for u in "$@"; do [ "${u%%:*}" != "$p" ] || { suyas+=("$u"); f="$f${f:+|}FullyQualifiedName~${u#*:}."; }; done
+    dotnet test "$p" --nologo --logger 'console;verbosity=normal' --filter "$f" 2>&1 | tee "$o"; rc=${PIPESTATUS[0]}
+    grep -E '^ *(Passed|Failed|Skipped) .*\[[^]]*\]$' "$o" > "$o.r"; fallo=0; sola=1
+    for u in "${suyas[@]}"; do
+      if grep -qF -e " ${u#*:}." "$o.r"; then ! grep -E '^ *Failed ' "$o.r" | grep -qF -e " ${u#*:}." || { echo "$u"; fallo=1; }; else sola=0; fi
+    done >> "${FALLARON:-/dev/null}"
+    if [ "$rc" != 0 ] && [ "$fallo" = 0 ]; then printf '%s\n' "${suyas[@]}" >> "${FALLARON:-/dev/null}"      # no compiló, o se cayó: todas
+    elif [ "$sola" = 0 ]; then
+      dotnet test "$p" --nologo --no-build || { rc=1; for u in "${suyas[@]}"; do grep -qF -e " ${u#*:}." "$o.r" || echo "$u"; done >> "${FALLARON:-/dev/null}"; }
+    fi
+    [ "$rc" = 0 ] || mal=1
+  done
+  return $mal
+)
 
 # De las rutas que lee, las que no están en un proyecto de pruebas.
-adaptador_codigo() { awk 'NR == FNR { sub(/[^\/]*$/, ""); d[++n] = $0; next } { for (i = 1; i <= n; i++) if (index($0, d[i]) == 1) next; if ($0 != ".claude/estandar-pruebas-adaptador.sh") print }' <(_dotnet_pruebas proyectos) -; }
+adaptador_codigo() { awk 'NR == FNR { sub(/[^\/]*$/, ""); d[++n] = $0; next } { for (i = 1; i <= n; i++) if (index($0, d[i]) == 1) next; print }' <(_dotnet_pruebas proyectos) -; }
 
 _dotnet_pruebas() {
   perl - "$1" <<'PERL'

@@ -1,0 +1,2 @@
+  Passed App.Tests.PrecioTests.Suma_el_iva [0 ms]
+Test Run Successful.

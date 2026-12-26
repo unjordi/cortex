@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """usa.py — de lo que se vio al correr cada unidad de pruebas, qué archivos del repo usa. La llaman los rastreos, parados en la raíz del repo.
 
-Entrada, un renglón por unidad:  <unidad> TAB <traza de strace -f -y, .gz> TAB <cobertura.xml o -> TAB <archivo de la unidad si dijo SKIP, o ->
+Entrada, un renglón por unidad:  <unidad> TAB <traza de strace -f -y, .gz> TAB <cobertura.xml o -> TAB <archivo de la unidad si dijo SKIP; ? si no se halló; o ->
 Salida, un renglón por unidad:   <unidad> TAB <archivos separados por espacio>
   ruta      lo ejecuta, o lo lee y no es un programa: lo defiende
   ~ruta     solo lo lee o lo copia: si cambia se vuelve a correr, pero no lo defiende
-  carpeta/  usa todo lo que hay en ella (./ es el repo entero)
+  ~carpeta/ solo lee, y todo lo que hay en ella (~./ es el repo entero). Lo que defiende va siempre archivo por archivo: uno nuevo no cuenta como
+            defendido hasta que se vea ejecutar; la carpeta que defiende completa sale además como @carpeta, para que uno nuevo la vuelva a correr
   @carpeta  la lista: le importa qué archivos hay ahí, aunque no los abra. @carpeta/ es con todas las de adentro
   ?         hay algo que no se pudo ver, y la prueba se corre siempre: omitió casos en esta máquina, o se conectó a la red
 De una unidad que omitió casos cuentan también los archivos que nombra.
@@ -53,9 +54,18 @@ def interprete(f):
     return _interprete[f]
 
 
-def original(ruta):
-    """De qué archivo del repo es copia una ruta de afuera; None si no se sabe."""
-    c = POR_NOMBRE.get(ruta.rsplit('/', 1)[-1], [])
+def texto(s):
+    """strace escribe con \\ooo lo que no es ASCII."""
+    if '\\' not in s:
+        return s
+    return re.sub(rb'\\([0-7]{1,3}|.)', lambda m: bytes([int(m[1], 8) & 255]) if m[1][:1].isdigit() else m[1], s.encode()).decode(errors='replace')
+
+
+def original(ruta, vistos, de_git):
+    """De qué archivo del repo es copia una ruta que git no versiona; None si no se sabe. Adentro del repo es lo que dejó la compilación, que corre
+    antes del rastreo. Afuera, una copia de verdad se leyó antes: el archivo se abrió dentro del repo, o git la sacó de sus objetos con su ruta
+    completa. Si no, solo se llama igual."""
+    c = [f for f in POR_NOMBRE.get(ruta.rsplit('/', 1)[-1], []) if f in vistos or ruta.startswith(RAIZ) or ruta in de_git and ruta.endswith('/' + f)]
     if len(c) < 2:
         return c[0] if c else None
     igual = lambda f: next((i for i, (x, y) in enumerate(zip(f.split('/')[::-1], ruta.split('/')[::-1])) if x != y), 99)
@@ -66,6 +76,7 @@ def original(ruta):
 
 def de_la_traza(ruta):
     defiende, abre, cargados, listadas, exe, revisa, red = set(), set(), set(), set(), {}, set(), False
+    a_medias, objetos, de_git, vistos = {}, False, set(), set()
     with gzip.open(ruta, 'rt', errors='replace') as h:
         for l in h:
             pid = l.split(None, 1)[0]
@@ -83,20 +94,34 @@ def de_la_traza(ruta):
             if re.match(r'\d+\s+connect\(', l):
                 red = red or bool(re.search(r'sin6?_(?:port|addr)', l)) and not re.search(r'inet_addr\("127\.|"::1"|"::ffff:127\.', l)
                 continue
-            m = re.match(r'\d+\s+(?:open(?:at)?\(|<\.\.\. open(?:at)? resumed>).*= \d+<([^>]*)>', l)
-            if not m or 'O_WRONLY' in l:
+            if re.match(r'\d+\s+open(?:at)?\(.*<unfinished \.\.\.>$', l):
+                a_medias[pid] = l     # con varios procesos a la vez, strace parte la llamada en dos: las opciones van aquí y la ruta en la otra
                 continue
-            p = m[1]
+            if re.match(r'\d+\s+<\.\.\. open(?:at)? resumed>', l):
+                l = a_medias.pop(pid, pid + ' openat(').rstrip()[:-len('<unfinished ...>')] + l.split('resumed>', 1)[1]
+            m = re.match(r'\d+\s+open(?:at)?\(.*= \d+<([^>]*)>', l)
+            if not m:
+                continue
+            p = texto(m[1])
+            if 'O_CREAT' in l and objetos and exe.get(pid) in ('git', 'tar'):
+                de_git.add(p)
+            if 'O_WRONLY' in l:
+                continue
+            objetos = objetos or p.startswith(RAIZ + '.git/objects/')
             if p.endswith('.dll'):
                 cargados.add(p.rsplit('/', 1)[-1][:-4])
             if p == RAIZ + '.git/index':
                 listadas |= set(CARPETA)      # preguntó a git qué archivos hay
-            if (p + '/').startswith(RAIZ) and p[len(RAIZ):] in CARPETA and 'O_DIRECTORY' in l:
+            if (p + '/').startswith(RAIZ) and p[len(RAIZ):] in CARPETA:
                 listadas.add(p[len(RAIZ):])
             dentro = p.startswith(RAIZ) and p[len(RAIZ):] in ESTAN
-            f = p[len(RAIZ):] if dentro else None if '/.git/' in p else original(p)
+            f = p[len(RAIZ):] if dentro else None if '/.git/' in p else original(p, vistos, de_git)
+            if exe.get(pid) == p.rsplit('/', 1)[-1]:     # ./guion.sh: el kernel lo corre con su intérprete, que lo abre
+                exe[pid] = {'node': 'node', 'perl': 'perl', 'pwsh': 'pwsh', PY: 'python3'}.get(interprete(f or p), 'bash')
             if not f:
                 continue
+            if p.startswith(RAIZ):
+                vistos.add(f)
             quien, q = exe.get(pid, 'bash'), interprete(f)
             if dentro:
                 abre.add(f)
@@ -132,12 +157,12 @@ def de_la_cobertura(ruta, cargados):
 
 
 def junta(archivos, marca):
-    """Una carpeta usada completa sale como la carpeta: si le llega un archivo nuevo, también cuenta."""
+    """Una carpeta que se lee completa sale como la carpeta: si le llega un archivo nuevo, también cuenta. Lo que se defiende no se junta."""
     o = []
 
     def baja(d):
         h = CARPETA[d]
-        if h <= archivos and len(h) > 2:
+        if marca and h <= archivos and len(h) > 2:
             o.append(marca + (d + '/' if d else './'))
             return
         n = len(d.split('/')) if d else 0
@@ -148,8 +173,10 @@ def junta(archivos, marca):
 
 
 def junta_listadas(listadas, defiende, lee):
-    """Sobran las que están dentro de una carpeta que ya usa completa."""
-    completas = {d for d in CARPETA if len(CARPETA[d]) > 2 and (CARPETA[d] <= defiende or CARPETA[d] <= lee)}
+    """Sobran las que están dentro de una carpeta que ya lee completa. La que defiende completa se agrega con las de adentro."""
+    completas = {d for d in CARPETA if len(CARPETA[d]) > 2 and CARPETA[d] <= lee}
+    listadas = listadas | {d for d in CARPETA if len(CARPETA[d]) > 2 and CARPETA[d] <= defiende}
+    listadas |= {x for d in listadas if CARPETA[d] <= defiende for x in CARPETA if not d or x.startswith(d + '/')}
     dentro = lambda d, de: any(d == x or not x or d.startswith(x + '/') for x in de)
     abajo = {d: [x for x in CARPETA if x != d and (not d or x.startswith(d + '/'))] for d in listadas}
     todas = {d for d in listadas if abajo[d] and all(x in listadas for x in abajo[d])}
@@ -169,7 +196,7 @@ for renglon in sys.stdin:
         corrio, sin_dato = de_la_cobertura(cobertura, cargados)
         defiende |= corrio
         abre |= sin_dato
-    if omitio != '-':
+    if omitio not in '-?':
         with open(omitio, errors='replace') as h:
             t = h.read()
         defiende |= {c[0] for n, c in POR_NOMBRE.items() if len(c) == 1 and re.search(r'(?<![\w.-])' + re.escape(n) + r'(?![\w-])', t)}

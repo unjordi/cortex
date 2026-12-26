@@ -13,12 +13,13 @@ if [ "${1:-}" != --adentro ]; then
   R="$(git rev-parse --show-toplevel)" || exit 2
   [ $# -gt 0 ] || { echo "[rastrear-dotnet] di qué clases: <proyecto.csproj>:<Espacio.Clase>" >&2; exit 2; }
   v="$(grep -rhoE '<TargetFrameworks?>[^<]*net[0-9]+\.[0-9]+' --include='*.csproj' --include='Directory.Build.props' "$R" | grep -oE '[0-9]+\.[0-9]+' | sort -V | tail -n 1)"
-  mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/cortex"; L="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/cortex/rastreo.XXXXXX")" || exit 2; trap 'rm -rf "$L"' EXIT; printf '%s\n' "$@" > "$L/clases"; cp "$AQUI/usa.py" "$AQUI/rastrear-dotnet.sh" "$L/"
+  L="$(mktemp -d)" || exit 2; trap 'rm -rf "$L"' EXIT; printf '%s\n' "$@" > "$L/clases"; cp "$AQUI/usa.py" "$AQUI/rastrear-dotnet.sh" "$L/"
   # Solo lo que git versiona o versionaría, como está en disco: ni .env ni certificados entran al contenedor.
-  (cd "$R" && git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && printf '%s\0' "$f"; done | COPYFILE_DISABLE=1 tar --no-xattrs --null -T - -cf "$L/repo.tar") || exit 2
+  (cd "$R" && git -c core.quotepath=off ls-files -co --exclude-standard | while IFS= read -r f; do [ ! -f "$f" ] || printf '%s\0' "$f"; done | COPYFILE_DISABLE=1 tar --no-xattrs --null -T - -cf "$L/repo.tar") || exit 2
   mkdir -p "$HOME/.nuget/packages"
-  docker run --rm --cap-add SYS_PTRACE -v "$L":/r:ro -v "$HOME/.nuget/packages":/nuget:ro -e NUGET_FALLBACK_PACKAGES=/nuget -e V="${RASTREAR_A_LA_VEZ:-}" \
-    -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 "${RASTREAR_IMAGEN:-mcr.microsoft.com/dotnet/sdk:${v:-10.0}}" bash /r/rastrear-dotnet.sh --adentro
+  # va por la entrada y no como carpeta montada: Docker Desktop y colima solo comparten algunas
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$L" -cf - . | docker run --rm -i --cap-add SYS_PTRACE -v "$HOME/.nuget/packages":/nuget:ro -e NUGET_FALLBACK_PACKAGES=/nuget -e V="${RASTREAR_A_LA_VEZ:-}" \
+    -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 "${RASTREAR_IMAGEN:-mcr.microsoft.com/dotnet/sdk:${v:-10.0}}" bash -c 'mkdir /r && tar -xf - -C /r && bash /r/rastrear-dotnet.sh --adentro </dev/null'
   exit $?
 fi
 
@@ -47,8 +48,8 @@ export -f _una; i=0; while IFS= read -r l; do i=$((i+1)); printf '%s\0%s\0' "$i"
 i=0; while IFS= read -r l; do i=$((i+1)); n="/t/$i"; x="$(ls "$n".r/*/coverage.cobertura.xml 2>/dev/null | head -n 1)"
   if [ "$(cat "$n.rc" 2>/dev/null)" != 0 ] || [ -z "$x" ] || ! grep -qE '(Passed|Correctas?|Superado)[^0-9]*[1-9]' "$n.sal"; then
     mal=1; echo "[rastrear-dotnet] ${l#*:} no corrió completa; no digo qué usa: $(grep -m 1 -E 'error|Failed |No test' "$n.sal" | cut -c1-200)" >&2; continue; fi
-  o=-; grep -qE 'Skipped: *[1-9]' "$n.sal" && o="$(grep -rl --include='*.cs' "class ${l##*.}\b" "$(dirname "${l%%:*}")" | head -n 1)"
-  printf '%s\t%s\t%s\t%s\n' "$l" "$n.log.gz" "$x" "${o:--}"
+  o=-; grep -qE 'Skipped: *[1-9]' "$n.sal" && { c="${l##*[.+]}"; o="$(grep -rlE --include='*.cs' "(class|record|struct) $c\b" "$(dirname "${l%%:*}")" | head -n 1)"; o="${o:-?}"; }   # la anidada es Fuera+Dentro
+  printf '%s\t%s\t%s\t%s\n' "$l" "$n.log.gz" "$x" "$o"
 done < /r/clases > /t/entrada
 python3 /r/usa.py < /t/entrada || mal=1
 exit $mal
