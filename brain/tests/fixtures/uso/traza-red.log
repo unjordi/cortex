@@ -1,0 +1,7 @@
+1   execve("/usr/bin/bash", ["bash", "red.sh"], 0x0 /* 7 vars */) = 0
+1   openat(AT_FDCWD</w>, "red.sh", O_RDONLY) = 3</w/red.sh>
+1   clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 2
+2   connect(3<socket:[0]>, {sa_family=AF_INET, sin_port=htons(9), sin_addr=inet_addr("192.0.2.1")}, 16) = 0
+1   clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 3
+3   execve("/usr/bin/cat", ["cat", "config.json"], 0x0 /* 7 vars */) = 0
+3   openat(AT_FDCWD</w>, "config.json", O_RDONLY) = 3</w/config.json>

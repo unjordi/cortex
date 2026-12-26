@@ -7,19 +7,47 @@
 #   nombre   Proyecto/Clase.Método; si se repite, con su espacio de nombres y sus parámetros. No lleva la ruta: mover el archivo no pide nada.
 #   huella   el método con sus atributos y lo que no es prueba en su misma clase (atributos, base, campos, constructor, auxiliares), sin
 #            comentarios ni sangría.
-# LÍMITE: lo que vive en otro archivo (una clase base, una fábrica, datos) no caduca la fila de las pruebas que lo usan.
+# LÍMITE: lo que vive en otro archivo (una clase base, una fábrica, datos) no caduca la fila de las pruebas que lo usan; está entre los archivos
+# que usan, y si cambia se vuelven a correr.
 
 adaptador_sdk() { dotnet --version 2>/dev/null; }
 
-# Un proyecto por renglón. Van como "tocan el entorno" (1): corren siempre, porque desde aquí no se sabe cuáles usan una base o la red. Al que
-# sea puro cálculo se le puede poner 0, y entonces se omite mientras no cambie nada del repo.
+# Un proyecto por renglón. Entradas: lo que se compila en él y en los proyectos que referencia, porque al correr no se ve (una interfaz, un
+# enum, el .csproj). El rastreo ve cuáles usan la red, y esas corren siempre; al que use algo externo por otra vía, ponle 1.
 adaptador_listar_proyectos() {
-  local p entradas
-  entradas="$(git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && printf '%s ' "$f"; done)"
-  _dotnet_pruebas proyectos | while IFS= read -r p; do printf '%s\tdotnet test %s --nologo\t%s\t1\n' "$(basename "$p" .csproj)" "$p" "$entradas"; done
+  local p; _dotnet_pruebas proyectos | while IFS= read -r p; do printf '%s\tdotnet test %s --nologo\t%s\t0\n' "$(basename "$p" .csproj)" "$p" "$(_dotnet_entradas "$p" | tr '\n' ' ')"; done
+}
+_dotnet_entradas() {   # <proyecto.csproj>
+  git ls-files -co --exclude-standard | perl -e '
+    use File::Spec; my @f = <STDIN>; chomp @f; my (%v, @p) = (); push @p, $ARGV[0]; my @d;
+    while (my $p = shift @p) { next if $v{$p}++; (my $d = $p) =~ s{[^/]*$}{}; push @d, $d; open my $h, "<", $p or next;
+      while (<$h>) { while (/<ProjectReference\s[^>]*Include="([^"]+)"/g) { (my $r = $1) =~ tr{\\}{/}; my @c; for (split m{/}, "$d$r") { if ($_ eq "..") { pop @c } elsif ($_ ne "." && $_ ne "") { push @c, $_ } } push @p, join "/", @c } } }
+    for my $f (@f) { next unless -f $f && $f !~ /\.md$/ && $f !~ /\s/; print "$f\n" if $f =~ m{(?:^|/)(?:Directory\.[^/]*\.(?:props|targets)|nuget\.config|global\.json)$}i || grep { index($f, $_) == 0 } @d }
+  ' "$1"
 }
 
 adaptador_listar_pruebas() { _dotnet_pruebas pruebas; }
+
+# La unidad es la clase, lo más chico cuyos archivos se pueden ver completos: "<proyecto.csproj>:<Espacio.Clase>".
+adaptador_unidades() { _dotnet_pruebas unidades; }
+
+adaptador_rastrear() { bash "${ESTANDAR_PRUEBAS_DIR:-$HOME/.claude/skills/estandar-pruebas}/rastrear-dotnet.sh" "$@"; }
+
+adaptador_correr() {
+  local p u f mal=0 o; o="$(mktemp)"
+  while IFS= read -r p; do
+    f=""; for u in "$@"; do [ "${u%%:*}" = "$p" ] && f="$f${f:+|}FullyQualifiedName~${u#*:}."; done
+    dotnet test "$p" --nologo --filter "$f" 2>&1 | tee "$o"; [ "${PIPESTATUS[0]}" = 0 ] && continue
+    mal=1; u=0; for u in "$@"; do [ "${u%%:*}" = "$p" ] && { grep -E '^ *(Failed|Con error|Error) ' "$o" | grep -qF -e " ${u#*:}." && echo "$u"; }; done > "$o.f"
+    if [ -s "$o.f" ]; then cat "$o.f"; else for u in "$@"; do [ "${u%%:*}" = "$p" ] && echo "$u"; done; fi >> "${FALLARON:-/dev/null}"   # no compiló: todas
+  done <<EOF
+$(printf '%s\n' "$@" | cut -d: -f1 | sort -u)
+EOF
+  rm -f "$o" "$o.f"; return $mal
+}
+
+# De las rutas que lee, las que no están en un proyecto de pruebas.
+adaptador_codigo() { awk 'NR == FNR { sub(/[^\/]*$/, ""); d[++n] = $0; next } { for (i = 1; i <= n; i++) if (index($0, d[i]) == 1) next; if ($0 != ".claude/estandar-pruebas-adaptador.sh") print }' <(_dotnet_pruebas proyectos) -; }
 
 _dotnet_pruebas() {
   perl - "$1" <<'PERL'
@@ -62,7 +90,7 @@ sub miembros {
 }
 my $GRUPO; $GRUPO = qr/\[(?:[^\[\]]++|(??{$GRUPO}))*\]/;
 sub seco { my $t = shift; join "\n", grep { length } map { s/^\s+|\s+$//gr } split /\n/, $t }
-my @sale;
+my (@sale, $RUTA);
 sub clase {
   my ($proy, $ns, $fuera, $x, $m) = @_;
   $m =~ /\b(?:class|struct|record)\s+(?:(?:class|struct)\s+)?(\w+)[^{;]*\{/ or return 0;
@@ -77,12 +105,13 @@ sub clase {
     push @resto, $mx;
   }
   my $r = join "\0", map { seco($_) } $resto[0], sort @resto[1 .. $#resto];
-  push @sale, { corto => "$proy/$nombre.$_->[0]", largo => "$proy/" . ($ns ? "$ns." : '') . "$nombre.$_->[0]" . ($_->[1] =~ s/\s+/ /gr), h => seco($_->[2]) . "\0" . $r } for @metodos;
+  my $u = "$RUTA:" . ($ns ? "$ns." : '') . ($nombre =~ s/\./+/gr);
+  push @sale, { proy => $proy, u => $u, corto => "$proy/$nombre.$_->[0]", largo => "$proy/" . ($ns ? "$ns." : '') . "$nombre.$_->[0]" . ($_->[1] =~ s/\s+/ /gr), h => seco($_->[2]) . "\0" . $r } for @metodos;
   return $hay || @metodos;
 }
 for my $f (@cs) {
   my $d = $f; 1 while $d =~ s{/[^/]*$}{} && !$proy{$d} && $d ne '.'; next unless $prueba{$d};
-  my ($p) = $proy{$d} =~ m{([^/]+)\.csproj$}; utf8::decode($p); my ($x, $m) = limpia(lee($f));
+  my ($p) = $proy{$d} =~ m{([^/]+)\.csproj$}; utf8::decode($p); $RUTA = $proy{$d} =~ s{^\./}{}r; my ($x, $m) = limpia(lee($f));
   my ($ns) = $m =~ /\bnamespace\s+([\w.]+)/;
   # las clases de primer nivel: se entra a los namespace con llaves
   my @pend = ([$x, $m]);
@@ -96,7 +125,7 @@ for my $f (@cs) {
 }
 my %veces; $veces{$_->{corto}}++ for @sale;
 for (sort { $a->{corto} cmp $b->{corto} || $a->{largo} cmp $b->{largo} } @sale) {
-  my $n = $veces{$_->{corto}} > 1 ? $_->{largo} : $_->{corto}; utf8::encode($_) for $n, $_->{h}; print sha256_hex("$n\0$_->{h}"), "\t$n\n";
+  my $n = $veces{$_->{corto}} > 1 ? $_->{largo} : $_->{corto}; utf8::encode($_) for $n, $_->{h}, $_->{proy}, $_->{u}; print sha256_hex("$n\0$_->{h}"), "\t", ($modo eq 'unidades' ? "$_->{proy}\t$_->{u}" : $n), "\n";
 }
 PERL
 }
