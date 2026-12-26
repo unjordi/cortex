@@ -1,9 +1,6 @@
 ---
-name: mandato-loop description: El MOLDE con el que cualquier master redacta un mandato de `/loop` — la
-plantilla versionada del lote/épica. Úsalo cuando vayas a lanzar un `/loop` de épica/lote y necesites escribir
-su mandato. Trae cómo se lanza, cómo se redacta (sin trazabilidad, criterio por fila, nada de colas ajenas) y la
-plantilla completa con todas sus secciones. NO es para `turno-nocturno` (ese es otro skill); esto es la
-plantilla del mandato en sí.
+name: mandato-loop
+description: El MOLDE con el que cualquier master redacta un mandato de `/loop` — la plantilla versionada del lote/épica. Úsalo cuando vayas a lanzar un `/loop` de épica/lote y necesites escribir su mandato. Trae cómo se lanza, cómo se redacta (sin trazabilidad, criterio por fila, nada de colas ajenas) y la plantilla completa con todas sus secciones. NO es para `turno-nocturno` (ese es otro skill); esto es la plantilla del mandato en sí.
 ---
 
 # 🔁 Plantilla de mandato de loop

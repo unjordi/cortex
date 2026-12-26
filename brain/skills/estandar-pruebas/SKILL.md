@@ -1,9 +1,6 @@
 ---
-name: estandar-pruebas description: El estándar único de pruebas de todos los proyectos — la regla (una prueba
-defiende un caso de uso), las firmas de rechazo, cómo se escribe una prueba, cómo se auditan una por una, la
-revisión semántica de cada ítem o entrega y la pasada de limpieza. Úsalo al escribir, auditar o revisar
-cualquier prueba, al recibir una entrega propia, de un agente o de otro master, cuando el usuario encuentra un
-bug, al redactar las pruebas de aceptación de un mandato y al cerrar un slice o una épica.
+name: estandar-pruebas
+description: El estándar único de pruebas de todos los proyectos — la regla (una prueba defiende un caso de uso), las firmas de rechazo, cómo se escribe una prueba, cómo se auditan una por una, la revisión semántica de cada ítem o entrega y la pasada de limpieza. Úsalo al escribir, auditar o revisar cualquier prueba, al recibir una entrega propia, de un agente o de otro master, cuando el usuario encuentra un bug, al redactar las pruebas de aceptación de un mandato y al cerrar un slice o una épica.
 ---
 
 # 🧪 Estándar de pruebas
