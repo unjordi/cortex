@@ -148,8 +148,34 @@ $({ [ -d "$gd/modules" ] && find "$gd/modules" -type d -name objects -prune 2>/d
 EOF_SUB
   return 1
 }
-# _arbol_sucio WT → 0 si el árbol (o el de un submódulo) tiene algo sin commitear, o si está bloqueado con
-# `git worktree lock`; el motivo queda en $SUCIO_POR. --ignore-submodules=none: un `ignore = all` en .gitmodules
+# _ignorado_que_se_perderia WT → 0 si trae un archivo escrito a mano que git ignora (`git status` no lo muestra) y que
+# no está idéntico en la copia principal; cuál, en $IGN_POR. Los nombres que se cuidan y las carpetas regenerables que
+# no se miran son globs separados por espacio: CLAUDE_WT_IGNORADOS_CUIDAR y CLAUDE_WT_REGENERABLES. Si no se puede
+# leer, conserva.
+IGN_POR=""
+_ignorado_que_se_perderia() {
+  local wt="$1" p f lista n=0 primero="" cuidar regen
+  IGN_POR=""
+  read -r -a cuidar <<< "${CLAUDE_WT_IGNORADOS_CUIDAR:-.env .env.* *.local.md}"
+  read -r -a regen <<< "${CLAUDE_WT_REGENERABLES:-node_modules bin obj}"
+  set --
+  for p in "${cuidar[@]}"; do set -- "$@" ":(glob)**/$p"; done
+  for p in "${regen[@]}"; do set -- "$@" ":(exclude,glob)**/$p/**"; done
+  lista="$(mktemp)" || { IGN_POR="no pude revisar lo que git ignora"; return 0; }
+  if ! git -C "$wt" ls-files -z -o -i --exclude-standard -- "$@" > "$lista" 2>/dev/null; then
+    rm -f "$lista"; IGN_POR="no pude revisar lo que git ignora"; return 0
+  fi
+  while IFS= read -r -d '' f; do
+    cmp -s "$wt/$f" "$MAIN_WT/$f" && continue
+    n=$((n+1)); [ -n "$primero" ] || primero="$f"
+  done < "$lista"
+  rm -f "$lista"
+  [ "$n" -gt 0 ] || return 1
+  IGN_POR="$primero"; [ "$n" = 1 ] || IGN_POR="$primero y $((n-1)) más"
+  IGN_POR="$IGN_POR: git lo ignora y no está igual en la copia principal"
+}
+# _arbol_sucio WT → 0 si el árbol (o el de un submódulo) tiene algo sin commitear, si trae algo ignorado que se
+# perdería, o si está bloqueado con `git worktree lock`; el motivo queda en $SUCIO_POR. --ignore-submodules=none: un `ignore = all` en .gitmodules
 # escondería los cambios.
 SUCIO_POR=""
 _arbol_sucio() {
@@ -157,6 +183,7 @@ _arbol_sucio() {
   SUCIO_POR=""
   st="$(git -C "$1" status --porcelain --ignore-submodules=none 2>/dev/null)" || { SUCIO_POR="no pude leer su estado"; return 0; }
   [ -z "$st" ] || { SUCIO_POR="$(printf '%s\n' "$st" | wc -l | tr -d ' ') archivo(s) sin commitear/untracked"; return 0; }
+  if _ignorado_que_se_perderia "$1"; then SUCIO_POR="$IGN_POR"; return 0; fi
   gd="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)"
   [ ! -f "$gd/locked" ] || { SUCIO_POR="git worktree lock"; return 0; }
   return 1
@@ -164,7 +191,7 @@ _arbol_sucio() {
 
 # _intentar_borrar WT → 0 si quedó borrado; 1 si se conservó, con el motivo en $SUCIO_POR. Un worktree con
 # submódulos solo se puede quitar con --force; se usa cuando ya se comprobó que no hay nada que perder.
-# --purgar-sucios (opt-in explícito) se lleva los archivos sin commitear, nunca el trabajo de un submódulo.
+# --purgar-sucios (opt-in explícito) se lleva los archivos sin commitear y los ignorados, nunca el trabajo de un submódulo.
 _intentar_borrar() {
   local wt="$1" err
   if _submodulos_traen_trabajo "$wt"; then SUCIO_POR="$SUB_POR"
