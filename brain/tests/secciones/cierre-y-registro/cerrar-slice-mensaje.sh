@@ -84,13 +84,10 @@ o="$(csb master)";  rc=$?; [ "$rc" -ne 0 ]                                      
 o="$(csb '')";      rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -qi 'verificar la base'; } && ok "C2: cerrar-slice + base IRRESOLUBLE → ABORTA (no mergea a ciegas)" || bad "C2: cerrar-slice no abortó ante base irresoluble; got: $o"
 o="$(csb DevelopAna)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q "apunta a 'DevelopAna'"; } && ok "C2: cerrar-slice + base=una mini → ABORTA (solo integra a develop)" || bad "C2: cerrar-slice no abortó ante base=DevelopAna; got: $o"
 o="$(csb develop)"; rc=$?; { [ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q 'dry-run'; }           && ok "C2 control: cerrar-slice + base=develop → PROCEDE (el único destino que integra)" || bad "C2 control: cerrar-slice abortó un merge legítimo a develop; got: $o"
-# Un secreto en la ramita, o una prueba nueva sin su contraprueba citada, detienen el merge: el script llama a los dos filtros.
+# Un secreto en la ramita detiene el merge: el script llama al filtro.
 printf '#!/usr/bin/env bash\necho "Finding: api-key"; exit 1\n' > "$CSB_BIN/gitleaks"
 o="$(csb develop)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -q 'correría'; } && ok "cerrar-slice: gitleaks encuentra un secreto → no integra" || bad "cerrar-slice: integró con un secreto detectado; rc=$rc got: $o"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$CSB_BIN/gitleaks"
-( cd "$CSTOY/r" && mkdir -p tests && echo 'exit 0' > tests/test-nuevo.sh && git add tests && git commit -qm prueba ) >/dev/null 2>&1
-o="$(csb develop)"; rc=$?; { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'no trae su contraprueba' && ! printf '%s' "$o" | grep -q 'correría'; } && ok "cerrar-slice: prueba nueva sin contraprueba citada → no integra" || bad "cerrar-slice: integró una prueba nueva sin contraprueba; rc=$rc got: $o"
-git -C "$CSTOY/r" reset -q --hard HEAD~1 >/dev/null 2>&1
 # Un id o un repo que no son literales no llegan al foro.
 for _c in '#5||--id debe ser un ENTERO' '5|org/$REPO|sin expandir'; do
   IFS='|' read -r _i _r _esp <<<"$_c"

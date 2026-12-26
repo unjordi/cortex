@@ -9,8 +9,7 @@ ln_git() { git -C "$LN/repo" "$@" >/dev/null 2>&1; }
 ln_pon() { echo "echo $1" > "$LN/repo/$1"; ln_git add -A; GIT_AUTHOR_DATE="$(( $(date +%s) - ${2:-0} * 86400 )) +0000" ln_git commit -m "$1"; }     # <archivo> [hace cuántos días]
 ln_corte() { sed "s/^CORTE_AUDITORIA=.*/CORTE_AUDITORIA='$1'/" "$SCRIPT_DIR/skills/cerrar-slice/pruebas-del-pr.sh" > "$LN/skills/cerrar-slice/pruebas-del-pr.sh"; }
 ln_audita() { (cd "$LN/repo"; mkdir -p docs; . .claude/estandar-pruebas-adaptador.sh; adaptador_listar_pruebas | grep "$1\$" | sed 's/$/	Q1	CONSERVAR	corrido	hoy/' >> docs/registro-pruebas.tsv); ln_git add -A; ln_git commit -m "fila de $1"; }
-ln_cierra() { ( cd "$LN/repo"; { git rev-parse HEAD; echo 'Sin prueba lib.sh: de juguete'; } > ../rev; PATH="$LN/bin:$PATH" bash "$LN/skills/cerrar-slice/cerrar-slice.sh" --id 1 --forge gh --branch "$(git rev-parse --abbrev-ref HEAD)" ${1---revision ../rev} --dry-run --message 'x
-Contraprueba: corrida' > ../log 2>&1 ) && printf 'entra ' || printf 'no '; sed -n '/^FRENO/,$s/^  · \([^ ]*\).*/\1/p' "$LN/log" | tr '\n' ' '; }     # si entra, y qué pruebas frenan
+ln_cierra() { ( cd "$LN/repo"; PATH="$LN/bin:$PATH" bash "$LN/skills/cerrar-slice/cerrar-slice.sh" --id 1 --forge gh --branch "$(git rev-parse --abbrev-ref HEAD)" --dry-run --message x > ../log 2>&1 ) && printf 'entra ' || printf 'no '; sed -n '/^FRENO/,$s/^  · \([^ ]*\).*/\1/p' "$LN/log" | tr '\n' ' '; }     # si entra, y qué lo frena
 ln_git init -b develop; ln_git config user.email t@t; ln_git config user.name t; for _t in a b c; do ln_pon tests/$_t.sh 60; done
 
 # Sin adaptador nadie sabe qué pruebas hay: si el PR trae una, se detiene y dice cómo ponerlo; si no trae, no estorba.
@@ -18,14 +17,14 @@ ln_git checkout -b feat/codigo; ln_pon lib.sh; o1="$(ln_cierra)"; ln_git checkou
 { [ "$o1" = "entra " ] && [ "$o2" = "no " ] && grep -q "cp .*/adaptador-dotnet.sh .claude/estandar-pruebas-adaptador.sh" "$LN/log" && [ -f "$(sed -n 's/.*: cp \(.*adaptador-dotnet.sh\) .*/\1/p' "$LN/log")" ]; } \
   && ok "ln: repo sin adaptador → un PR con pruebas se detiene y dice cómo ponerlo; uno sin pruebas entra" || bad "ln: sin adaptador dejó pasar pruebas, no dijo cómo ponerlo o frenó código; got: $o1/ $o2/ $(tail -2 "$LN/log")"
 
-# En ese mismo repo, un PR que cambia una prueba vieja y borra otra: tampoco entra; y a quien le falta la revisión se le dice cuáles tocó.
+# En ese mismo repo, un PR que cambia una prueba vieja y borra otra: tampoco entra, y dice cuáles tocó.
 ln_git checkout -b feat/cambia-sinadap develop; ln_git rm tests/b.sh; ln_pon tests/a.sh; echo '# más' >> "$LN/repo/tests/a.sh"; ln_git commit -am mas
-o1="$(ln_cierra)"; ln_cierra "" >/dev/null; o2="$(sed -nE 's/^  · (agrega|cambia|borra): /\1 /p' "$LN/log" | tr '\n' ' ')"
-{ [ "$o1" = "no " ] && [ "$o2" = "cambia tests/a.sh borra tests/b.sh " ]; } && ok "ln: repo sin adaptador → cambiar una prueba vieja también se detiene, y quien no trae la revisión ve cuáles cambió y cuáles borró" \
+o1="$(ln_cierra)"; o2="$(sed -nE 's/^  · (agrega|cambia|borra): /\1 /p' "$LN/log" | tr '\n' ' ')"
+{ [ "$o1" = "no " ] && [ "$o2" = "cambia tests/a.sh borra tests/b.sh " ]; } && ok "ln: repo sin adaptador → cambiar una prueba vieja también se detiene, y dice cuáles cambió y cuáles borró" \
   || bad "ln: sin adaptador dejó entrar la prueba cambiada, o no dijo cuáles tocó el PR; got: $o1/ $o2"
 
 # Con adaptador, y sus tres pruebas viejas sin auditar: la nueva pide su fila; con ella entra y dice cuántas faltan.
-ln_git checkout -b feat/adopta develop; mkdir -p "$LN/repo/.claude"; echo 'adaptador_listar_pruebas() { for f in tests/*.sh; do printf "%s\t%s\n" "$(cksum < "$f" | cut -d" " -f1)" "$f"; done; }' > "$LN/repo/.claude/estandar-pruebas-adaptador.sh"
+ln_git checkout -b feat/adopta develop; mkdir -p "$LN/repo/.claude"; echo 'adaptador_listar_pruebas() { for f in tests/*.sh; do printf "%s\t%s\n" "$(cksum < "$f" | cut -d" " -f1)" "$f"; done; }; adaptador_codigo() { grep -v "^tests/" || true; }' > "$LN/repo/.claude/estandar-pruebas-adaptador.sh"
 ln_pon tests/d.sh; o1="$(ln_cierra)"; ln_audita tests/d.sh; o2="$(ln_cierra)"
 { [ "$o1" = "no tests/d.sh " ] && [ "$o2" = "entra " ] && grep -q '3 pruebas de antes de este PR siguen sin auditar' "$LN/log"; } && ok "ln: la prueba nueva pide su fila; las tres viejas no, y se dice que faltan" \
   || bad "ln: dejó pasar una prueba nueva sin fila, o frenó por las viejas; got: $o1/ $o2/ $(tail -4 "$LN/log")"
@@ -35,12 +34,12 @@ ln_git checkout -b feat/cambia; echo otra >> "$LN/repo/tests/a.sh"; ln_pon tests
 { [ "$o1" = "no tests/a.sh " ] && [ "$o2" = "entra " ] && [ "$o3" = "tests/pantalla.spec.js " ]; } && ok "ln: cambiar una prueba vieja pide su fila; la que el adaptador no ve se nombra sin frenar" \
   || bad "ln: dejó pasar la prueba cambiada, frenó por la que el adaptador no ve o la calló; got: $o1/ $o2/ $o3"
 
-# Una mini con semanas de trabajo: con el corte puesto, la prueba escrita antes no pide fila y la de después sí, también tras un rebase. Sin
-# fecha no hay corte, y lo dice.
-ln_git checkout -b DevelopAna develop; mkdir -p "$LN/repo/.claude"; git -C "$LN/repo" show feat/adopta:.claude/estandar-pruebas-adaptador.sh > "$LN/repo/.claude/estandar-pruebas-adaptador.sh"; ln_pon tests/antes.sh 20; ln_pon tests/despues.sh 1
+# Una mini con semanas de trabajo: con el corte puesto, la prueba y el código escritos antes no piden nada y los de después sí, también tras un
+# rebase. Sin fecha no hay corte, y lo dice.
+ln_git checkout -b DevelopAna develop; mkdir -p "$LN/repo/.claude"; git -C "$LN/repo" show feat/adopta:.claude/estandar-pruebas-adaptador.sh > "$LN/repo/.claude/estandar-pruebas-adaptador.sh"; ln_pon tests/antes.sh 20; ln_pon antes.sh 20; ln_pon tests/despues.sh 1; ln_pon despues.sh 1
 o1="$(ln_cierra)"; grep -q 'el corte de auditoría no tiene fecha' "$LN/log" || o1="$o1 calló que no hay corte"; ln_corte "$(( $(date +%s) - 10 * 86400 ))"; o2="$(ln_cierra)"
 ln_git checkout develop; ln_pon nota.md; ln_git checkout DevelopAna; _v="$(git -C "$LN/repo" rev-parse HEAD)"; ln_git rebase develop; [ "$(git -C "$LN/repo" rev-parse HEAD)" != "$_v" ] || o2="no hubo rebase"; o3="$(ln_cierra)"
-{ [ "$o1" = "no tests/antes.sh tests/despues.sh " ] && [ "$o2" = "no tests/despues.sh " ] && [ "$o3" = "$o2" ]; } && ok "ln: lo escrito antes del corte no pide fila, aunque siga en una mini o la rebasen; lo de después, sí" \
+{ [ "$o1" = "no tests/antes.sh tests/despues.sh antes.sh despues.sh " ] && [ "$o2" = "no tests/despues.sh despues.sh " ] && [ "$o3" = "$o2" ]; } && ok "ln: a la prueba y al código escritos antes del corte no se les pide nada, aunque sigan en una mini o la rebasen; a los de después, sí" \
   || bad "ln: el corte pidió fila a lo de antes, perdonó lo de después o se perdió con el rebase; got: $o1/ $o2/ $o3"
 rm -rf "$LN"
 
