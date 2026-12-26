@@ -240,13 +240,13 @@ del repo. El hilo los REFERENCIA; jamás los re-resume, porque re-resumir es jus
    si hay una decisión de diseño a medio cocinar, basta una línea del diagnóstico + qué-NO-es bajo
    "Decisión abierta" — la versión completa (contrato + invariante) es de COMPLETO.
 
-   **⚠️ Regla de OVERFLOW (>~200 líneas) `[SIN CONFIRMAR — dato de docs, validar el límite exacto]`.** El
-   import/autostart del hilo al arrancar sesión **trunca pasando las ~200 líneas**. Si `hilo-mental-actual.md`
-   supera ~200 líneas, corta el excedente a `hilo-mental-actual-overflow.md` (mismo dir) y **MENCIÓNALO en las
-   primeras líneas del hilo principal** ("…continúa en overflow"), para que el rehidratado sepa que hay más y
-   lo lea. En el principal deja lo VIVO (🗂️ árbol de memorias/tooling, en qué estamos, decisión abierta,
-   siguiente paso, **y el DISEÑO** — es corto y es el modelo que todo lo demás necesita para tener sentido);
-   al overflow van PLAN/RESUELTO/COSECHA extensos.
+   **⚠️ Regla de OVERFLOW.** Al rehidratar, el harness corta la salida del hook cuando pasa de ~9 KB y solo muestra
+   los primeros ~2 KB: ahí caben la orden de reconstruir, la de leer el trato, el aviso de hilo truncado y el §SIGUIENTE
+   (≤ 900 bytes, lo exige `verificar_hilo … fresco`). Lo demás solo se ve si se abre el archivo con `Read`, así que nada
+   urgente va más abajo. Si el hilo pasa de ~200 líneas, corta el excedente a `hilo-mental-actual-overflow.md` (mismo dir)
+   y **MENCIÓNALO en las primeras líneas del hilo principal** ("…continúa en overflow"). En el principal deja lo VIVO
+   (🗂️ árbol de memorias/tooling, en qué estamos, decisión abierta, siguiente paso, **y el DISEÑO** — es corto y es el
+   modelo que todo lo demás necesita para tener sentido); al overflow van PLAN/RESUELTO/COSECHA extensos.
 
    **⭐ Estándar de calidad — 9 ejes (canónicos; corpus de pedidos reales en `corpus-checkpoint-frases.local.md`).**
    Un buen checkpoint es: **COMPLETO** (nada del hilo fuera — incluye el DISEÑO de lo construido, no solo

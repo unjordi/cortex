@@ -189,6 +189,8 @@ if _snap_fresca; then
     QF="$AVISO_F.cuota"; l5r=""; l5b=0; lwr=""; lwb=0
     [ -f "$QF" ] && read -r l5r l5b lwr lwb < "$QF" 2>/dev/null || true
     case "$l5b" in ''|*[!0-9]*) l5b=0;; esac; case "$lwb" in ''|*[!0-9]*) lwb=0;; esac
+    # Sin uso en la ventana no hay hora de reinicio: un campo vacío recorrería los demás al leer el sello, y avisaría en cada llamada.
+    q5r="${q5r:--}"; qwr="${qwr:--}"
     # RE-ARM por ventana: si el resets_at cambió (ventana nueva), el last_band de ESA ventana vuelve a 0.
     [ "$q5r" != "$l5r" ] && l5b=0
     [ "$qwr" != "$lwr" ] && lwb=0
@@ -245,10 +247,10 @@ if [ "$fire_ctx" -eq 1 ]; then
   fi
   if [ "$band" -ge 2 ]; then
     head="🚨 Contexto ~${pctw}% de ${den} (${ctxk}K) — RAYANDO el compact."
-    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). CORRE /checkpoint (el hilo en prosa NECESITA modelo) y /compact YA: ${corte}. Deja el \`/compact <instrucciones>\` en el texto de tu respuesta, en un bloque de código (dentro de una pregunta no se puede copiar); luego pregúntale con AskUserQuestion si compacta ya y detente."
+    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). CORRE /checkpoint (el hilo en prosa NECESITA modelo) y /compact YA: ${corte}. Luego pregúntale con AskUserQuestion si compacta ya, y DESPUÉS de la pregunta deja el \`/compact <instrucciones>\` en tu mensaje final, en un bloque de código: lo que escribes antes de una herramienta no lo ve. Y detente."
   else
     head="📊 Contexto ~${pctw}% de ${den} (${ctxk}K) — cerca del compact."
-    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). Haz /checkpoint (el hilo en prosa NECESITA modelo) y considera /compact: ${corte}. Deja el \`/compact <instrucciones>\` en el texto de tu respuesta, en un bloque de código (dentro de una pregunta no se puede copiar); luego pregúntale con AskUserQuestion si compacta ya y detente."
+    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). Haz /checkpoint (el hilo en prosa NECESITA modelo) y considera /compact: ${corte}. Luego pregúntale con AskUserQuestion si compacta ya, y DESPUÉS de la pregunta deja el \`/compact <instrucciones>\` en tu mensaje final, en un bloque de código: lo que escribes antes de una herramienta no lo ve. Y detente."
   fi
   # Con un loop activo compactar es cosa del loop: checkpoint y seguir. Con el auto-compact apagado nadie compactaría: aviso normal.
   if [ "$ac_enabled" = "true" ] && command -v cortex_loop_activo >/dev/null 2>&1 && cortex_loop_activo "$STATE" "$sid"; then

@@ -83,6 +83,11 @@
 - **Al cerrar un turno con trabajo sustantivo, revisa TÚ (sin que nadie te lo recuerde)** (el hook `recordar-cosechar` solo refleja el HUD a la durable, en silencio): ¿aprendiste algo DURABLE que no cosechaste (`cerrar-slice` §5)? ¿el backlog durable (`estado-proyecto.md` fuera del bloque espejo, o `bitacora.md`) refleja lo que avanzaste/decidiste? Si no, ciérralo antes de terminar el turno. Recuerda el ruteo: el TRATO personal (cómo tratar a la PERSONA, no el trabajo) NO va al inbox `aprendizajes.md` ni a un `feedback-*.md` per-repo — va al archivo GLOBAL `como-trabajar-con-<user>.md`.
 - **El ESPEJO del TaskList es SYNC BIDIRECCIONAL** (lib `sincronizar-tasklist.sh`): el bloque `<!-- espejo-tasklist -->` de `estado-proyecto.md` es la serialización DURABLE del HUD que viaja por git. Quién-gana: **durante la sesión manda el TaskList vivo** (el Stop lo refleja al durable, robusto a la rotación de session_id, sin pisar con vacío); **en los bordes (SessionStart / `/to-do`) manda la durable** — el modelo re-siembra el HUD con las tools (`TaskCreate/TaskUpdate`), única vía que refresca el HUD vivo porque el harness NO re-renderiza si un proceso externo escribe los json.
 
+## Lo que el usuario debe leer va en el mensaje final del turno (norma dura)
+- La terminal cambia por un resumen corto el texto que escribes antes de llamar una herramienta; completo solo se ve el último mensaje del turno. Tú no lo notas, porque en tu contexto sí está entero.
+- Respuestas, resultados, avisos y comandos para copiar van en ese último mensaje, después de todas las herramientas (`AskUserQuestion` incluida). Lo dicho antes que siga haciendo falta se repite ahí.
+- Mecanismo: el `/compact` lo cuidan el skill `checkpoint` y los avisos de contexto (se entrega al final); lo demás es disciplina tuya.
+
 ## No re-midas lo del contexto vivo; y cuando SÍ midas, el comando mínimo (norma dura)
 - **No re-medir lo del contexto vivo, y cuando sí mida, el comando mínimo, sin teatro de echos ni subcomandos apilados.**
 - EXCAVA/mide solo cuando la respuesta NO está en tu contexto vivo — post-compact, sesión anterior, estado externo del harness, algo genuinamente desconocido (incluye barrer qué ya existe ANTES de construir: skills, memorias, scripts, código previo, para construir SOBRE ello y no desde cero).
