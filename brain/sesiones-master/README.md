@@ -71,7 +71,9 @@ automático"). Ahora:
 - **El roster lo DERIVA `seed.sh`** de: (1) los **`masters-<host>.json`** que cada máquina **cura a mano** y
   publica a esta carpeta; (2) el `masters.json` legacy si todavía existe (compat); (3) los `<id>.meta.json`
   como **respaldo** para ids no curados a mano (`name`=`label`, `target`=`originCwd` sin el prefijo del `$HOME`
-  de origen). La entrada **curada a mano gana** sobre la derivada (fija el `target` canónico, no un worktree).
+  de origen). La entrada **curada a mano gana** sobre la derivada (fija el `target` canónico, no un worktree). Entre
+  archivos curados gana el de **esta máquina**, y su `target` puede ser una ruta absoluta: así una carpeta que vive en
+  otra ruta en cada compu (p. ej. una de Drive) se siembra donde toca.
 
 Registrar un master nuevo = renombrar la sesión a `<algo>-master` (su export escribe el `<sid>.meta.json`
 automáticamente); para fijar un `target` canónico o un nombre distinto, cúralo a mano en tu

@@ -31,7 +31,7 @@ FORCE="${1:-}"
 # de Drive). Se DERIVA de: (1) los `masters-<host>.json` que cada máquina CURA A MANO y publica al Drive;
 # (2) el `masters.json` legacy, si todavía existe (compat durante la migración); (3) los `<id>.meta.json`
 # per-sid (proveniencia conflict-free que escribe el export) como RESPALDO para ids no listados a mano.
-if ! ls "$DIR"/masters*.json "$DIR"/*.meta.json >/dev/null 2>&1; then
+if ! ls "$DIR"/masters*.json >/dev/null 2>&1 && ! ls "$DIR"/*.meta.json >/dev/null 2>&1; then   # basta uno de los dos
   echo "seed.sh: no hay masters-*.json/masters.json ni <id>.meta.json en '$DIR' (nada que sembrar)"; exit 0
 fi
 
@@ -47,6 +47,7 @@ command -v node >/dev/null 2>&1 || { echo "seed.sh: falta node"; exit 1; }
 # dentro de su carpeta padre (caza PowerScripts vs powerscripts en Linux, que es case-sensitive).
 resolve_target() {
   local t="$1" parent base dir p
+  case "$t" in "~/"*) t="${t#"~/"}" ;; /*) [ -d "$t" ] && { printf '%s' "$t"; return 0; }; return 1 ;; esac
   if [ -d "$HOME/$t" ]; then printf '%s' "$HOME/$t"; return 0; fi
   parent="$(dirname "$t")"; base="$(basename "$t")"
   dir="$HOME/$parent"
@@ -72,9 +73,12 @@ node -e '
   const files=fs.readdirSync(dir);
   // (1) curado por-host (masters-<host>.json). (2) el masters.json LEGACY PIERDE: solo se lee si NO hay
   // ningún masters-<host>.json (compat de transición; con ids viejos puede sembrar sesiones muertas, así
-  // que en cuanto exista el primer per-host, el legacy se IGNORA — claudio). seed además salta todo id sin
+  // que en cuanto exista el primer per-host, el legacy se IGNORA). seed además salta todo id sin
   // .gz fresco abajo, así que un id legacy sin respaldo tampoco se siembra.
-  const perHost = files.filter(f=>/^masters-.+\.json$/.test(f)).sort();
+  // El de ESTA máquina va primero: la misma carpeta (p. ej. de Drive) vive en otra ruta en cada compu, y aquí manda
+  // la que curó esta. Mismo nombre de host que usa publicar-roster.sh.
+  const suyo = "masters-"+process.argv[2]+".json";
+  const perHost = files.filter(f=>/^masters-.+\.json$/.test(f)).sort((a,b)=>(b===suyo)-(a===suyo) || (a<b?-1:1));
   const rosterFiles = perHost.length ? perHost : files.filter(f=>f==="masters.json");
   for(const f of rosterFiles){
     try{const m=JSON.parse(fs.readFileSync(path.join(dir,f),"utf8"));
@@ -93,7 +97,7 @@ node -e '
     const hasMeta = fs.existsSync(path.join(dir, e.id+".meta.json")) ? "1" : "0";
     console.log([e.id,e.target,e.name,hasMeta].join("\t"));
   }
-' "$DIR" \
+' "$DIR" "$(h="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo host)"; printf '%s' "$h" | tr -c 'A-Za-z0-9._-' '_')" \
 | while IFS=$'\t' read -r id target name hasmeta; do
     if [ -z "$target" ]; then
       echo "· omito   ${name:-$id}: sin target (cúralo en masters-<host>.json o falta originCwd en su meta)"
@@ -101,7 +105,7 @@ node -e '
     fi
     if [ ! -f "$DIR/$id.jsonl.gz" ]; then
       # Un id del roster curado SIN .meta.json NI .gz no existe por ningún lado: es un FANTASMA (fixture
-      # viejo o entrada tecleada mal) → avisa fuerte en vez de sembrar/omitir en silencio (claudio).
+      # viejo o entrada tecleada mal) → avisa fuerte en vez de sembrar/omitir en silencio.
       if [ "${hasmeta:-1}" = 0 ]; then
         echo "⚠ fantasma $name ($id): en un masters-<host>.json pero SIN .meta.json NI .gz en '$DIR' — id inexistente (¿fixture o entrada vieja?); quítalo del roster curado"
       else

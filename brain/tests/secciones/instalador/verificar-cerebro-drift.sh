@@ -19,7 +19,7 @@ printf 'solo-local\n'    > "$DVH/.claude/hooks/gamma.sh"                      # 
 dvout2="$(dv)"
 printf '%s' "$dvout2" | grep -q 'drift instalada≠fuente (hooks): beta.sh' \
   && ok "verificar-cerebro drift: instalada que difiere → la LISTA" || bad "verificar-cerebro drift: no listó beta.sh; got: $dvout2"
-printf '%s' "$dvout2" | grep -q 'beta.sh.*MÁS NUEVA' \
+printf '%s' "$dvout2" | grep -q 'beta.sh.*se EDITÓ' \
   && ok "verificar-cerebro drift: distingue dirección (instalada más nueva → portar a la fuente)" || bad "verificar-cerebro drift: no marcó la dirección; got: $dvout2"
 printf '%s' "$dvout2" | grep -q 'gamma.sh' \
   && bad "verificar-cerebro drift: reportó un archivo LOCAL sin fuente (falso positivo); got: $dvout2" \

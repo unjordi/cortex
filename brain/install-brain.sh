@@ -33,6 +33,31 @@
 # los hooks fallan ABIERTO — no bloquean — hasta que instales jq).
 set -u
 
+# Las opciones se leen antes de tocar nada: con --help, o con algo que no se entiende, no se instala.
+LIMPIAR_REPO=0; LIMPIAR_APPLY=0; LIMPIAR_ROOT=""
+for _a in "$@"; do
+  case "$_a" in
+    -h|--help)
+      cat <<'USO'
+install-brain.sh — instala o actualiza el cerebro global de cortex en ~/.claude. Correrlo otra vez es seguro.
+  (sin opciones)                    instala
+  --limpiar-repo [<ruta>]           dice qué copias del cerebro quitaría del .claude/ de un repo (por default, el actual)
+  --limpiar-repo [<ruta>] --apply   las quita y deja un respaldo en la carpeta temporal
+  -h, --help                        esta ayuda, sin tocar nada
+Respeta CLAUDE_CONFIG_DIR (por default, ~/.claude).
+USO
+      exit 0 ;;
+    --limpiar-repo) LIMPIAR_REPO=1 ;;
+    --apply)        LIMPIAR_APPLY=1 ;;
+    -*) echo "install-brain: opción desconocida: $_a (usa --help). No instalé nada." >&2; exit 2 ;;
+    *)  [ -z "$LIMPIAR_ROOT" ] || { echo "install-brain: sobra el argumento: $_a (usa --help). No toqué nada." >&2; exit 2; }
+        LIMPIAR_ROOT="$_a" ;;
+  esac
+done
+if [ "$LIMPIAR_REPO" = 0 ] && { [ -n "$LIMPIAR_ROOT" ] || [ "$LIMPIAR_APPLY" = 1 ]; }; then
+  echo "install-brain: la ruta y --apply solo van con --limpiar-repo (usa --help). No instalé nada." >&2; exit 2
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC_HOOKS="$SCRIPT_DIR/hooks"
 SRC_SKILLS="$SCRIPT_DIR/skills"
@@ -133,15 +158,6 @@ _skill_es_copia_del_cerebro() {
 # CONTENIDO coincide con la fuente (una que difiera se REPORTA, no se borra). NUNCA toca la memoria/estado
 # del proyecto ni sus skills propias. Default: PLAN (dry-run); muta solo con --apply (lo quitado va a un
 # respaldo en la carpeta temporal). Se corre en cada repo y se commitea por SU flujo de git.
-LIMPIAR_REPO=0; LIMPIAR_APPLY=0; LIMPIAR_ROOT=""
-for _a in "$@"; do
-  case "$_a" in
-    --limpiar-repo) LIMPIAR_REPO=1 ;;
-    --apply)        LIMPIAR_APPLY=1 ;;
-    --*)            : ;;
-    *) [ "$LIMPIAR_REPO" = 1 ] && [ -z "$LIMPIAR_ROOT" ] && LIMPIAR_ROOT="$_a" ;;
-  esac
-done
 if [ "$LIMPIAR_REPO" = 1 ]; then
   root="${LIMPIAR_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
   rcd="$root/.claude"
@@ -762,6 +778,24 @@ fi
 # `: gone`). Es lo que mantiene fresco el marcador que usa limpiar-ramas.sh. Idempotente y no destructivo.
 if [ "$(git config --global --get fetch.prune 2>/dev/null)" != "true" ]; then
   git config --global fetch.prune true 2>/dev/null && echo "ok: git config --global fetch.prune=true (ramas remotas borradas se limpian solas al hacer fetch)"
+fi
+
+# Huella de cada archivo del cerebro que quedó puesto: con ella el aviso de drift distingue una edición a mano de una
+# fuente atrasada (drift_direccion, en drift-cerebro-comun.sh).
+if [ -f "$SRC_HOOKS/drift-cerebro-comun.sh" ]; then
+  # shellcheck source=hooks/drift-cerebro-comun.sh
+  . "$SRC_HOOKS/drift-cerebro-comun.sh"
+  {
+    awk '$1!~/^#/ && NF>=3 && $2=="global"{print $1".sh"}' "$SRC_HOOKS/MANIFEST" | while IFS= read -r _f; do
+      [ -f "$CLAUDE_DIR/hooks/$_f" ] && printf '%s\thooks/%s\n' "$(drift_huella "$CLAUDE_DIR/hooks/$_f")" "$_f"
+    done
+    awk '$1!~/^#/ && NF>=2 && $2=="global"{print $1}' "$SCRIPT_DIR/skills/MANIFEST" | while IFS= read -r _s; do
+      (cd "$SCRIPT_DIR/skills/$_s" 2>/dev/null && find . -type f) | sed 's|^\./||' | while IFS= read -r _f; do
+        [ -f "$CLAUDE_DIR/skills/$_s/$_f" ] && printf '%s\tskills/%s/%s\n' "$(drift_huella "$CLAUDE_DIR/skills/$_s/$_f")" "$_s" "$_f"
+      done
+    done
+    [ -f "$SRC_NORMS/global-claude-md.md" ] && printf '%s\tnormas\n' "$(drift_huella "$SRC_NORMS/global-claude-md.md")"
+  } > "$CLAUDE_DIR/.brain-instalado.tmp" 2>/dev/null && mv "$CLAUDE_DIR/.brain-instalado.tmp" "$CLAUDE_DIR/.brain-instalado"
 fi
 
 if [ "$JQ_OK" != 1 ] && command -v jq >/dev/null 2>&1; then

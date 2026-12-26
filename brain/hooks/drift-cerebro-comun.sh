@@ -30,6 +30,33 @@ resolve_brain_dir() {
   printf '%s\n' "$HOME/.cortex"
 }
 
+# ── Dirección del drift: qué lado cambió ──
+# install-brain anota en ~/.claude/.brain-instalado la huella de cada archivo que puso (`<cksum>\t<ruta>`). Con ella:
+#   editada  lo instalado ya no es lo que puso el instalador: alguien lo tocó.
+#   vieja    lo instalado está intacto y salió de una versión MÁS NUEVA que esta fuente: la atrasada es la fuente.
+#   atras    lo instalado está intacto y la fuente es más nueva: falta actualizar.
+# El mtime solo decide en una instalación sin ese registro: lo pone el instalador o un `git pull`, no una edición.
+drift_huella() { cksum < "$1" 2>/dev/null | awk '{print $1"-"$2}'; }
+drift_version_fuente() {  # $1=clon → número de versión (commits) de la fuente; vacío si no se puede saber
+  if [ -f "$1/brain/.version-completa" ]; then head -1 "$1/brain/.version-completa" | awk -F. '{print $NF}'
+  else git -C "$1" rev-list --count HEAD 2>/dev/null; fi
+}
+drift_direccion() {  # $1=ruta en el registro  $2=instalado  $3=fuente  $4=clon
+  local cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" puesta vi vf
+  puesta="$(awk -F'\t' -v r="$1" '$2==r{print $1; exit}' "$cfg/.brain-instalado" 2>/dev/null)"
+  if [ -z "$puesta" ]; then
+    if [ "$2" -nt "$3" ]; then echo editada; else echo atras; fi
+    return 0
+  fi
+  [ "$(drift_huella "$2")" = "$puesta" ] || { echo editada; return 0; }
+  vi="$(head -1 "$cfg/.brain-version" 2>/dev/null | awk -F. '{print $NF}')"; vf="$(drift_version_fuente "$4")"
+  case "$vi$vf" in *[!0-9]*) echo atras; return 0 ;; esac
+  if [ -n "$vi" ] && [ -n "$vf" ] && [ "$vf" -lt "$vi" ]; then echo vieja; else echo atras; fi
+}
+drift_msg_vieja() {  # $1=clon
+  printf '%s' "la FUENTE de esta máquina ($1) va ATRÁS de lo instalado ($(head -1 "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.brain-version" 2>/dev/null) contra $(drift_version_fuente "$1") commits en la fuente): nadie editó a mano y no falta instalar nada. ❌ No reinstales desde ahí: regresaría lo instalado a una versión vieja. Ponla al día con git pull, o con el botón ⬆ del widget cuando salga el release"
+}
+
 # ── drift_skills_global — drift de la copia GLOBAL de skills (~/.claude/skills) vs la FUENTE única
 #    (brain/skills), para las skills de tier {global} del SKILLS-MANIFEST. Es el equivalente
 #    AUTOMÁTICO del `drift_scan skills` del doctor verificar-cerebro (manual): antídoto al síntoma real
@@ -50,7 +77,7 @@ drift_skills_global() {
   [ -d "$INST_SKILLS" ] || return 0         # sin copia instalada → nada que comparar
   [ -f "$MAN" ] || return 0                 # sin manifiesto de skills → no sé qué es del brain → fail-open
 
-  local names editadas stale n_ed n_st sk src inst rel
+  local names editadas stale n_ed n_st n_vj=0 sk src inst rel
   names=$(awk '$1!~/^#/ && NF>=2 && $2=="global"{print $1}' "$MAN")
   editadas=""; stale=""; n_ed=0; n_st=0
   while IFS= read -r sk; do
@@ -62,22 +89,29 @@ drift_skills_global() {
       inst="$INST_SKILLS/$sk/$rel"
       [ -f "$inst" ] || { n_st=$((n_st+1)); stale="$stale skills/$sk/$rel(falta)"; continue; }
       cmp -s "$src" "$inst" && continue
-      if [ "$inst" -nt "$src" ]; then n_ed=$((n_ed+1)); editadas="$editadas skills/$sk/$rel"
-      else n_st=$((n_st+1)); stale="$stale skills/$sk/$rel"; fi
+      case "$(drift_direccion "skills/$sk/$rel" "$inst" "$src" "$BRAIN_DIR")" in
+        editada) n_ed=$((n_ed+1)); editadas="$editadas skills/$sk/$rel" ;;
+        vieja)   n_vj=$((n_vj+1)) ;;
+        *)       n_st=$((n_st+1)); stale="$stale skills/$sk/$rel" ;;
+      esac
     done < <(find "$SRC_SKILLS/$sk" -type f 2>/dev/null)
   done <<EOF
 $names
 EOF
 
-  [ "$n_ed" = 0 ] && [ "$n_st" = 0 ] && return 0   # limpia → silencio
+  [ "$n_ed" = 0 ] && [ "$n_st" = 0 ] && [ "$n_vj" = 0 ] && return 0   # limpia → silencio
   local msg="🧠⚠️ DRIFT DE SKILLS (copia GLOBAL ~/.claude/skills vs la fuente única del cerebro):"
   if [ "$n_ed" -gt 0 ]; then
     msg="$msg
-  · $n_ed archivo(s) EDITADOS EN VIVO (la copia instalada es MÁS NUEVA que la fuente → tu edición se PERDERÍA en el próximo install-brain). PÓRTALOS a la fuente $SRC_SKILLS y re-corre install-brain:$editadas"
+  · $n_ed archivo(s) EDITADOS EN VIVO (lo instalado ya no es lo que puso el instalador → esa edición se PERDERÍA en la próxima actualización). PÓRTALOS a la fuente $SRC_SKILLS:$editadas"
   fi
   if [ "$n_st" -gt 0 ]; then
     msg="$msg
-  · $n_st archivo(s) que la copia instalada tiene DESACTUALIZADOS/ausentes (la fuente se ve más nueva por mtime). Remedio normal: re-corre el bootstrap/install-brain (o \`bash $BRAIN_DIR/brain/install-brain.sh\`). ⚠️ OJO: si EDITASTE esa copia EN VIVO, un \`git pull\` en la fuente pudo re-sellar su mtime y hacerla ver 'más nueva' aunque TU edición sea la real — compara el CONTENIDO antes de re-desplegar o perderías tu cambio (pórtalo a la fuente primero):$stale"
+  · $n_st archivo(s) DESACTUALIZADOS o ausentes en lo instalado. Remedio: actualiza con el botón ⬆ del widget. Si recuerdas haber editado alguno a mano, compáralo antes con la fuente:$stale"
+  fi
+  if [ "$n_vj" -gt 0 ]; then
+    msg="$msg
+  · $n_vj archivo(s) distintos porque $(drift_msg_vieja "$BRAIN_DIR")."
   fi
   printf '%s\n' "$msg"
   return 0
@@ -109,7 +143,7 @@ drift_hooks_global() {
   [ -d "$INST_HOOKS" ] || return 0         # sin copia instalada → nada que comparar
   [ -f "$MAN" ] || return 0                # sin manifiesto de hooks → no sé qué es del brain → fail-open
 
-  local names editadas stale n_ed n_st h src inst
+  local names editadas stale n_ed n_st n_vj=0 h src inst
   names=$(awk '$1!~/^#/ && NF>=3 && $2=="global"{print $1".sh"}' "$MAN")
   editadas=""; stale=""; n_ed=0; n_st=0
   while IFS= read -r h; do
@@ -119,21 +153,28 @@ drift_hooks_global() {
     inst="$INST_HOOKS/$h"
     [ -f "$inst" ] || { n_st=$((n_st+1)); stale="$stale hooks/$h(falta)"; continue; }
     cmp -s "$src" "$inst" && continue
-    if [ "$inst" -nt "$src" ]; then n_ed=$((n_ed+1)); editadas="$editadas hooks/$h"
-    else n_st=$((n_st+1)); stale="$stale hooks/$h"; fi
+    case "$(drift_direccion "hooks/$h" "$inst" "$src" "$BRAIN_DIR")" in
+      editada) n_ed=$((n_ed+1)); editadas="$editadas hooks/$h" ;;
+      vieja)   n_vj=$((n_vj+1)) ;;
+      *)       n_st=$((n_st+1)); stale="$stale hooks/$h" ;;
+    esac
   done <<EOF
 $names
 EOF
 
-  [ "$n_ed" = 0 ] && [ "$n_st" = 0 ] && return 0   # limpia → silencio
+  [ "$n_ed" = 0 ] && [ "$n_st" = 0 ] && [ "$n_vj" = 0 ] && return 0   # limpia → silencio
   local msg="🧠⚠️ DRIFT DE HOOKS (copia GLOBAL ~/.claude/hooks vs la fuente única del cerebro):"
   if [ "$n_ed" -gt 0 ]; then
     msg="$msg
-  · $n_ed archivo(s) EDITADOS EN VIVO (la copia instalada es MÁS NUEVA que la fuente → tu edición se PERDERÍA en el próximo install-brain). PÓRTALOS a la fuente $SRC_HOOKS y re-corre install-brain:$editadas"
+  · $n_ed archivo(s) EDITADOS EN VIVO (lo instalado ya no es lo que puso el instalador → esa edición se PERDERÍA en la próxima actualización). PÓRTALOS a la fuente $SRC_HOOKS:$editadas"
   fi
   if [ "$n_st" -gt 0 ]; then
     msg="$msg
-  · $n_st archivo(s) que la copia instalada tiene DESACTUALIZADOS/ausentes (la fuente se ve más nueva por mtime). Remedio normal: re-corre el bootstrap/install-brain (o \`bash $BRAIN_DIR/brain/install-brain.sh\`). ⚠️ OJO: si EDITASTE esa copia EN VIVO, un \`git pull\` en la fuente pudo re-sellar su mtime y hacerla ver 'más nueva' aunque TU edición sea la real — compara el CONTENIDO antes de re-desplegar o perderías tu cambio (pórtalo a la fuente primero):$stale"
+  · $n_st archivo(s) DESACTUALIZADOS o ausentes en lo instalado. Remedio: actualiza con el botón ⬆ del widget. Si recuerdas haber editado alguno a mano, compáralo antes con la fuente:$stale"
+  fi
+  if [ "$n_vj" -gt 0 ]; then
+    msg="$msg
+  · $n_vj archivo(s) distintos porque $(drift_msg_vieja "$BRAIN_DIR")."
   fi
   printf '%s\n' "$msg"
   return 0
@@ -173,6 +214,15 @@ drift_norms_global() {
   if printf '%s\n' "$block" | cmp -s - "$SRC_NORMS"; then
     return 0                         # byte-idéntico → limpia, silencio
   fi
-  printf '%s\n' "🧠⚠️ DRIFT DE NORMAS (bloque BEGIN/END cortex de ~/.claude/CLAUDE.md vs la fuente única brain/norms/global-claude-md.md): el bloque instalado quedó ATRÁS de la fuente — normas nuevas/retiradas/corregidas en el repo (p. ej. un hook que se retiró y cuya regla subió a norma) NO llegaron a esta máquina. Remedio: re-corre el bootstrap/install-brain (o \`bash $BRAIN_DIR/brain/install-brain.sh\`) — §(e) REFRESCA el bloque completo en su lugar (respaldo automático en CLAUDE.md.bak, tu sección personal fuera del bloque queda intacta). NO edites el bloque a mano: se regenera y tu edición se perdería."
+  local tmpb dir; tmpb="$(mktemp 2>/dev/null)" || return 0
+  printf '%s\n' "$block" > "$tmpb"; dir="$(drift_direccion normas "$tmpb" "$SRC_NORMS" "$BRAIN_DIR")"
+  # sin registro no se compara por mtime: el del temporal siempre es de ahora
+  grep -q "$(printf '\tnormas$')" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.brain-instalado" 2>/dev/null || dir=atras
+  rm -f "$tmpb"
+  case "$dir" in
+    vieja) printf '%s\n' "🧠⚠️ DRIFT DE NORMAS: el bloque de ~/.claude/CLAUDE.md difiere porque $(drift_msg_vieja "$BRAIN_DIR")."; return 0 ;;
+    editada) printf '%s\n' "🧠⚠️ DRIFT DE NORMAS: el bloque BEGIN/END cortex de ~/.claude/CLAUDE.md se EDITÓ a mano; esa edición se perdería en la próxima actualización. Pórtala a $SRC_NORMS, o muévela a tu sección personal, fuera del bloque."; return 0 ;;
+  esac
+  printf '%s\n' "🧠⚠️ DRIFT DE NORMAS (bloque BEGIN/END cortex de ~/.claude/CLAUDE.md vs la fuente única brain/norms/global-claude-md.md): el bloque instalado quedó ATRÁS de la fuente — normas nuevas/retiradas/corregidas en el repo (p. ej. un hook que se retiró y cuya regla subió a norma) NO llegaron a esta máquina. Remedio: actualiza con el botón ⬆ del widget; el bloque se refresca completo en su lugar (respaldo automático en CLAUDE.md.bak, tu sección personal fuera del bloque queda intacta). NO edites el bloque a mano: se regenera y tu edición se perdería."
   return 0
 }

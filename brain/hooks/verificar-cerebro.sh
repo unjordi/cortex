@@ -97,15 +97,16 @@ drift_scan() {  # $1=label  $2=dir-INSTALADA  $3=dir-FUENTE
     [ -f "$src" ] || continue           # sin contraparte en la fuente → skill/hook puramente local → no es este drift
     if ! cmp -s "$inst" "$src"; then
       n=$((n+1))
-      if [ "$inst" -nt "$src" ]; then
-        warnln "drift instalada≠fuente ($label): $rel — la INSTALADA es MÁS NUEVA → pórtala a la fuente: $src"
-      else
-        warnln "drift instalada≠fuente ($label): $rel — difiere de la fuente $src (revisa la dirección antes de portar)"
-      fi
+      case "$(drift_direccion "$label/$rel" "$inst" "$src" "$BRAIN_DIR" 2>/dev/null)" in
+        editada) warnln "drift instalada≠fuente ($label): $rel — la INSTALADA se EDITÓ → pórtala a la fuente: $src" ;;
+        vieja)   warnln "drift instalada≠fuente ($label): $rel — la FUENTE va atrás de lo instalado → ponla al día (git pull o ⬆); no reinstales desde ella" ;;
+        atras)   warnln "drift instalada≠fuente ($label): $rel — la fuente es más nueva → actualiza con ⬆" ;;
+        *)       warnln "drift instalada≠fuente ($label): $rel — difiere de la fuente $src (revisa la dirección antes de portar)" ;;
+      esac
     fi
   done < <(find "$idir" -type f 2>/dev/null)
   [ "$n" = 0 ] && okln "sin drift instalada-vs-fuente en $label"
-  [ "$n" -gt 0 ] && say "  · $label: $n archivo(s) con drift — edita la FUENTE y re-corre install-brain (no la copia instalada)"
+  [ "$n" -gt 0 ] && say "  · $label: $n archivo(s) con drift — los cambios se hacen en la FUENTE, nunca en la copia instalada"
 }
 say ""
 # Nota: el drift de skills GLOBAL también se detecta AUTOMÁTICAMENTE en cada SessionStart (aviso-drift-cerebro
