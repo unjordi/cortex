@@ -1,0 +1,1 @@
+Archivo desechable: comprueba que GitHub detiene un PR sin revisión.
