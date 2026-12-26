@@ -65,6 +65,8 @@ jobs:
   revision-de-pruebas:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # La batería completa tarda unos 5 minutos en este runner. Contra el código anterior una prueba se puede quedar esperando algo que ahí no existe.
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: read

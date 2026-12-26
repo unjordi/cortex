@@ -53,7 +53,7 @@ es "abrir el PR devuelve su liga" "$(bash "$CS" --abrir --repo ana/app --branch 
 r=""; for o in --id --message --message-file --forge --repo --branch --revision; do r="$r$(perl -e 'alarm 5; exec @ARGV' bash "$CS" $o 2>&1 | grep -c "^cerrar-slice: .*$o")"; done
 es "una opción a la que se le olvidó su valor se detiene y dice cuál es" "$r" 1111111
 printf 'pending\npending\npass\n' > "$FORO/ci"
-export CERRAR_SLICE_CI_POLL=1 CERRAR_SLICE_CI_ARRANQUE=1
+export CERRAR_SLICE_CI_POLL=1 CERRAR_SLICE_CI_ARRANQUE=1 CERRAR_SLICE_CI_TIMEOUT=60
 filtro() { bash "$CS" --id 1 --repo ana/app --branch feat/filtro "$@" --message 'feat(reporte): filtro por fechas
 
 El reporte ya se puede acotar a un rango, porque el mes completo tardaba demasiado.' > "$T/log" 2>&1; }

@@ -5426,7 +5426,10 @@ FRS=11111111-2222-4333-8444-555555555555; FRT="$FRH/$FRS.jsonl"; FRN=0
 fr_nueva() { rm -rf "$FRH/$FRS" "$FRH/cfg"; mkdir -p "$FRH/$FRS/subagents" "$FRH/cfg"; : > "$FRT"; }                      # sesión nueva, sin frenos contados
 fr_llega() { FRN=$((FRN + 1)); jq -c --arg u "u$FRN" ".uuid=\$u | .timestamp=(now | todate) | ${2:-.}" "$FILAS/$1.json" >> "$FRT"; }                   # <fila> [cambio]
 fr_ficha() { for _a in $(jq -r '(.origin // .attachment.origin).senderTaskId' "$FILAS"/agente-turno.json "$FILAS"/agente-medio-turno.json) a0000000000000005; do cp "$FILAS/ficha-$1.json" "$FRH/$FRS/subagents/agent-$_a.meta.json"; done; }   # el tipo del agente que entrega
-fr_hook()  { jq -c --arg t "$FRT" ".transcript_path=\$t | ${2:-.}" "$EVENTOS/$1.json" | CLAUDE_CONFIG_DIR="$FRH/cfg" bash "$HOOKS/forzar-revision.sh"; }
+fr_hook()  { jq -c --arg t "$FRT" ".transcript_path=\$t | ${2:-.}" "$EVENTOS/$1.json" | CLAUDE_CONFIG_DIR="$FRH/cfg" "$FRP" -e "$FRTOPE" bash "$HOOKS/forzar-revision.sh"; }
+# Si el hook se cuelga, a los 30 s se corta con todo lo que lanzó: cae la prueba y la suite sigue.
+FRTOPE='my $p = fork // exit 1; if (!$p) { setpgrp; exec @ARGV or exit 127 } $SIG{ALRM} = sub { kill 9, -$p; exit 124 }; alarm 30; waitpid $p, 0; exit $? >> 8'
+FRP="$(command -v perl)"; fr_espera() { local n=0; until [ -e "$1" ] || [ $((n += 1)) -gt 1000 ]; do sleep 0.01; done; }      # a que aparezca un archivo, unos diez segundos
 fr_dice()  { [ -n "$1" ] || { echo nada; return; }; printf '%s' "$1" | jq -r 'if .decision == "block" then "frena" elif .systemMessage then "avisa" elif .hookSpecificOutput.additionalContext then "le dice" else "?" end' 2>/dev/null; }
 fr_cita()  { printf '%s' "$1" | jq -r '.reason // .hookSpecificOutput.additionalContext // ""' | grep -q 'Invoca AHORA el skill estandar-pruebas.*§6.*§5'; }
 
@@ -5522,13 +5525,13 @@ r=""; for _o in 1 3; do fr_nueva; fr_llega mensaje-mandado ".timestamp=\"$(fr_ha
 [ "$r" = "frena nada " ] && ok "fr: FORZAR_REVISION_OLVIDA_DIAS cambia a los cuántos días olvida un PR" || bad "fr: no respetó a los cuántos días olvidar; got: $r"
 
 # El estado de una sesión que no termina nunca no crece sin límite: al guardar se quitan los vencidos.
-fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$(find "$FRH/cfg" -name '*.json')"; _viejos=$(($(date +%s) - 15 * 86400))
+fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$FRH/cfg/state/forzar-revision/$FRS.json"; _viejos=$(($(date +%s) - 15 * 86400))
 jq -c --argjson t "$_viejos" '.de = ([range(5000) | {key: "#\(.)", value: {q: "yo", t: $t}}] | from_entries)' "$_e" > "$_e.x" && mv "$_e.x" "$_e"; _a=$(wc -c < "$_e"); fr_llega mensaje-mandado; fr_hook stop >/dev/null; _b=$(wc -c < "$_e")
 { [ "$_a" -gt 100000 ] && [ "$_b" -lt 1000 ] && grep -q '#12' "$_e"; } && ok "fr: al guardar, el estado suelta lo vencido y conserva lo de hoy" || bad "fr: el estado de la sesión crece sin límite, o perdió lo reciente; tenía $_a bytes, quedó en $_b"
 
 # El estado se borra a los 14 días sin usarse; el de una sesión que sigue corriendo, no. El PR #77 solo consta en el estado: si se borrara,
 # la respuesta frenaría. Su candado tampoco, aunque lleve semanas sin tocarse: si otro evento lo tiene tomado, borrarlo dejaría entrar a dos.
-fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$(find "$FRH/cfg" -name '*.json')"; jq -c '.de["#77"] = {q: "yo", t: now}' "$_e" > "$_e.x" && mv "$_e.x" "$_e"
+fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$FRH/cfg/state/forzar-revision/$FRS.json"; jq -c '.de["#77"] = {q: "yo", t: now}' "$_e" > "$_e.x" && mv "$_e.x" "$_e"
 cp "$_e" "${_e%/*}/vieja.json"; : > "${_e%/*}/vieja.json.candado"; ln "$_e.candado" "$FRH/mismo"; touch -t 202001010000 "${_e%/*}"/vieja.json* "$_e.candado"; _a="$(ls "${_e%/*}" | grep -c .)"; fr_llega master-turno '.origin.body="PR #77 revisado"'; o1="$(fr_hook stop)"; r="$(ls "${_e%/*}" | tr '\n' ' ')$([ "$_e.candado" -ef "$FRH/mismo" ] || echo "otro candado")"
 { [ "$_a" = 4 ] && [ "$r" = "${_e##*/} ${_e##*/}.candado " ] && [ -z "$o1" ]; } && ok "fr: se borra el estado de las sesiones que ya no corren y se queda el de la viva" || bad "fr: se acumulan estados viejos, o borró el de la sesión viva; había $_a, quedan: $r; got: $o1"
 
@@ -5548,7 +5551,7 @@ exec /usr/bin/tail "$@"
 STUB
 chmod +x "$FRH/lento/tail"; export CRUCE="$FRH/cruce"; fr_freno() { grep -ho 'freno [0-9]* de [0-9]*' "$@" | sort -k2n | tr '\n' ' '; }
 fr_nueva; fr_llega master-turno; rm -f "$CRUCE".*
-QUIEN=a PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/a" & until [ -e "$CRUCE.a" ]; do sleep 0.01; done; QUIEN=b PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/b"; wait
+QUIEN=a PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/a" & fr_espera "$CRUCE.a"; QUIEN=b PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/b"; wait
 r="$(fr_freno "$FRH/a" "$FRH/b")"; [ "$r" = "freno 1 de 3 freno 2 de 3 " ] && ok "fr: dos eventos a la vez cuentan dos frenos" || bad "fr: dos eventos se pisaron la cuenta; got: $r"
 
 # Con muchos a la vez, como cuando llegan varios mensajes juntos, cada uno cuenta.
@@ -5557,7 +5560,7 @@ r="$(fr_freno "$FRH"/m*)"; [ "$r" = "$(printf 'freno %s de 20 ' 1 2 3 4 5 6 7 8)
 
 # A uno lo matan a media lectura, con el candado tomado: el siguiente entra sin esperar y cuenta.
 fr_nueva; fr_llega master-turno; rm -f "$CRUCE".*; jq -c --arg t "$FRT" '.transcript_path=$t' "$EVENTOS/stop.json" > "$FRH/evento"
-QUIEN=a PATH="$FRH/lento:$PATH" CLAUDE_CONFIG_DIR="$FRH/cfg" bash "$HOOKS/forzar-revision.sh" < "$FRH/evento" > "$FRH/a" 2>/dev/null & _p=$!; until [ -e "$CRUCE.a" ]; do sleep 0.01; done; { kill -9 $_p; wait $_p; } 2>/dev/null
+QUIEN=a PATH="$FRH/lento:$PATH" CLAUDE_CONFIG_DIR="$FRH/cfg" bash "$HOOKS/forzar-revision.sh" < "$FRH/evento" > "$FRH/a" 2>/dev/null & _p=$!; fr_espera "$CRUCE.a"; { kill -9 $_p; wait $_p; } 2>/dev/null
 r="[$(cat "$FRH/a")] $(fr_freno <(fr_hook stop))"; [ "$r" = "[] freno 1 de 3 " ] && ok "fr: si a uno lo matan a medias, el siguiente frena como si nada" || bad "fr: el que murió a medias dejó trabado al siguiente; got: $r"
 
 # Si otro no suelta el candado, o no hay con qué tomarlo, no frena y dice cuál de las tres cosas pasó. (El plazo de espera se acorta a un segundo.)
