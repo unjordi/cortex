@@ -114,7 +114,7 @@ _rango_slice() {
 # son por HUELLA y explícitas —`.gitleaksignore`/`.gitleaks.toml` del repo, que gitleaks lee solo—, NUNCA por
 # palabra. Sin gitleaks instalado: avisa fuerte y NO bloquea (el CI de gitleaks es el backstop server-side).
 _gitleaks_gate() {
-  local rng out
+  local rng out modo=git
   if ! command -v gitleaks >/dev/null 2>&1; then
     printf 'cerrar-slice: ⚠️ gitleaks NO instalado — sin gate local de secretos (el CI lo corre server-side). Instálalo: brew install gitleaks · apt install gitleaks.\n' >&2
     return 0
@@ -123,7 +123,9 @@ _gitleaks_gate() {
     || { printf 'cerrar-slice: no ubico origin/develop para el rango de gitleaks — omito el gate local (el CI lo cubre).\n' >&2; return 0; }
   rng="$(_rango_slice)"
   [ -n "$rng" ] || _err "no pude resolver la rama del MR #$ID (sin --branch y sin poder leerla de $FORGE) y estás parado en '$(git rev-parse --abbrev-ref HEAD 2>/dev/null)', NO en la ramita → no puedo escanear los commits que se integrarán y NO declaro 'limpio' a ciegas. Párate en la ramita del MR, pásame --branch <feat/…>, o confía en el CI de gitleaks (backstop server-side)."
-  if ! out="$(gitleaks git . --log-opts="$rng" --redact --no-banner 2>&1)"; then
+  # el gitleaks de apt es anterior a "gitleaks git": sin esto, no conocer el comando se leía como un secreto encontrado
+  gitleaks git --help >/dev/null 2>&1 || modo=detect
+  if ! out="$(gitleaks "$modo" --log-opts="$rng" --redact --no-banner 2>&1)"; then
     printf '%s\n' "$out" | tail -20 >&2
     _err "gitleaks detectó un posible SECRETO en los commits del slice ($rng). NO integro. Saca el secreto (rótalo si ya se commiteó) o, si es un FALSO POSITIVO, agrégalo por HUELLA a .gitleaksignore/.gitleaks.toml y reintenta — nunca lo marques por palabra."
   fi

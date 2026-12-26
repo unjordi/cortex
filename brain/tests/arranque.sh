@@ -33,10 +33,7 @@ trap cleanup EXIT
 # PATH="$SBIN" en lugar de /usr/bin:/bin: donde glab y gh viven en /usr/bin, un caso alcanzaba el foro real y se colgaba. Es un
 # espejo de lo que cada máquina tiene ahí (con o sin jq), menos esos dos.
 SBIN="$FAKEHOME/sandbox-bin"; mkdir -p "$SBIN"
-for _d in /usr/bin /bin; do
-  [ -d "$_d" ] || continue
-  for _f in "$_d"/*; do [ -e "$_f" ] && ln -sf "$_f" "$SBIN/$(basename "$_f")" 2>/dev/null; done
-done
+for _d in /usr/bin /bin; do ln -s "$_d"/* "$SBIN/" 2>/dev/null; done   # lo que está en las dos se queda con la primera
 rm -f "$SBIN/glab" "$SBIN/gh" "$SBIN/glab.exe" "$SBIN/gh.exe"
 for _u in glab gh; do PATH="$SBIN" command -v "$_u" >/dev/null 2>&1 && { echo "ERROR: $_u sigue al alcance de las pruebas" >&2; exit 1; }; done
 for _u in git awk grep sed; do PATH="$SBIN" command -v "$_u" >/dev/null 2>&1 || { echo "ERROR: falta $_u en el PATH de las pruebas" >&2; exit 1; }; done

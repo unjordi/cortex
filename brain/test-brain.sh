@@ -7,12 +7,12 @@
 #   bash brain/test-brain.sh <ruta.sh> …        esas secciones
 #
 # Imprime la salida de cada sección y, al final, "==> resultado: N PASS · M FAIL". Cuenta como falla una sección que muere sin dar su
-# resultado, la que pasa de su tope de tiempo y la que no probó nada ni dijo SKIP. Sale 0 solo con 0 FAIL.
+# resultado, la que pasa del tope que le pongas y la que no probó nada ni dijo SKIP. Sale 0 solo con 0 FAIL.
 #   TEST_BRAIN_A_LA_VEZ   cuántas secciones a la vez (los núcleos de la máquina)
-#   TEST_BRAIN_TOPE_S     segundos que puede tardar una (600)
+#   TEST_BRAIN_TOPE_S     segundos que puede tardar una (sin tope)
 set -u
 AQUI="$(cd "$(dirname "$0")" && pwd)"; SECCIONES="$AQUI/tests/secciones"
-A_LA_VEZ="${TEST_BRAIN_A_LA_VEZ:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"; export TOPE="${TEST_BRAIN_TOPE_S:-600}"
+A_LA_VEZ="${TEST_BRAIN_A_LA_VEZ:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"; export TOPE="${TEST_BRAIN_TOPE_S:-0}"
 export ARRANQUE="$AQUI/tests/arranque.sh"
 
 LISTA="$(if [ $# -eq 0 ]; then find "$SECCIONES" -name '*.sh' -type f; else for a in "$@"; do

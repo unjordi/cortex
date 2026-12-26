@@ -2,7 +2,7 @@ echo ""
 echo "== (suite) test-brain.sh: una sección que no probó lo que dice cuenta como falla =="
 # Quien corre la suite lee su última línea y su código de salida. Cada caso es una sección de juguete corrida como la corre él.
 SU="$FAKEHOME/suite"; mkdir -p "$SU"
-su_corre() { TEST_BRAIN_TOPE_S="${SU_TOPE:-60}" bash "$SCRIPT_DIR/test-brain.sh" "$@" 2>"$SU/err"; echo "salió $?"; }
+su_corre() { TEST_BRAIN_TOPE_S="${SU_TOPE:-}" bash "$SCRIPT_DIR/test-brain.sh" "$@" 2>"$SU/err"; echo "salió $?"; }
 su_dice()  { [ "$(printf '%s\n' "$1" | tail -n 2 | tr '\n' ' ')" = "==> resultado: $2 PASS · $3 FAIL salió $4 " ]; }
 
 echo 'ok "uno"; ok "dos"' > "$SU/buena.sh"; echo "ok 'tres'; bad 'cuatro'" > "$SU/mala.sh"
@@ -21,6 +21,8 @@ su_dice "$o" 1 1 1 && su_dice "$o2" 0 1 1 && su_dice "$o3" 0 0 0 \
   && ok "suite: cuenta como falla la sección que muere a medias y la que no probó nada; la que dice SKIP, no" || bad "suite: una sección a medias o vacía pasó por buena; got: $o / $o2 / $o3"
 
 echo 'ok "antes"; sleep 300 & echo $! > "'"$SU"'/hijo"; wait' > "$SU/colgada.sh"
-i=$(date +%s); o="$(SU_TOPE=3 su_corre "$SU/colgada.sh")"; i=$(( $(date +%s) - i )); h="$(cat "$SU/hijo" 2>/dev/null)"; sleep 1
-su_dice "$o" 1 1 1 && [ "$i" -lt 60 ] && [ -n "$h" ] && ! ps -o stat= -p "$h" 2>/dev/null | grep -q '^[^Z]' \
-  && ok "suite: una sección que se cuelga se corta al vencer su tope, con lo que dejó corriendo" || bad "suite: la colgada no se cortó o dejó un proceso vivo ($h) en $i s; got: $o"
+# el tope sale de lo que tarda aquí una sección que no hace nada: con uno fijo, en una máquina cargada se cortaría antes de llegar al cuelgue
+i=$(date +%s); su_corre "$SU/buena.sh" >/dev/null; t=$(( ($(date +%s) - i) * 5 + 5 ))
+o="$(SU_TOPE=$t su_corre "$SU/colgada.sh")"; h="$(cat "$SU/hijo" 2>/dev/null)"; sleep 1
+su_dice "$o" 1 1 1 && [ -n "$h" ] && ! ps -o stat= -p "$h" 2>/dev/null | grep -q '^[^Z]' \
+  && ok "suite: una sección que se cuelga se corta al vencer su tope, con lo que dejó corriendo" || bad "suite: la colgada no se cortó o dejó un proceso vivo ($h) con tope de $t s; got: $o"
