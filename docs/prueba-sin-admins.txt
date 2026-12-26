@@ -1,0 +1,1 @@
+Archivo desechable: comprueba que el merge normal se rechaza sin revisión.
