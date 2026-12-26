@@ -72,6 +72,8 @@
 ├─ 🔍 zoom-screenshot                recorta y amplía regiones de una captura (ffmpeg) para leer texto fino ilegible
 ├─ 🔩 ingenieria-inversa-gui-db-navegador  ingeniería inversa de app legacy GUI+BD: driving la UI vía navegador + diff de la BD antes/después = doc con evidencia real
 ├─ 📕 markdown-a-pdf                 convierte .md a PDF pulido y distribuible vía md-to-pdf (npx, sin instalar) con el gotcha de --css y QA visual real
+├─ 📗 md-a-tex-pdf                   convierte .md a LaTeX (.tex) + PDF de imprenta con pandoc + tectonic: formato en un .sty, diagramas mermaid/dot, recuadros; conserva el .tex
+├─ 🧩 reverse-engineer-anything      ingeniería inversa de binarios, apps y bundles con el servidor MCP REA (de morluto/rea, MIT)
 ├─ 🕹️ control-gui-remota-por-ssh     ver/operar una GUI remota por SSH sin VNC/RDP — screenshot/click/teclado DPI-aware; Windows·Linux·Mac completos (multi-monitor + captura por-ventana)
 ├─ 🔁 mandato-loop                   el MOLDE para redactar un mandato de `/loop` de épica/lote (cómo se redacta + el bloque text con todas sus secciones)
 └─ 🌙 turno-nocturno           protocolo del turno de noche: eco del contrato, decide-dentro-de-la-cerca, grants durables a disco
@@ -172,6 +174,8 @@ Reclutar un agente cuesta según su nivel (**gratis** local · **incluido** dent
 - **`investigar-dominio`** — investigar a fondo un dominio de negocio antes de modelarlo, de fuentes reales (no inventar/suponer).
 - **`ingenieria-inversa-gui-db-navegador`** — método REUSABLE para hacer ingeniería inversa de un sistema legacy con GUI+BD: driving la UI real vía navegador (claude-in-chrome) + diff del estado (BD/filesystem) antes/después de cada acción → doc con evidencia real, no suposición. Incluye el estándar de DIFF COMPLETO (fingerprint de TODA la BD para atrapar cualquier tabla tocada).
 - **`markdown-a-pdf`** — convierte uno o varios `.md` a PDF pulido y distribuible con `md-to-pdf` vía `npx` (sin instalar). Trae el gotcha que borra TODO el formato (`--stylesheet` reemplaza el tema; usa `--css` para overrides), el CSS anti-corte de tablas entre páginas y el loop de QA visual obligatorio.
+- **`md-a-tex-pdf`** — convierte `.md` a `.tex` + PDF de imprenta con pandoc y tectonic, sin preguntar nada. El contenido va en el `.md` y todo el formato en un `.sty` que se puede cambiar (`--sty`); renderiza bloques `mermaid` y `dot`, y los recuadros `:::`. Conserva siempre el `.tex`. Para un PDF rápido con CSS, `markdown-a-pdf`.
+- **`reverse-engineer-anything`** — cómo usar el servidor MCP REA para explicar o comparar binarios, apps empaquetadas y bundles. Es de terceros (morluto/rea, MIT) y va copiada sin cambios: su origen y cómo actualizarla, en `ORIGEN.md` de la skill. No instala el servidor.
 - **`control-gui-remota-por-ssh`** — ver y operar la GUI de escritorio de una máquina remota usando SOLO SSH (sin VNC/RDP): screenshot, clicks, teclado, inspección de ventanas/controles, portapapeles, lanzar/cerrar apps y procesos. Resuelve el aislamiento de logon-session (despacha cada gesto a la sesión interactiva con una tarea de token interactivo) y el DPI-awareness (sin fijarlo, el screenshot sale truncado y los clicks se desvían). Windows: 15 scripts `win-ssh-*.ps1` COMPLETOS, verificados en hardware real (2026-08-27, promovidos desde `potenciaDatabases`). Linux: 13 scripts `linux-ssh-*` COMPLETOS (verificados en vivo en cachy KDE/Wayland 2026-09-18); macOS: 13 scripts `mac-ssh-*` COMPLETOS (verificados local 2026-09-18). Screenshot multi-monitor + captura por-ventana en los tres.
 
 **Diagramas / visual**

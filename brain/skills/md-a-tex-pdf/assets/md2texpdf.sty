@@ -1,0 +1,183 @@
+% =====================================================================
+%  md2texpdf.sty  —  Paquete de estilo default de la skill  md-a-tex-pdf
+%  ---------------------------------------------------------------------
+%  ESTE archivo es la UNICA palanca de formato: TODO lo visual vive aqui
+%  (fuentes, geometry, babel, colores, estilo de codigo, encabezado/pie).
+%  El .tex generado hace  \usepackage{md2texpdf}  y nada mas de formato.
+%  Para tu propio estilo: copia este archivo, editalo y pasalo con --sty.
+%
+%  MOTOR: tectonic es XeTeX-only. Usamos la via NFSS clasica (fontenc T1
+%  + helvet, clon de Helvetica) que XeTeX remapea desde UTF-8 para los
+%  acentos del espanol. NO
+%  usamos fontspec: bajo tectonic no hay fontconfig y \setmainfont por
+%  NOMBRE de familia ("TeX Gyre Heros") FALLA ("font cannot be found").
+%  El unicode que T1 no cubre (flechas, checks) se remapea con
+%  newunicodechar (prosa) y con la tabla `literate` de listings (codigo).
+%
+%  NOTA: hyperref, graphicx, longtable/booktabs, listings, amssymb y las
+%  macros de pandoc (\tightlist, \pandocbounded, ...) las carga el
+%  TEMPLATE (plumbing). Aqui NO recargues hyperref: usa \hypersetup.
+% =====================================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{md2texpdf}[2026/08/28 Estilo default md-a-tex-pdf (tectonic/XeTeX)]
+
+% ---- Geometria carta con margenes comodos ----
+\RequirePackage[letterpaper,left=1in,right=1in,top=1in,bottom=1in]{geometry}
+
+% ---- Tipografia del CUERPO: Helvetica clone (sans) via NFSS ----
+% El cuerpo usa helvet/T1. pandoc
+% convierte el em-dash/en-dash de PROSA a ligaduras (---/--) y
+% newunicodechar cubre flechas/simbolos -> la prosa sale bien sin fontspec.
+\RequirePackage[T1]{fontenc}
+\RequirePackage{textcomp}
+\RequirePackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\RequirePackage{microtype}
+
+% ---- Fuente del CODIGO: Latin Modern Mono via fontspec, cargada POR
+% ARCHIVO .otf (tectonic la resuelve de su bundle; \setmainfont por NOMBRE
+% falla sin fontconfig). Es una fuente EMPAQUETADA, NO del sistema -> sigue
+% siendo autocontenido. Cubre unicode nativo (em-dash, flechas) DENTRO de
+% verbatim/listings, donde la tabla `literate` de listings NO funciona bajo
+% XeTeX (limitacion conocida de listings con no-ASCII). ----
+\RequirePackage{fontspec}
+\newfontfamily\codefont{lmmono10-regular.otf}[Scale=MatchLowercase]
+
+% ---- Espanol (xebabel maneja XeTeX) ----
+\RequirePackage[spanish,es-noshorthands]{babel}
+
+% ---- Parrafos en bloque (sin sangria, con aire entre parrafos) ----
+\RequirePackage{parskip}
+
+% ---- Unicode que las fuentes no cubren -> a simbolo LaTeX (font-independiente).
+%      Aplica en PROSA (listings tiene su propia tabla `literate`, abajo). ----
+\RequirePackage{newunicodechar}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{←}{\ensuremath{\leftarrow}}
+\newunicodechar{↔}{\ensuremath{\leftrightarrow}}
+\newunicodechar{⇒}{\ensuremath{\Rightarrow}}
+\newunicodechar{⇐}{\ensuremath{\Leftarrow}}
+\newunicodechar{✓}{\ensuremath{\checkmark}}
+\newunicodechar{✗}{\ensuremath{\times}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{°}{\textdegree}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{€}{\texteuro}
+\newunicodechar{·}{\textperiodcentered}
+\newunicodechar{✔}{\ensuremath{\checkmark}}
+
+% ---- Color de acento (marca) + soporte de tablas rayadas ----
+\RequirePackage[table]{xcolor}
+\definecolor{accent}{HTML}{0D47A1}     % <- cambia esto para re-marcar todo
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{codeframe}{HTML}{D0D7DE}
+\definecolor{comcolor}{HTML}{6A737D}
+\definecolor{strcolor}{HTML}{9C4221}
+\definecolor{zebra}{HTML}{F2F5F9}      % \rowcolors{2}{zebra}{white} para rayar tablas al editar el .tex
+
+% ---- Titulos de seccion con el color de acento ----
+\RequirePackage{sectsty}
+\allsectionsfont{\color{accent}}
+
+% ---- Metadata del front-matter YAML (la fija el template desde el .md;
+%      aqui damos defaults vacios para que el .sty sirva aislado) ----
+\providecommand{\mfTitle}{}
+\providecommand{\mfSubtitle}{}
+\providecommand{\mfConfidencial}{}
+\providecommand{\mfFecha}{}
+\providecommand{\mfZona}{}
+
+% ---- Encabezado / pie de pagina (alimentado por el front-matter) ----
+\RequirePackage{lastpage}
+\RequirePackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\setlength{\headheight}{16pt}
+\fancyhead[L]{\small\color{accent}\mfTitle}
+\fancyhead[R]{\scriptsize\color{black!55}\mfConfidencial}
+\fancyfoot[L]{\scriptsize\color{black!55}\mfFecha}
+\fancyfoot[C]{\scriptsize\color{black!55}\mfZona}
+% \pageref* (SIN hipervinculo) evita "Annotation out of page boundary".
+\fancyfoot[R]{\scriptsize\color{black!60}\thepage\ / \pageref*{LastPage}}
+
+% ---- Estilo del codigo (listings ya lo carga el template) ----
+% minted NO corre en tectonic (necesita shell-escape+pygments) -> listings.
+% basicstyle=\codefont : la fuente unicode (lmmono OTF) resuelve el em-dash,
+% flechas y acentos DENTRO del codigo sin depender de `literate` (que no
+% intercepta no-ASCII bajo XeTeX). extendedchars=true deja pasar los bytes.
+\RequirePackage{listings}
+\lstset{
+  basicstyle=\codefont\footnotesize,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=flexible,
+  keepspaces=true,
+  showstringspaces=false,
+  extendedchars=true,
+  frame=single,
+  rulecolor=\color{codeframe},
+  backgroundcolor=\color{codebg},
+  framesep=5pt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  aboveskip=1em,
+  belowskip=1em,
+  keywordstyle=\color{accent}\bfseries,
+  commentstyle=\color{comcolor}\itshape,
+  stringstyle=\color{strcolor},
+}
+
+% Lenguajes de listings no incluidos de fábrica (define aquí los tuyos).
+% yara: resaltado sin shell-escape.
+\lstdefinelanguage{yara}{
+  morekeywords={rule,meta,strings,condition,ascii,wide,and,or,any,all,of,not,
+    them,at,in,filesize,uint8,uint16,uint32,true,false},
+  sensitive=true,
+  morecomment=[s]{/*}{*/}, morecomment=[l]{//}, morestring=[b]"}
+
+% ---- Recuadros / textboxes (fenced divs del .md -> estos entornos) ----
+% El .md escribe  ::: recuadro / ::: nota / ::: aviso  (cero LaTeX);
+% el filtro-divs.lua los mapea a estos entornos tcolorbox.
+\RequirePackage{etoolbox}
+\RequirePackage[most]{tcolorbox}
+% recuadro: caja de marca, titulo OPCIONAL ( ::: {.recuadro title="..."} ).
+% Se usa un WRAPPER porque meter \ifstrempty con #1 dentro de las claves de
+% tcolorbox rompe pgfkeys ("Illegal parameter number"); title={#1} pelon si
+% funciona, asi que elegimos entre dos cajas segun haya titulo o no.
+\newtcolorbox{recuadro@simple}{%
+  enhanced, breakable, colback=accent!6, colframe=accent,
+  boxrule=0.6pt, arc=2pt, left=8pt, right=8pt, top=6pt, bottom=6pt}
+\newtcolorbox{recuadro@titulo}[1]{%
+  enhanced, breakable, colback=accent!6, colframe=accent,
+  boxrule=0.6pt, arc=2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title={#1}, fonttitle=\bfseries\color{white},
+  colbacktitle=accent, coltitle=white}
+\newenvironment{recuadro}[1][]{%
+  \ifstrempty{#1}%
+    {\def\recuadro@fin{recuadro@simple}\begin{recuadro@simple}}%
+    {\def\recuadro@fin{recuadro@titulo}\begin{recuadro@titulo}{#1}}%
+}{%
+  \expandafter\end\expandafter{\recuadro@fin}%
+}
+% nota: informativa (azul). Titulo default "Nota".
+\newtcolorbox{nota}[1][Nota]{%
+  enhanced, breakable, colback=blue!4, colframe=blue!55,
+  boxrule=0.6pt, arc=2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title={#1}, fonttitle=\bfseries\color{white}, colbacktitle=blue!55, coltitle=white}
+% aviso: advertencia (rojo). Titulo default "Aviso".
+\newtcolorbox{aviso}[1][Aviso]{%
+  enhanced, breakable, colback=red!5, colframe=red!60!black,
+  boxrule=0.6pt, arc=2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title={#1}, fonttitle=\bfseries\color{white}, colbacktitle=red!60!black, coltitle=white}
+
+% ---- Tablas: header de color en las longtable de pandoc ----
+% pandoc emite \toprule/\midrule (booktabs). Damos color de acento a la
+% regla superior y a la fila de encabezado, sin romper el layout.
+\arrayrulecolor{accent}
+\renewcommand{\arraystretch}{1.2}
+
+\endinput

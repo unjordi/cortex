@@ -43,9 +43,11 @@ ingenieria-inversa-gui-db-navegador  global
 investigar-dominio               global
 mandato-loop                     global
 markdown-a-pdf                   global
+md-a-tex-pdf                     global
 positivar-doc                    global
 reconstruir-contexto             global
 rehidratar-hilo                  global
+reverse-engineer-anything        global
 reubicar-master                  global
 to-do                            global
 turno-nocturno                   global
