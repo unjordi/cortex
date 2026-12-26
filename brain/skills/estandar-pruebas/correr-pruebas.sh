@@ -1,97 +1,128 @@
 #!/usr/bin/env bash
-# correr-pruebas.sh — corre la batería del repo omitiendo los proyectos que YA pasaron en verde y no cambiaron.
+# correr-pruebas.sh — corre las pruebas del repo sin repetir las que ya pasaron y no cambiaron. UN solo script, igual en local y en CI.
 #
-# UN solo script, igual en local y en CI (skill estandar-pruebas §7, decisión de unjordi: granularidad POR
-# PROYECTO DE PRUEBAS). Por cada proyecto el adaptador da su comando, sus ENTRADAS de huella y si TOCA EL
-# ENTORNO. La llave de caché = sha256(nombres de archivo ordenados + su contenido en ese orden + comando +
-# adaptador + SDK + OS), sobre los archivos EN DISCO (lo sin commitear invalida el verde). La caché vive SIN
-# versionar, una por máquina/CI.
-#   NUNCA se omite: un proyecto que toca el entorno (contenedores, red real, sudo, BD), ni NADA con --completa
-#   (cierre de épica / antes de un release). Ante la duda, se corre (una omisión equivocada es un verde falso):
-#   una entrada que no expande a ningún archivo, o un SDK desconocido, NO guardan marca (se re-corre siempre).
+#   correr-pruebas.sh              al trabajar: solo las unidades (sección, clase) que cambiaron, o que usan algo que cambió
+#   correr-pruebas.sh --integrar   al integrar: completos los proyectos de pruebas donde haya alguna de esas
+#   correr-pruebas.sh --completa   todo. Antes de un release y al cerrar una épica
+#   además: --adaptador <ruta> · --registro <ruta> · --cache-dir <ruta>
 #
-# Uso: correr-pruebas.sh [--completa] [--adaptador <ruta>] [--cache-dir <ruta>]
-#   Adaptador: `adaptador_listar_proyectos` → `<nombre>\t<cmd>\t<entradas>\t<toca_entorno 0|1>` por proyecto;
-#              `adaptador_sdk` → cadena con la versión del toolchain (dotnet --version, bash --version, …).
+# Una unidad se omite si ya pasó aquí con la misma versión de todo: sus pruebas, los archivos que usa (los dice su renglón UNIDAD del registro, que
+# llena sonda-registro.sh --llenar), lo que su proyecto declara como entradas, el adaptador, las herramientas y el sistema. Se compara lo que está en
+# disco, con lo que falte de commitear. Los verdes viven fuera de git: una carpeta por máquina, y la del CI.
+# Ante la duda, corre. Se corren siempre:
+#   · la que no tiene renglón, o dice "?", o tiene una prueba que no estaba al llenarlo: no se sabe todo lo que usa
+#   · las de un proyecto que el adaptador marca como que toca el entorno (contenedores, base de datos, red)
+#   · todas, si no se conoce la versión de las herramientas
+# Dice cuántas corrió, cuántas omitió y por qué. Sale 0 solo si nada falló.
+#
+# El adaptador define:
+#   adaptador_listar_proyectos   "<nombre>\t<comando>\t<entradas>\t<toca el entorno 0|1>". Entradas: lo que cambia el resultado y no se ve al
+#                                correr (lo que se compila, proyectos). Lo que ya está en algún renglón se le quita: ahí se sabe quién lo usa.
+#                                Un espacio en una ruta va como %20.
+#   adaptador_sdk                la versión de las herramientas; vacío si no se conoce
+#   adaptador_listar_pruebas, adaptador_unidades   como los describe sonda-registro.sh. Sin ellas, se decide por proyecto con sus entradas.
+#   adaptador_correr <unidad>…   las corre y sale distinto de 0 si algo falla; las que fallaron las deja en $FALLARON (una por renglón). Si no
+#                                deja ninguna, o deja un nombre que no es de las que corrió, se toman todas por falladas.
 set -uo pipefail
 
-COMPLETA=0 ADAPTADOR="" CACHE_DIR=""
+MODO=trabajar ADAPTADOR="" CACHE_DIR="" REGISTRO=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --completa) COMPLETA=1; shift ;;
+    --integrar) MODO=integrar; shift ;;
+    --completa) MODO=completa; shift ;;
     --adaptador) ADAPTADOR="${2:-}"; shift 2 ;;
+    --registro) REGISTRO="${2:-}"; shift 2 ;;
     --cache-dir) CACHE_DIR="${2:-}"; shift 2 ;;
     *) echo "[correr-pruebas] arg desconocido: $1" >&2; exit 2 ;;
   esac
 done
-ADAPTADOR="${ADAPTADOR:-./.claude/estandar-pruebas-adaptador.sh}"
+ADAPTADOR="${ADAPTADOR:-./.claude/estandar-pruebas-adaptador.sh}"; REGISTRO="${REGISTRO:-./docs/registro-pruebas.tsv}"
 CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/cortex/verde}"
 
 [ -f "$ADAPTADOR" ] || { echo "[correr-pruebas] no hay adaptador en $ADAPTADOR" >&2; exit 2; }
+ESTANDAR_PRUEBAS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; export ESTANDAR_PRUEBAS_DIR
 # shellcheck source=/dev/null
 . "$ADAPTADOR"
 command -v adaptador_listar_proyectos >/dev/null 2>&1 || { echo "[correr-pruebas] el adaptador no define adaptador_listar_proyectos" >&2; exit 2; }
 
-sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 | awk '{print $1}'; else sha256sum | awk '{print $1}'; fi; }
-# Resolución ABSOLUTA del adaptador para la llave (dos adaptadores con el mismo basename no comparten caché).
-ADAP_ABS="$(cd "$(dirname "$ADAPTADOR")" 2>/dev/null && printf '%s/%s' "$(pwd)" "$(basename "$ADAPTADOR")")"
-REPO_ID="$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
-SDK=""; command -v adaptador_sdk >/dev/null 2>&1 && SDK="$(adaptador_sdk 2>/dev/null)"   # vacío si no se conoce
-OS="$(uname -sm)"
-
-# Huella de un proyecto. Devuelve la llave por stdout; sale ≠0 si las entradas no expanden a ningún archivo
-# (#2: no se cachea). Ordena los NOMBRES de archivo y concatena su contenido EN ESE ORDEN (#1: reordenar una
-# línea entre/dentro de archivos SÍ cambia la llave). Incluye comando y adaptador (#3). El SDK (#4) va aparte:
-# si está vacío, el llamador NO guarda marca.
-huella_proyecto() {
-  local entradas="$1" cmd="$2" e f n
-  # Validar POR ENTRADA: cada entrada debe expandir a ≥1 archivo. Una entrada muerta (glob mal escrito) NO se
-  # pierde en silencio —si no, el verde se conservaría al cambiar esos archivos— : es error (no se cachea).
-  for e in $entradas; do
-    n=0; for f in $e; do [ -f "$f" ] && n=$((n+1)); done
-    [ "$n" -gt 0 ] || return 3
-  done
-  {
-    for e in $entradas; do for f in $e; do [ -f "$f" ] && printf '%s\n' "$f"; done; done | LC_ALL=C sort -u \
-      | while IFS= read -r f; do printf '== %s ==\n' "$f"; cat "$f"; done
-    printf 'CMD:%s\nADAP:%s\nSDK:%s\nOS:%s\n' "$cmd" "$ADAP_ABS" "$SDK" "$OS"
-  } | sha256
-}
-
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+adaptador_listar_proyectos > "$T/proyectos" || { echo "[correr-pruebas] el adaptador falló al listar proyectos" >&2; exit 2; }
 # CERO proyectos (adaptador roto, lista vacía) es un ERROR, no una batería en verde.
-PROYECTOS="$(adaptador_listar_proyectos)" || { echo "[correr-pruebas] el adaptador falló al listar proyectos" >&2; exit 2; }
-[ -n "$(printf '%s' "$PROYECTOS" | tr -d '[:space:]')" ] || { echo "[correr-pruebas] el adaptador listó CERO proyectos: no se corrió nada. Revisa $ADAPTADOR." >&2; exit 2; }
+grep -q '[^[:space:]]' "$T/proyectos" || { echo "[correr-pruebas] el adaptador listó CERO proyectos: no se corrió nada. Revisa $ADAPTADOR." >&2; exit 2; }
+: > "$T/pruebas"; : > "$T/unidades"; [ -f "$REGISTRO" ] || REGISTRO=/dev/null
+if command -v adaptador_unidades >/dev/null 2>&1; then
+  adaptador_unidades > "$T/unidades" || { echo "[correr-pruebas] el adaptador falló al listar sus unidades" >&2; exit 2; }
+fi
+SDK=""; command -v adaptador_sdk >/dev/null 2>&1 && SDK="$(adaptador_sdk 2>/dev/null)"
+OS="$(uname -sm)"; REPO_ID="$(basename "$(cd "$(git rev-parse --git-common-dir 2>/dev/null || echo ./x)/.." 2>/dev/null && pwd || pwd)")"
+VERDES="$CACHE_DIR/$REPO_ID"
 
-corridos=0 omitidos=0 fallidos=0
-detalle_omit=""; detalle_fail=""
-while IFS=$'\t' read -r nombre cmd entradas toca; do
+# plan: un renglón por unidad, "<proyecto>\t<unidad>\t<llave>\t<por qué corre>". Sin por qué, se omite. Sin llave, su verde no se guarda.
+# Un proyecto sin unidades va como una sola, con unidad vacía.
+{ git -c core.quotepath=off ls-files -co --exclude-standard 2>/dev/null || true; } > "$T/versionados"
+SDK="$SDK" OS="$OS" MODO="$MODO" perl - "$T" "$REGISTRO" "$ADAPTADOR" "$VERDES" > "$T/plan" <<'PERL' || { echo "[correr-pruebas] no pude decidir qué correr" >&2; exit 2; }
+use strict; use warnings; use Digest::SHA; use File::Glob 'bsd_glob'; my ($T, $reg, $adap, $verdes) = @ARGV;
+sub lee { open my $h, '<', $_[0] or die "no pude leer $_[0]\n"; my @l = <$h>; chomp @l; @l }
+my %sha; sub sha { my $f = shift; $sha{$f} //= -f $f ? eval { Digest::SHA->new(256)->addfile($f, 'b')->hexdigest } // 'ilegible' : 'no está' }
+my @git = grep { -f $_ } lee("$T/versionados"); my %en; for (@git) { my $d = $_; while ($d =~ s{/?[^/]*$}{}) { push @{$en{$d}}, $_; last if $d eq '' } }
+my (%usa, %de, %conocido);
+for (lee($reg)) { my @f = split /\t/, $_, -1; if ($f[0] eq 'UNIDAD') { $usa{$f[1]} = $f[2] } elsif (!/^#/ && @f == 7 && $f[3] ne 'RETIRADA') { $de{$f[0]} = $f[6] } }
+my (@orden, %hue, %proy, %u); for (lee("$T/unidades")) { my ($h, $p, $n) = split /\t/; push @{$u{$p}}, $n unless $hue{$n}; push @{$hue{$n}}, $h }
+# los archivos de una unidad: rutas, y las listas de nombres de las carpetas que revisa
+my %exp; sub expande { my $t = shift; $exp{$t} //= do { (my $r = $t) =~ s/%20/ /g; $r =~ s/^~//;
+  if ($r =~ /^\@(.*?)(\/?)$/) { my ($c, $todo) = ($1 eq '.' ? '' : $1, $2); [map { "lista:$_" } grep { $todo || !m{/} || $_ !~ m{^\Q$c\E/.*/} && $c ne '' } @{$en{$c} || []}] }
+  elsif ($r eq './') { [@git] } elsif ($r =~ s{/$}{}) { [@{$en{$r} || []}] } else { [$r] } } }
+for my $a (values %usa) { $conocido{$_} = 1 for map { @{expande($_)} } grep { !/^[@?]/ } split / /, $a }
+for (lee("$T/proyectos")) {
+  next unless /\S/; my ($p, $cmd, $ent, $toca) = split /\t/; my (@ent, $muerta);
+  for my $e (split ' ', $ent // '') { (my $r = $e) =~ s/%20/ /g; my @f = -f $r ? ($r) : grep { -f $_ } bsd_glob $r; $muerta = 1 unless @f; push @ent, @f }
+  my @n = @{$u{$p} || []}; my $con = @n; push @n, '' unless @n;
+  @ent = grep { !$conocido{$_} } @ent if $con; my %ya; @ent = grep { !$ya{$_}++ } sort @ent;
+  for my $n (@n) {
+    my ($porque, %f) = (''); $f{$_} = 1 for @ent;
+    if ($con) {
+      my $a = $usa{$n} // ''; $f{$_} = 1 for map { @{expande($_)} } grep { $_ ne '?' } split / /, $a;
+      $porque = 'no se sabe todo lo que usa' if $a eq '' || $a =~ /(?:^| )\?/ || grep { ($de{$_} // '') ne $n } @{$hue{$n}};
+    }
+    elsif (!@ent) { $porque = 'no se sabe todo lo que usa' }
+    $porque = 'MUERTA' if $muerta; $porque ||= 'toca el entorno' if $toca; $porque ||= 'no se conoce la versión de las herramientas' if $ENV{SDK} eq '';
+    my $d = Digest::SHA->new(256); $d->add("$_\0", (/^lista:/ ? '' : sha($_)), "\n") for sort keys %f;
+    $d->add(join "\0", $p, $n, $cmd, sort(@{$hue{$n} || []}), sha($adap), $ENV{SDK}, $ENV{OS}); my $k = $porque ? '' : $d->hexdigest;
+    $porque ||= 'se pidió completa' if $ENV{MODO} eq 'completa'; $porque ||= 'cambió, o aquí no ha pasado' unless -f "$verdes/$k";
+    print join("\t", $p, $n, $k, $porque), "\n";
+  }
+}
+PERL
+
+corridas=0 omitidas=0 fallidas=0 det_fail=""
+verde() { [ -z "$1" ] || { mkdir -p "$VERDES" && : > "$VERDES/$1"; }; }
+while IFS=$'\t' read -r nombre cmd _ _ <&4; do
   [ -n "${nombre:-}" ] || continue
-  if ! llave="$(huella_proyecto "$entradas" "$cmd")"; then
-    fallidos=$((fallidos+1)); detalle_fail="${detalle_fail}  · $nombre (entrada de huella sin archivos en disco: no se puede fingerprint ni cachear)"$'\n'
-    continue
-  fi
-  marca="$CACHE_DIR/$REPO_ID/$nombre/$llave"
-  if [ "$COMPLETA" = 0 ] && [ "${toca:-0}" != 1 ] && [ -f "$marca" ]; then
-    omitidos=$((omitidos+1)); detalle_omit="${detalle_omit}  · $nombre (ya en verde, sin cambios)"$'\n'
-    continue
-  fi
-  etiqueta=""; [ "${toca:-0}" = 1 ] && etiqueta=" (toca entorno)"
-  echo "[correr-pruebas] corriendo: $nombre$etiqueta" >&2
-  if ( eval "$cmd" ) </dev/null; then   # sin esto, un comando que lea de la entrada se come los proyectos que siguen
-    corridos=$((corridos+1))
-    # Solo se guarda marca si el verde es OMITIBLE con confianza: SDK conocido (#4) y NO toca entorno.
-    if [ -n "$SDK" ] && [ "${toca:-0}" != 1 ]; then mkdir -p "$(dirname "$marca")" && : > "$marca"; fi
+  awk -F'\t' -v p="$nombre" '$1 == p' "$T/plan" > "$T/suyas"; n="$(grep -c . "$T/suyas")"; awk -F'\t' '$4 != ""' "$T/suyas" > "$T/corre"; m="$(grep -c . "$T/corre")"
+  if grep -q "$(printf '\t')MUERTA\$" "$T/suyas"; then
+    fallidas=$((fallidas+n)); det_fail="$det_fail  · $nombre (entrada de huella sin archivos en disco: no se puede fingerprint ni cachear)"$'\n'; continue; fi
+  if [ "$m" = 0 ]; then omitidas=$((omitidas+n)); continue; fi
+  export FALLARON="$T/fallaron"; : > "$FALLARON"
+  if [ "$MODO" != trabajar ] || [ "$m" = "$n" ]; then
+    echo "[correr-pruebas] corriendo: $nombre completo ($(cut -f4 "$T/corre" | sort | uniq -c | sort -rn | awk '{ c = $1; $1 = ""; printf "%s%s:%s", (NR > 1 ? "; " : ""), c, $0 }'))" >&2
+    cp "$T/suyas" "$T/corre"; m=$n; ( eval "$cmd" ) </dev/null; rc=$?
   else
-    fallidos=$((fallidos+1)); detalle_fail="${detalle_fail}  · $nombre"$'\n'
+    echo "[correr-pruebas] corriendo: $m de $n de $nombre" >&2; awk -F'\t' '{ print "  · " $2 " (" $4 ")" }' "$T/corre" >&2
+    us=(); while IFS= read -r l; do us+=("$l"); done < <(cut -f2 "$T/corre"); ( adaptador_correr "${us[@]}" ) </dev/null; rc=$?
+    omitidas=$((omitidas+n-m))
   fi
-done <<EOF
-$PROYECTOS
-EOF
+  corridas=$((corridas+m)); [ -z "$(cut -f2 "$T/corre" | grep -vxF -f - "$FALLARON")" ] || : > "$FALLARON"
+  while IFS=$'\037' read -r unidad llave; do      # no tabulador: read junta los vacíos
+    if [ "$rc" = 0 ]; then verde "$llave"
+    elif [ -s "$FALLARON" ] && ! grep -qxF -e "$unidad" "$FALLARON"; then verde "$llave"
+    else fallidas=$((fallidas+1)); det_fail="$det_fail  · $nombre${unidad:+: $unidad}"$'\n'; fi
+  done < <(awk -F'\t' '{ printf "%s\037%s\n", $2, $3 }' "$T/corre")
+done 4< "$T/proyectos"
 
 {
-  echo "[correr-pruebas] $corridos corridos · $omitidos omitidos (ya en verde) · $fallidos fallidos  [$REPO_ID · $OS · SDK:${SDK:-desconocido}]"
-  [ "$omitidos" -gt 0 ] && { echo "Omitidos (huella sin cambios; NUNCA se omiten los que tocan el entorno ni con --completa):"; printf '%s' "$detalle_omit"; }
-  [ "$fallidos" -gt 0 ] && { echo "FALLIDOS:"; printf '%s' "$detalle_fail"; }
-  [ -z "$SDK" ] && echo "(SDK desconocido: no se guardó ninguna marca de verde — ante la duda, se corre)"
+  echo "[correr-pruebas] $corridas corridos · $omitidas omitidos · $fallidas fallidos  [$REPO_ID · $OS · ${SDK:-herramientas sin versión conocida}]"
+  [ "$omitidas" = 0 ] || echo "Omitidos: ya pasaron aquí con esta misma versión de la prueba y de todo lo que usa. --completa los corre."
+  [ "$fallidas" = 0 ] || { echo "FALLIDOS:"; printf '%s' "$det_fail"; }
+  [ -n "$SDK" ] || echo "(sin la versión de las herramientas no se guarda ningún verde: la próxima vez corre todo)"
 } >&2
-[ "$fallidos" -eq 0 ]
+[ "$fallidas" -eq 0 ]

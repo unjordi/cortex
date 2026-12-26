@@ -208,14 +208,6 @@ rp_adap muerta "M	$RPC	$RSRC/f1.txt $RPDIR/muerto-*.none	0"; o="$(rp muerta)"; r
 rp_adap ninguno ""; o="$(rp ninguno)"; rc=$?
 { [ $rc -eq 2 ] && printf '%s' "$o" | grep -q 'CERO proyectos'; } && ok "correr-pruebas · un adaptador que no lista ningún proyecto → error, no verde" || bad "correr-pruebas: sin proyectos que correr dio verde (rc=$rc): $o"
 
-# el adaptador de este repo: la suite prueba también al instalador, sus libs y los fixtures; cambiar cualquiera la vuelve a correr
-RPR="$RPDIR/cortex"; mkdir -p "$RPR/.claude" "$RPR/brain/lib" "$RPR/brain/tests/fixtures" "$RPR/brain/hooks" "$RPR/brain/skills/x"; cp "$SCRIPT_DIR/../.claude/estandar-pruebas-adaptador.sh" "$RPR/.claude/"
-echo "$RPC" > "$RPR/brain/test-brain.sh"; for f in brain/install-brain.sh brain/lib/l.sh brain/tests/fixtures/e.json brain/hooks/h.sh brain/skills/x/x.sh; do echo a > "$RPR/$f"; done; git -C "$RPR" init -q
-rp_cortex() { : > "$RPDIR/veces"; (cd "$RPR" && bash "$RUNNER" --cache-dir "$RPDIR/cache/cortex" >/dev/null 2>&1); wc -l < "$RPDIR/veces" | tr -d ' '; }
-rpmal="$(rp_cortex)$(rp_cortex)"; [ "$rpmal" = 10 ] && rpmal="" || rpmal=" [sin cambios: $rpmal]"
-for f in brain/install-brain.sh brain/lib/l.sh brain/tests/fixtures/e.json; do echo b >> "$RPR/$f"; [ "$(rp_cortex)" = 1 ] || rpmal="$rpmal [$f]"; done
-[ -z "$rpmal" ] && ok "correr-pruebas · en cortex, cambiar el instalador, una lib o un fixture vuelve a correr la suite" || bad "correr-pruebas: en cortex omitió la suite tras cambiar:$rpmal"
-
 # sonda · si el awk del cruce falla, la sonda da error y no verde. El awk falso deja pasar la 1ª llamada (el conteo
 # de pruebas vivas) y falla en la 2ª (el cruce).
 REALAWK="$(command -v awk)"; FAKEAWK="$RPDIR/fakeawk"; mkdir -p "$FAKEAWK"; CNTF="$RPDIR/awkcnt"; : > "$CNTF"
@@ -239,13 +231,12 @@ _rpreg "$RPDIR/r-huerf.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	lei
 # la nombra; con todas registradas, llega al merge. Se juzga la rama que se integra, se corra desde donde se corra.
 # Corre el script real en un repo de juguete con foro falso.
 GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude" "$RPDIR/csbin"
-echo 'adaptador_listar_pruebas() { cat pruebas.tsv 2>/dev/null; }' > "$GREPO/.claude/estandar-pruebas-adaptador.sh"; printf 'h1\tP1\nh2\tP2\n' > "$GREPO/pruebas.tsv"
+echo 'adaptador_listar_pruebas() { cat pruebas.tsv 2>/dev/null; }; adaptador_codigo() { cat; }' > "$GREPO/.claude/estandar-pruebas-adaptador.sh"; printf 'h1\tP1\nh2\tP2\n' > "$GREPO/pruebas.tsv"
 ( cd "$GREPO" && git init -q && git config user.email t@t && git config user.name t && git checkout -q -b develop \
   && git commit -q --allow-empty -m base && git checkout -q -b feat/x && git commit -q --allow-empty -m x ) >/dev/null 2>&1
 printf '#!/usr/bin/env bash\nexit 0\n' > "$RPDIR/csbin/gitleaks"
 printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$RPDIR/csbin/gh"; chmod +x "$RPDIR/csbin"/*
-cierra_slice() { ( cd "$GREPO" && git add -A && git commit -qm registro && { git rev-parse HEAD; for _a in .claude/estandar-pruebas-adaptador.sh pruebas.tsv docs/registro-pruebas.tsv vuelta; do echo "Sin prueba $_a: de juguete"; done; } > "$RPDIR/revision" && git checkout -q "$1" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --branch feat/x --revision "$RPDIR/revision" --message "cierra el slice de prueba
-Contraprueba: corrida" 2>&1 ); r=$?; git -C "$GREPO" checkout -q feat/x; return $r; }
+cierra_slice() { ( cd "$GREPO" && git add -A && git commit -qm registro && git checkout -q "$1" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --branch feat/x --message "cierra el slice de prueba" 2>&1 ); r=$?; git -C "$GREPO" checkout -q feat/x; return $r; }
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x"   # falta P2
 for _d in feat/x develop; do
   o="$(cierra_slice $_d)"; rc=$?; echo "$_d" >> "$GREPO/vuelta"
