@@ -172,7 +172,7 @@ Reclutar un agente cuesta según su nivel (**gratis** local · **incluido** dent
 
 **Diagramas / visual**
 - **`diagramar`** — diagrama según su DESTINO: `.dot`→`dot2yed`→yEd (editar a mano) · Mermaid en `.md` versionado (verse en GitHub). Un diagrama entregable nunca queda como widget efímero.
-- **`estandar-pruebas`** — el estándar único de pruebas de todos los proyectos (qué prueba en verde debió cachar un bug, la pieza y su unión, el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro por repo, revisión semántica de CADA ítem, pasada de limpieza en cerrar-slice y al cierre de épica); mecanismo `cerrar-slice/contraprueba.sh`.
+- **`estandar-pruebas`** — el estándar único de pruebas de todos los proyectos (qué prueba en verde debió cachar un bug, la pieza y su unión, el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro por repo, revisión semántica de CADA ítem, pasada de limpieza en cerrar-slice y al cierre de épica); mecanismo: `sonda-registro.sh` (el registro, y el código sin prueba), `correr-pruebas.sh` (corre lo que cambió) y el gate de `cerrar-slice`.
 - **`zoom-screenshot`** — leer/transcribir capturas cuyo texto fino es ilegible entero: recorta y amplía regiones con ffmpeg antes de leer.
 
 ## 📚 Conocimiento de desarrollo de este repo (widget + brain)

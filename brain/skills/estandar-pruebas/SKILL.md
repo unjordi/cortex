@@ -298,17 +298,23 @@ permiso para "corregir lo demás".
 ## ⚙️ 7 · El mecanismo del repo
 - **Doc de pruebas del repo:** su comando de batería, sus casos reales y su revisión automática, que busca al
   menos R1 y R2. Esa revisión caza poco: no sustituye la lectura.
-- **Registro de auditoría:** versionado, un renglón por prueba con su huella, los números que pasó (Q, R, E), el
-  veredicto y si se corrió o se leyó.
-  - Si la prueba cambia, su renglón vence. Si el estándar crece, solo se aplica el punto nuevo; los números no
-    se reutilizan.
-- **La sonda** (`sonda-registro.sh`) corre **siempre junto con la batería** con `--informar`: dice qué falta por
-  auditar, sin frenar.
-  - Con `--frenar`, la usa `cerrar-slice` en los repos que ya adoptaron el registro: no cierra si falta el
-    renglón de cualquier prueba. Adoptarlo es su propia tanda.
-- **Lista "ya corrió en verde"** (`correr-pruebas.sh`): fuera de git, una por máquina y la del CI.
-  - Omite lo que no cambió y dice cuánto omitió y por qué. Ante la duda, corre.
-  - Nunca omite lo que toca el entorno ni la batería completa al cerrar una épica o antes de un release.
+- **Registro de auditoría** (`docs/registro-pruebas.tsv`): versionado, un renglón por prueba.
+  - *La máquina* (`sonda-registro.sh --llenar`) pone la prueba y su huella, si se corrió o solo se leyó, y en qué sección o clase corre. Los
+    archivos van una sola vez por sección, en su renglón `UNIDAD`. Para saberlos la corre en un contenedor y mira: lo que ejecuta, o lee sin
+    ser programa, lo **defiende**; lo que solo lee o copia (`~`) la vuelve a correr si cambia, y nada más.
+  - *Quien audita* pone los números que pasó (Q, R, E), el veredicto y el caso de uso en una línea.
+  - Si la prueba cambia, su renglón vence. Si el estándar crece, solo se aplica el punto nuevo; los números no se reutilizan.
+  - Al adoptarlo en un repo que ya existe, la máquina llena su parte de una vez y la auditoría avanza poco a poco, sin que lo viejo frene.
+- **La sonda** (`sonda-registro.sh`) corre **siempre junto con la batería** con `--informar`: dice qué falta por auditar, sin frenar.
+  - `cerrar-slice` la usa para detenerse si a una prueba nueva o cambiada le falta su renglón, o si el cambio toca código que ninguna prueba
+    defiende. Con `--sin-prueba` lista ese código; con `--frenar` exige el renglón de todas.
+- **Un solo script para correr pruebas** (`correr-pruebas.sh`), igual en local y en CI. Al trabajar corre las que usan algo que cambió; con
+  `--integrar`, completos los proyectos donde cambió algo; con `--completa`, todo.
+  - Omite lo que ya pasó en esa máquina con la misma versión de la prueba y de lo que usa, y dice cuánto omitió y por qué. Los verdes viven
+    fuera de git.
+  - Ante la duda, corre. Nunca omite lo que depende de algo externo ni la batería completa al cerrar una épica o antes de un release.
+- **El adaptador** (`.claude/estandar-pruebas-adaptador.sh`) le dice a los dos qué pruebas hay, en qué proyecto, qué es lo más chico que corre
+  solo y cómo mirar qué usa. En .NET se copia `adaptador-dotnet.sh`.
 - **Nada falla en silencio.** Lo que se descarta o degrada (filas, claves inválidas, reintentos) deja un
   contador y un interruptor para provocarlo; las pruebas fallan si no está en 0.
 - **La batería distingue "terminé" de "me morí"** con un centinela. Quien la espera busca la línea de resultado;

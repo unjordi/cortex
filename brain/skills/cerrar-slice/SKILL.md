@@ -39,25 +39,18 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
      ve el usuario o un modelo; si su contraprueba falla contra el código viejo; si su revisión semántica (abajo)
      existe y el cierre se relata **sin matices**. Veredicto: *sostiene* (repetido, con comando y salida) ·
      *reabierto* (vuelve a ⬜ con lo que le falta) · *sin evidencia*.
-  2. **Audita cada prueba nueva o tocada** (`estandar-pruebas` §5). Para cada prueba nueva, **cita su rojo
-     contra la base** con `contraprueba.sh --base origin/<base> --cmd '<comando de pruebas>' -- <archivos de prueba nuevos>`
-     (junto a este SKILL.md): monta la base en un worktree temporal, le pone encima las pruebas nuevas y exige
-     que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba, salvo que sea la
-     dirección contraria: entonces la revisión lo dice en una línea `No cae contra la base: <prueba> — <por qué>`.
-     La cita va en el mensaje del squash, una línea `Contraprueba: <archivo> — FAIL en <aserto> contra develop`
-     por prueba: `cerrar-slice.sh` no integra un slice que agrega pruebas sin esa línea. Veredicto por prueba:
-     *conservar · arreglar · nueva · retirar*. Cada auditoría deja su **fila en el registro de pruebas del repo**
-     (huella · IDs Q/R/E aplicados y pasados · veredicto · leído/corrido, §7): la **sonda** del registro frena el
-     cierre mientras quede CUALQUIER prueba del repo sin su fila (todo desde el primer día), diciendo cuántas y
-     cuáles, y mientras quede una falla del código destapada por la auditoría sin resolver (fila `HUECO`). Y el **paso final de §5**: lista los recorridos del
-     caso de uso que toca el slice y marca el que no tenga ninguna prueba que lo defienda (ese hueco no lo
-     encuentra auditar prueba por prueba).
+  2. **Audita cada prueba nueva o tocada** (`estandar-pruebas` §5), una por una, y deja su **renglón en el registro del repo** (§7):
+     `sonda-registro.sh --llenar --desde origin/develop` pone la parte de la máquina (huella, qué archivos usa, si se corrió) y tú los
+     números que pasó, el caso de uso en una línea y el veredicto: *conservar · arreglada · retirada*. Para verla fallar contra el código
+     anterior está `contraprueba.sh --base origin/<base> --cmd '<comando de pruebas>' -- <archivos de prueba>`: es una herramienta, nadie
+     pide su cita. Y el **paso final de §5**: lista los recorridos del caso de uso que toca el slice y marca el que no tenga ninguna prueba
+     que lo defienda (ese hueco no lo encuentra auditar prueba por prueba).
   3. **Revisión semántica del código tocado**, pieza por pieza: contrato y qué hace al fallar, variantes que
      ninguna prueba fija, efecto sobre lo vecino, lo que solo funciona en un entorno, comentarios que dicen lo
      vigente. Cada hallazgo con severidad y su resolución medida.
 - **Revisión semántica de CADA ítem** (dentro de la pasada, una por ítem; la de la épica completa va aparte,
-  encima, nunca en su lugar). La hace **quien revisa** (no quien construyó: el master), va escrita **junto al
-  ítem que cierra**: el archivo que pasas en `--revision` (§4), que queda como comentario del PR y el squash cita. Un verde no cierra un ítem; esto sí.
+  encima, nunca en su lugar). La hace **quien revisa** (no quien construyó: el master) y su resultado se anota junto al ítem. Un verde no
+  cierra un ítem; esto sí.
   - **Vuelve al porqué**: lee el origen del ítem y pregúntate si ese problema ya no podría repetirse. Úsalo en
     vivo sobre una copia como lo usaría quien lo pidió; si para entender la salida hay que excavar, no está
     resuelto aunque pase.
@@ -175,20 +168,16 @@ al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
 **Antes de mergear el script lanza el pipeline de la rama, una vez, y lo espera** (con `--auto-merge` no lo espera): en GitHub `ci.yml`, u otro en
 `CERRAR_SLICE_WORKFLOW`; en GitLab, el de la rama. Si la rama no lo trae o no acepta corrida manual, no lanza nada y lo dice.
 
-**Un PR que toca algo más que `.md` entra solo con su revisión escrita, traiga pruebas o no:** `--revision <archivo>`, lo que escribió quien revisa al
-seguir `estandar-pruebas` §6 y §5. Un PR donde todos los archivos son `.md` no la pide. El archivo nombra el commit que se integra (7 o más caracteres de
-la cabeza del PR, p. ej. "Revisado en a1b2c3d4"): si no lo trae, está vacío o al PR le entraron commits después, el script se detiene y dice cuál espera;
-si entra uno mientras corre el CI, el foro no integra, tampoco en un PR de pura documentación. Fuera de eso no lo evalúa: lo publica como comentario del PR, con su marca, y el squash lleva la
-liga. **Si el PR cambia código y no
-agrega ni cambia ninguna prueba,** la revisión explica cada archivo que no es `.md` ni de prueba, en su línea: `Defiende <archivo>: <nombre exacto de la
-prueba>` o `Sin prueba <archivo>: <por qué>`. Falta uno, o la prueba citada no existe → se detiene y lo nombra; el motivo no se juzga. **Las pruebas que
-el PR agrega o cambia llevan su fila de auditoría en cualquier repo** (`estandar-pruebas` §7); las de antes solo se cuentan. En un repo cuyo pipeline trae el
-paso `revision-ci.sh`, el servidor también la exige (en GitHub, con el estado del commit `revision-escrita`, que publica Actions y cuya liga lleva a la
-corrida; un check con el nombre del job no sirve, porque GitHub no cuenta en un PR las corridas lanzadas a mano) y, si el PR agrega o cambia pruebas, vuelve a correrlas contra
-el código anterior (cuáles toca sale del adaptador del registro o, si el repo no lo ha adoptado, de los nombres de archivo); donde el servidor no lo
-exige, el script lo dice. No hay bandera de emergencia: en una urgencia el usuario apaga la protección de la rama, y la vuelve a poner al terminar:
-`gh api -X DELETE repos/<org>/<repo>/branches/develop/protection/required_status_checks`. Para verlo antes de publicar:
-`bash <ruta>/revision-ci.sh --rama <rama> --revision <archivo>`.
+**El script se detiene, antes de gastar CI, si:**
+- los commits traen un posible secreto;
+- una prueba que el PR agrega o cambia no tiene su renglón de auditoría, o le falta su caso de uso;
+- el PR toca código que ninguna prueba defiende. Lo nombra; se resuelve escribiendo la prueba, no explicándolo. No cuentan los `.md` ni lo
+  que no tiene nada que ejecutar (iconos, configuración, interfaces): la lista vive en `estandar-pruebas/que-detiene.sh`;
+- queda una falla del código destapada por una auditoría sin resolver (renglón `HUECO`).
+
+Las pruebas de antes sin auditar se cuentan y no frenan; el código viejo sin prueba frena cuando un PR lo toca. En un repo sin adaptador, un PR
+que trae pruebas se detiene y dice cómo ponerlo; de uno que solo trae código, avisa que no puede saber si tiene quien lo defienda. Si entra un
+commit mientras corre el CI, el foro no integra: solo entra lo que se comprobó.
 
 **El comando de merge lo arma el script `cerrar-slice.sh`** (junto a este SKILL.md) — es la fuente única de
 la receta, para que no driftee copiada en el markdown. Tú te encargas del
@@ -203,8 +192,7 @@ git push -u origin feat/<tema>
 #   bash <ruta>/cerrar-slice.sh --abrir --branch feat/<tema> --repo <slug LITERAL>
 
 # … arma el resumen curado en resumen.md (ver abajo) …
-bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md --revision revision.md   # corre el CI, lo espera en verde y mergea YA
-#   (sin --revision si el PR solo toca .md)
+bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md   # corre el CI, lo espera en verde y mergea YA
 #   (autodetecta glab/gh; --dry-run para revisar el comando primero; --repo <slug LITERAL> para integrar otro repo: necesita su clon en
 #   una carpeta vecina, y si no lo hay se detiene, también con pura documentación, y da la orden para clonarlo, con la dirección que dice el foro)
 
