@@ -25,7 +25,7 @@ adaptador_rastrear() { bash brain/tests/rastrear.sh "$@"; }
 adaptador_correr() { local u; for u in "$@"; do set -- "$@" "brain/tests/secciones/$u.sh"; shift; done; bash "$_TB" "$@"; }
 
 # De las rutas que lee, las que son producto y no pruebas.
-adaptador_codigo() { grep -vE '^(brain/tests/|brain/test-brain\.sh$|src/pruebas/|windows/pruebas/|macos/pruebas/|\.claude/estandar-pruebas-adaptador\.sh$)' || true; }
+adaptador_codigo() { grep -vE '^(brain/tests/|brain/test-brain\.sh$|src/pruebas/|windows/pruebas/|macos/pruebas/)' || true; }
 
 _cortex_pruebas() {
   local f u; find brain/tests/secciones -name '*.sh' -type f | LC_ALL=C sort | while IFS= read -r f; do
