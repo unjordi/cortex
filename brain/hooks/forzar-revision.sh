@@ -58,16 +58,14 @@ case "$tam" in ''|*[!0-9]*) dice "no pude medir el registro de la sesión; no fr
 # Estado por sesión y no por carpeta, porque una sesión cambia de worktree:
 #   {hasta, cola (huella de los últimos bytes leídos), de: {"#12": {q: "yo"|"otro", t: última mención}}, pend: {id, via, van}}
 EST="$DIR/${sid:-$(basename "$tp" .jsonl)}.json"
-mkdir -p "$DIR" 2>/dev/null; find "$DIR" -mindepth 1 -mtime +14 ! -name 'apagado*' -delete 2>/dev/null
+mkdir -p "$DIR" 2>/dev/null; find "$DIR" -mindepth 1 -mtime +14 ! -name 'apagado*' ! -name "${EST##*/}.candado" -delete 2>/dev/null
 [ -w "$DIR" ] || dice "no puedo guardar cuántas veces he frenado; no freno"        # sin cuenta no habría tope
-# Dos eventos de la misma sesión pueden correr casi juntos: el segundo espera a que el primero guarde.
-n=0
-until mkdir "$EST.candado" 2>/dev/null; do
-  if [ -n "$(find "$EST.candado" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$EST.candado" 2>/dev/null; continue; fi   # de uno que murió a medias
-  n=$((n + 1)); [ "$n" -le 50 ] || dice "otro evento de esta sesión sigue leyendo el registro; no freno"
-  sleep 0.1
-done
-trap 'rmdir "$EST.candado" 2>/dev/null' EXIT
+# Dos eventos de la misma sesión pueden correr casi juntos: el segundo espera a que el primero termine. El candado es del sistema, sobre el
+# descriptor 9 de este proceso: se suelta solo al terminar, también si lo matan, así que nunca queda uno abandonado.
+command -v perl >/dev/null 2>&1 || dice "falta perl y no puedo cuidar que dos eventos no se pisen la cuenta; no freno"
+{ exec 9>"$EST.candado"; } 2>/dev/null
+perl -MFcntl=:flock -e 'open(my $f, ">&=", 9) or exit 2; $SIG{ALRM} = sub { exit 1 }; alarm $ARGV[0]; flock($f, LOCK_EX) or exit 2' 10 2>/dev/null
+case $? in 0) ;; 1) dice "otro evento de esta sesión sigue leyendo el registro; no freno" ;; *) dice "no pude tomar el candado de la sesión; no freno" ;; esac
 jq -e 'type == "object" and (.hasta | type == "number")' "$EST" >/dev/null 2>&1 || rm -f "$EST" 2>/dev/null
 guarda() { printf '%s\n' "$1" > "$EST.tmp" 2>/dev/null && mv "$EST.tmp" "$EST" 2>/dev/null; } 2>/dev/null
 tipo_de() { case "$1" in ''|*[!A-Za-z0-9_-]*) return ;; esac; jq -r '.agentType // empty' "${tp%.jsonl}/subagents/agent-$1.meta.json" 2>/dev/null; }

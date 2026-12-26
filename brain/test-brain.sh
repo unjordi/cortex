@@ -5527,10 +5527,10 @@ jq -c --argjson t "$_viejos" '.de = ([range(5000) | {key: "#\(.)", value: {q: "y
 { [ "$_a" -gt 100000 ] && [ "$_b" -lt 1000 ] && grep -q '#12' "$_e"; } && ok "fr: al guardar, el estado suelta lo vencido y conserva lo de hoy" || bad "fr: el estado de la sesión crece sin límite, o perdió lo reciente; tenía $_a bytes, quedó en $_b"
 
 # El estado se borra a los 14 días sin usarse; el de una sesión que sigue corriendo, no. El PR #77 solo consta en el estado: si se borrara,
-# la respuesta frenaría.
+# la respuesta frenaría. Su candado tampoco, aunque lleve semanas sin tocarse: si otro evento lo tiene tomado, borrarlo dejaría entrar a dos.
 fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$(find "$FRH/cfg" -name '*.json')"; jq -c '.de["#77"] = {q: "yo", t: now}' "$_e" > "$_e.x" && mv "$_e.x" "$_e"
-cp "$_e" "${_e%/*}/vieja.json"; touch -t 202001010000 "${_e%/*}/vieja.json"; _a="$(ls "${_e%/*}" | grep -c .)"; fr_llega master-turno '.origin.body="PR #77 revisado"'; o1="$(fr_hook stop)"; r="$(ls "${_e%/*}")"
-{ [ "$_a" = 2 ] && [ "$r" = "${_e##*/}" ] && [ -z "$o1" ]; } && ok "fr: se borra el estado de las sesiones que ya no corren y se queda el de la viva" || bad "fr: se acumulan estados viejos, o borró el de la sesión viva; había $_a, quedan: $r; got: $o1"
+cp "$_e" "${_e%/*}/vieja.json"; : > "${_e%/*}/vieja.json.candado"; ln "$_e.candado" "$FRH/mismo"; touch -t 202001010000 "${_e%/*}"/vieja.json* "$_e.candado"; _a="$(ls "${_e%/*}" | grep -c .)"; fr_llega master-turno '.origin.body="PR #77 revisado"'; o1="$(fr_hook stop)"; r="$(ls "${_e%/*}" | tr '\n' ' ')$([ "$_e.candado" -ef "$FRH/mismo" ] || echo "otro candado")"
+{ [ "$_a" = 4 ] && [ "$r" = "${_e##*/} ${_e##*/}.candado " ] && [ -z "$o1" ]; } && ok "fr: se borra el estado de las sesiones que ya no corren y se queda el de la viva" || bad "fr: se acumulan estados viejos, o borró el de la sesión viva; había $_a, quedan: $r; got: $o1"
 
 # El registro cambió por debajo (la sesión se mudó de carpeta o de máquina), a uno más chico o a otro más grande: vuelve a empezar y lo dice.
 r=""; for _n in 1 60; do
@@ -5538,10 +5538,34 @@ r=""; for _n in 1 60; do
 done
 [ "$r" = "avisa frena avisa frena " ] && ok "fr: con otro registro debajo vuelve a empezar, lo dice y no olvida qué PR eran suyos" || bad "fr: leyó desde un punto que no existe, calló o frenó a ciegas; got: $r"
 
-# Dos fines de turno casi juntos no se pisan la cuenta, y el candado de uno que murió a medias no la detiene.
-fr_nueva; fr_llega master-turno; mkdir -p "$FRH/cfg/state/forzar-revision"; _k="$FRH/cfg/state/forzar-revision"; fr_hook stop >/dev/null; _c="$(ls "$_k")"; rm "$_k/$_c"; mkdir "$_k/$_c.candado"; touch -t "$(date -v-5M +%Y%m%d%H%M 2>/dev/null || date -d '5 minutes ago' +%Y%m%d%H%M)" "$_k/$_c.candado"
-fr_hook stop '.stop_hook_active=true' > "$FRH/a" & fr_hook stop '.stop_hook_active=true' > "$FRH/b" & wait; r="$(grep -ho 'freno [0-9] de 3' "$FRH/a" "$FRH/b" | sort | tr '\n' ' ')$(fr_dice "$(fr_hook stop '.stop_hook_active=true')") $(fr_dice "$(fr_hook stop '.stop_hook_active=true')") $(ls "$_k")"
-[ "$r" = "freno 1 de 3 freno 2 de 3 frena avisa $_c" ] && ok "fr: dos eventos a la vez cuentan dos frenos, y un candado abandonado no estorba" || bad "fr: dos eventos se pisaron la cuenta, o un candado viejo dejó trabado el freno; got: $r"
+# Dos fines de turno a la vez no se pisan la cuenta. El cruce se provoca siempre: el primero se detiene al leer el registro, ya adentro, hasta que
+# el segundo también entre a leer; si el segundo espera su turno, como debe, el primero sigue solo al medio segundo.
+mkdir -p "$FRH/lento"; cat > "$FRH/lento/tail" <<'STUB'
+#!/bin/bash
+n=0; : > "$CRUCE.$QUIEN"
+[ "$QUIEN" != a ] || until [ -e "$CRUCE.b" ] || [ $((n += 1)) -gt 50 ]; do sleep 0.01; done
+exec /usr/bin/tail "$@"
+STUB
+chmod +x "$FRH/lento/tail"; export CRUCE="$FRH/cruce"; fr_freno() { grep -ho 'freno [0-9]* de [0-9]*' "$@" | sort -k2n | tr '\n' ' '; }
+fr_nueva; fr_llega master-turno; rm -f "$CRUCE".*
+QUIEN=a PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/a" & until [ -e "$CRUCE.a" ]; do sleep 0.01; done; QUIEN=b PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/b"; wait
+r="$(fr_freno "$FRH/a" "$FRH/b")"; [ "$r" = "freno 1 de 3 freno 2 de 3 " ] && ok "fr: dos eventos a la vez cuentan dos frenos" || bad "fr: dos eventos se pisaron la cuenta; got: $r"
+
+# Con muchos a la vez, como cuando llegan varios mensajes juntos, cada uno cuenta.
+fr_nueva; fr_llega master-turno; rm -f "$FRH"/m*; for _i in 1 2 3 4 5 6 7 8; do FORZAR_REVISION_MAX_FRENOS=20 fr_hook stop '.stop_hook_active=true' > "$FRH/m$_i" & done; wait
+r="$(fr_freno "$FRH"/m*)"; [ "$r" = "$(printf 'freno %s de 20 ' 1 2 3 4 5 6 7 8)" ] && ok "fr: ocho eventos a la vez cuentan ocho frenos" || bad "fr: con muchos a la vez se perdieron frenos; got: $r"
+
+# A uno lo matan a media lectura, con el candado tomado: el siguiente entra sin esperar y cuenta.
+fr_nueva; fr_llega master-turno; rm -f "$CRUCE".*; jq -c --arg t "$FRT" '.transcript_path=$t' "$EVENTOS/stop.json" > "$FRH/evento"
+QUIEN=a PATH="$FRH/lento:$PATH" CLAUDE_CONFIG_DIR="$FRH/cfg" bash "$HOOKS/forzar-revision.sh" < "$FRH/evento" > "$FRH/a" 2>/dev/null & _p=$!; until [ -e "$CRUCE.a" ]; do sleep 0.01; done; { kill -9 $_p; wait $_p; } 2>/dev/null
+r="[$(cat "$FRH/a")] $(fr_freno <(fr_hook stop))"; [ "$r" = "[] freno 1 de 3 " ] && ok "fr: si a uno lo matan a medias, el siguiente frena como si nada" || bad "fr: el que murió a medias dejó trabado al siguiente; got: $r"
+
+# Si otro no suelta el candado, o no hay con qué tomarlo, no frena y dice cuál de las tres cosas pasó. (El plazo de espera se acorta a un segundo.)
+mkdir -p "$FRH/corto" "$FRH/roto" "$FRH/sinperl"; printf '#!/bin/bash\nexec "%s" "${@:1:$#-1}" 1\n' "$(command -v perl)" > "$FRH/corto/perl"; printf '#!/bin/bash\nexit 2\n' > "$FRH/roto/perl"; chmod +x "$FRH"/*/perl
+for _t in bash jq cat tr stat find mkdir basename; do ln -s "$(command -v $_t)" "$FRH/sinperl/$_t"; done
+fr_nueva; fr_llega master-turno; fr_hook stop >/dev/null; _k="$FRH/cfg/state/forzar-revision/$FRS.json.candado"
+r="$( { exec 9>"$_k"; perl -MFcntl=:flock -e 'open(my $f, ">&=", 9); flock($f, LOCK_EX)'; PATH="$FRH/corto:$PATH" fr_hook stop 9>&-; } | jq -r .systemMessage)|$(PATH="$FRH/roto:$PATH" fr_hook stop | jq -r .systemMessage)|$(jq -c --arg t "$FRT" '.transcript_path=$t' "$EVENTOS/stop.json" | PATH="$FRH/sinperl" CLAUDE_CONFIG_DIR="$FRH/cfg" "$BASH" "$HOOKS/forzar-revision.sh" | jq -r .systemMessage)"
+case "$r" in *"otro evento"*"no freno"*"|"*"no pude tomar"*"no freno"*"|"*"falta perl"*"no freno"*) ok "fr: con el candado ocupado, sin poder tomarlo o sin perl, no frena y dice cuál de las tres fue" ;; *) bad "fr: sin candado frenó a ciegas o no dijo por qué; got: $r" ;; esac
 
 # Compactar no perdona la entrega que ya se había visto; la que ya se revisó, o la de antes de que el freno empezara a leer la sesión, no vuelve.
 fr_nueva; fr_llega master-turno; r="$(fr_dice "$(fr_hook stop)")"; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"; fr_llega skill-estandar; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"
