@@ -38,6 +38,7 @@ public sealed class BrainState
     {
         "proteger-arbol",
         "proteger-fuente-cerebro",
+        "leer-antes-de-editar",
         "forzar-checkpoint",
         "forzar-revision",
         "fondo-por-tiempo",

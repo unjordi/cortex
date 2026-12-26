@@ -54,6 +54,7 @@ struct BrainState {
     static let knownGlobalHooks: Set<String> = [
         "proteger-arbol",
         "proteger-fuente-cerebro",
+        "leer-antes-de-editar",
         "forzar-checkpoint",
         "forzar-revision",
         "fondo-por-tiempo",

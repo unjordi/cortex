@@ -48,6 +48,7 @@ analizar-comando-git     global  lib
 
 proteger-arbol           global  hook
 proteger-fuente-cerebro  global  hook
+leer-antes-de-editar     global  hook
 limite-gasto             global  hook
 rehidratar-hilo          global  hook
 aviso-contexto           global  hook

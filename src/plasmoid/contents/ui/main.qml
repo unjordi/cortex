@@ -1126,6 +1126,9 @@ PlasmoidItem {
                 { emoji: "🧬", name: "proteger-fuente-cerebro",   desc: "editas la copia INSTALADA del cerebro (regenerable) → aviso",
                   event: "PreToolUse · Edit/Write/MultiEdit",
                   detail: "Al editar una skill/hook bajo ~/.claude/skills|hooks que TIENE fuente en el clon canónico (brain/skills|hooks), avisa —no bloquea— que esa copia es REGENERABLE: el próximo install-brain la sobrescribe y la edición muere sin rastro. Redirige a editar la FUENTE y propagar con install-brain/sincronizar. Si no hay fuente (skill/hook puramente local), calla. Corre verificar-cerebro para el drift completo instalada-vs-fuente." },
+                { emoji: "📖", name: "leer-antes-de-editar",     desc: "editas el archivo de trato sin haberlo leído completo → bloquea",
+                  event: "PreToolUse · Edit/Write/MultiEdit",
+                  detail: "No deja editar como-trabajar-con-<user>.md si no se leyó completo desde el último /compact: varias sesiones lo editan, y una edición a ciegas borra lo de otra. Qué archivos cuida: LEER_ANTES_DE_EDITAR." },
                 { emoji: "🚧", name: "no-bypass-deploy",         desc: "corres el instalador/deploy a mano en vez de la herramienta oficial → aviso",
                   event: "PreToolUse · Bash",
                   detail: "Avisa —no bloquea— cuando se corre a mano el instalador/deploy de un proyecto en vez de su herramienta oficial: el cerebro/widget se actualiza con el WIDGET (updater ⬆), nunca con install-brain.sh a pelo; generalizado a cualquier install/deploy (deploy.sh, make deploy…). Correr el script crudo se salta backup/atomicidad/sello-de-versión/re-cableado. NO dispara en --dry-run/--help ni en CI ni sobre una mención entrecomillada; fail-safe." }
@@ -1266,7 +1269,7 @@ PlasmoidItem {
 
     // Catálogo conocido (mismos conjuntos que BrainState.knownGlobalHooks / knownRepoHooks del Swift).
     // DEBE coincidir con brain/hooks/MANIFEST; lo verifica el drift-check del widget (test-brain.sh).
-    readonly property var brainGlobalHooks: ["proteger-arbol","proteger-fuente-cerebro","forzar-checkpoint","forzar-revision","fondo-por-tiempo","limite-gasto","delegacion-gate","delegacion-registrar","rehidratar-hilo","aviso-contexto","aviso-drift-cerebro","exportar-sesion-master","checkpoint-mecanico","barrer-ramas","entorno-maquina-guard","no-bypass-deploy","sesion-inicio","recordar-cosechar"]
+    readonly property var brainGlobalHooks: ["proteger-arbol","proteger-fuente-cerebro","leer-antes-de-editar","forzar-checkpoint","forzar-revision","fondo-por-tiempo","limite-gasto","delegacion-gate","delegacion-registrar","rehidratar-hilo","aviso-contexto","aviso-drift-cerebro","exportar-sesion-master","checkpoint-mecanico","barrer-ramas","entorno-maquina-guard","no-bypass-deploy","sesion-inicio","recordar-cosechar"]
     readonly property var brainRepoHooks:   []
     // Los 4 rótulos de NORMA (pseudo-piezas, gobernados por hasNorms). NO viven en el MANIFEST ni se
     // retiran como skills/hooks → enumerarlos es legítimo (no es la lista drift-prone).

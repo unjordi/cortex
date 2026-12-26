@@ -374,7 +374,7 @@ register_hook() {
 ev_de() {
   case "$1" in
     entorno-maquina-guard|no-bypass-deploy|proteger-arbol) echo "PreToolUse|Bash" ;;
-    proteger-fuente-cerebro) echo "PreToolUse|Edit|Write|MultiEdit" ;;
+    proteger-fuente-cerebro|leer-antes-de-editar) echo "PreToolUse|Edit|Write|MultiEdit" ;;
     limite-gasto|delegacion-gate) echo "PreToolUse|Task|Agent" ;;   # Task|Agent: el tool se renombró Agent (antes Task); casar AMBOS o el gate nunca dispara
     delegacion-registrar) echo "PostToolUse|Task|Agent" ;;
     rehidratar-hilo|aviso-drift-cerebro|sesion-inicio) echo "SessionStart|" ;;
