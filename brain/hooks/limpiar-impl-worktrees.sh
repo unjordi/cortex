@@ -67,20 +67,33 @@ es_zombie() { bz_es_zombie "$ROOT" "$1" "$base" barrido; }  # $1 = rama · modo=
 # CLAUDE_WT_RECIEN_HORAS (24). La base remota cuenta porque bz_es_zombie también la mira: una rama salida de
 # origin/<mini> con la mini local atrás tiene commits "propios" contra la local y aun así se daba por integrada.
 # La edad cubre las bases que aquí no se resuelven (varias minis locales → la base cae a develop).
+# Una rama con puros commits vacíos (la marca con la que un agente abre su worktree) también es recién nacida, pero solo por su edad: para la
+# señal (p) una rama sin contenido está integrada en cuanto la base avanza. Vencida la edad se barre.
+_solo_commits_vacios() {  # $1=rama $2=commit donde nació → 0 si trae commits propios y ninguno toca un archivo
+  local desde
+  for desde in "$2" "$base" "$(_bz_base_remota "$ROOT" "$base")"; do   # contra las bases también: pudo ponerse al día con ellas
+    [ -n "$desde" ] && [ -n "$(git -C "$ROOT" rev-list -1 "$desde..$1" 2>/dev/null)" ] \
+      && [ -z "$(git -C "$ROOT" log --no-merges --format= --name-only "$desde..$1" 2>/dev/null | head -1)" ] && return 0
+  done
+  return 1
+}
 _worktree_recien_nacido() {  # $1=wt $2=rama → 0 si PROTEGER
-  local wt="$1" br="$2" rl nacida horas baserem
+  local wt="$1" br="$2" rl nacida horas baserem reciente=""
   # El reflog distingue al recién nacido de una rama integrada por fast-forward o merge-commit: ambas quedan
   # sin commits por delante, pero la integrada tiene entradas de TRABAJO. Reflog vacío (logging off) → no se protege.
-  rl=$(git -C "$ROOT" reflog show --date=unix --format='%gs|%gd' "$br" 2>/dev/null)
+  rl=$(git -C "$ROOT" reflog show --date=unix --format='%gs|%H|%gd' "$br" 2>/dev/null)
   [ -n "$rl" ] || return 1
-  printf '%s\n' "$rl" | grep -qE '^(commit|merge|rebase|cherry-pick|pull|am|revert)\b' && return 1
   [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || return 1
+  horas="${CLAUDE_WT_RECIEN_HORAS:-24}"; case "$horas" in ''|*[!0-9]*) horas=24 ;; esac
+  nacida=$(printf '%s\n' "$rl" | tail -1 | sed -n 's/.*@{\([0-9]*\)}$/\1/p')
+  [ -n "$nacida" ] && [ $(( $(date +%s) - nacida )) -lt $(( horas * 3600 )) ] && reciente=1
+  if printf '%s\n' "$rl" | grep -qE '^(commit|merge|rebase|cherry-pick|pull|am|revert)\b'; then
+    [ -n "$reciente" ] && _solo_commits_vacios "$br" "$(printf '%s\n' "$rl" | tail -1 | awk -F'|' '{print $(NF-1)}')"; return
+  fi
   [ "$(git -C "$ROOT" rev-list --count "$base..$br" 2>/dev/null)" = 0 ] && return 0
   baserem="$(_bz_base_remota "$ROOT" "$base")" \
     && [ "$(git -C "$ROOT" rev-list --count "$baserem..$br" 2>/dev/null)" = 0 ] && return 0
-  horas="${CLAUDE_WT_RECIEN_HORAS:-24}"; case "$horas" in ''|*[!0-9]*) horas=24 ;; esac
-  nacida=$(printf '%s\n' "$rl" | tail -1 | sed -n 's/.*@{\([0-9]*\)}$/\1/p')
-  [ -n "$nacida" ] && [ $(( $(date +%s) - nacida )) -lt $(( horas * 3600 )) ]
+  [ -n "$reciente" ]
 }
 
 # 2) PROCESO ADENTRO. _worktree_en_uso WT → 0 si hay que conservarlo; el motivo queda en $EN_USO. Mira el cwd
@@ -185,7 +198,7 @@ while IFS= read -r line; do
       fi
       if _worktree_recien_nacido "$wt" "$br"; then
         activos=$((activos+1))
-        echo "  ACTIVO (no se toca — rama sin commits propios + árbol limpio: agente recién arrancado): $wt ($br)"
+        echo "  ACTIVO (no se toca — rama sin trabajo propio + árbol limpio: agente recién arrancado): $wt ($br)"
         continue
       fi
       if es_zombie "$br"; then
