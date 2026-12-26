@@ -11,7 +11,7 @@ description: >
 # agregar-hook-cerebro — sumar un guardrail nuevo al cerebro (end-to-end)
 
 Un hook nuevo NO está "puesto" hasta que: (1) existe el `.sh`, (2) está cableado en
-`install-brain.sh` y des-cableado en `uninstall-brain.sh`, (3) tiene prueba en `test-brain.sh`,
+`install-brain.sh` y des-cableado en `uninstall-brain.sh`, (3) tiene prueba en `brain/tests/secciones/`,
 y (4) aparece en el **catálogo de la pestaña Cerebro de las 3 GUIs** (si no, el auto-reflejo no
 lo cuenta ni lo pinta). Sáltate cualquiera y queda a medias.
 
@@ -34,7 +34,9 @@ Estilo de la casa (mira `no-bypass-deploy.sh` / `entorno-maquina-guard.sh` como 
   el instalador termina con error.
 - `uninstall-brain.sh`: nada; borra y des-cablea lo que diga el `MANIFEST`.
 
-## 3. Prueba — `brain/test-brain.sh`
+## 3. Prueba — `brain/tests/secciones/<proyecto>/<nombre>.sh`
+- Un archivo por tema, dentro del proyecto que defiende esa pieza. Corre solo, con lo que da `brain/tests/arranque.sh` (`ok`, `bad`, `$FAKEHOME`,
+  `$HOOKS`…); nada de lo que deje otra sección. Para correr nada más esa: `bash brain/test-brain.sh <ruta>`.
 - `bash -n` de todos los hooks ya corre por glob (auto). Suma una prueba **funcional** del comportamiento
   (bloquea el caso malo / deja pasar el bueno / respeta el escape / ignora lo ajeno). Corre
   `bash brain/test-brain.sh` → **0 FAIL**. La CI repite `bash -n` + `jq empty` + shellcheck.

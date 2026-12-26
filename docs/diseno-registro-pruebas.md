@@ -12,7 +12,7 @@ El estándar es UNIVERSAL pero cada repo tiene un stack de pruebas distinto (bas
   `sonda-registro.sh` y `correr-pruebas.sh`. No saben de ningún stack.
 - Cada repo provee un **adaptador** pequeño (unas funciones) que enseña al genérico a (a) enumerar sus pruebas
   con su huella y (b) enumerar sus proyectos de prueba con su comando y sus entradas de huella.
-- **cortex es la implementación de referencia** (adaptador sobre `test-brain.sh`, bash). Los repos .NET
+- **cortex es la implementación de referencia** (adaptador sobre las secciones de `brain/test-brain.sh`, bash). Los repos .NET
   (plantilladotnet y los instanciados) escriben su adaptador cuando adopten — no se fuerza de golpe.
 
 ## 1 · Registro de auditoría (versionado, por repo)
@@ -74,8 +74,8 @@ primer día" del 2026-12-22, que solo valía en un repo que ya hubiera creado su
   commit de hoy; el árbol elegido puede traer debajo un commit posterior intercalado; lo escrito antes y commiteado después cuenta como nuevo.
 - **El adaptador** es lo que dice qué pruebas hay: sin él, un PR con pruebas se detiene y dice cómo ponerlo. El de .NET se copia de
   `brain/skills/estandar-pruebas/adaptador-dotnet.sh`: huella = el método con sus atributos y lo que no es prueba en su clase; lo de otro
-  archivo no la caduca. Contó lo mismo que los atributos en ocho repos de la empresa. El de cortex toma el párrafo de la prueba en
-  `brain/test-brain.sh`: lo que vive en `brain/tests/` tampoco la caduca, y `cerrar-slice` nombra esos archivos.
+  archivo no la caduca. Contó lo mismo que los atributos en ocho repos de la empresa. El de cortex toma el párrafo de la prueba en su
+  sección (`brain/tests/secciones/<proyecto>/`); mudarla de archivo no la caduca.
 - **Adoptar** un repo es auditar también lo de antes, como su propia tanda (`--frenar` lo exige; por lotes, con `--cerrar-lote`).
 
 ## Pruebas TRASLADADAS de otro repo (decisión mía — dato de claudio desde Heimdall)
