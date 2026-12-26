@@ -106,7 +106,7 @@ digraph flujos {
 
     // ── la receta del merge ──
     REC [shape=diamond, fillcolor="#2b2622", color="#d97757",
-         label="📦 cerrar-slice.sh — la receta del merge a develop\n¿base = develop, gitleaks limpio, revisión escrita de su último commit (salvo si solo toca .md) y CI en verde?\n(publica la revisión en el PR y corre el pipeline una vez)\n(--auto-merge: entra solo al pasar el CI)"];
+         label="📦 cerrar-slice.sh — la receta del merge a develop\n¿base = develop, gitleaks limpio, cada prueba nueva o cambiada con su renglón de auditoría,\nel código que toca con prueba que lo defienda, y CI en verde?\n(corre el pipeline una vez, después de lo demás)\n(--auto-merge: entra solo al pasar el CI)"];
     REC_D [color="#c0392b", penwidth=2,
            label="🔴 la receta ABORTA y dice qué falta"];
     ARMA [color="#7fb069",
