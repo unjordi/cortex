@@ -542,6 +542,9 @@ persist_env_active() {  # <clave>
 #     global-segura → el set son las 2 del export de sesiones-master. Al AGREGAR una tunable así, añádela aquí.
 for _bv in CLAUDE_SESSIONS_DRIVE CLAUDE_SESSIONS_DEBOUNCE_MIN; do persist_env_active "$_bv"; done
 
+# ── (c1d) Permisos y autoMode de esta máquina: los pone quien la usa en ~/.claude/permisos-locales.json; sin él, nada cambia ──
+if [ "$JQ_OK" = 1 ]; then . "$SCRIPT_DIR/lib/permisos-locales.sh"; aplicar_permisos_locales "$CLAUDE_DIR" || true; fi
+
 # ── (c2) Sello de VERSIÓN del cerebro instalado ──
 # El widget (tab Cerebro de las 3 GUIs) lee ~/.claude/.brain-version — NO el repo — para mostrar
 # qué versión del brain quedó instalada en ESTA máquina. Contrato de DOS LÍNEAS:

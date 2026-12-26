@@ -11,6 +11,9 @@ Todos los hooks corren bajo **bash** en Mac/Linux/Windows (Git Bash) — un solo
 drift `.sh`/`.ps1`. Dependen de **`jq`**; sin `jq` fallan **abierto** (no bloquean) y el instalador
 no puede cablear `settings.json`.
 
+Los permisos de cada máquina van en `~/.claude/permisos-locales.json` y el instalador los suma a `settings.json`; sin ese
+archivo no toca ninguno. Formato: [`docs/man/install-brain.md`](../docs/man/install-brain.md).
+
 ## Layout
 
 ```
