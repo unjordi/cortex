@@ -62,7 +62,7 @@ del cortex. **Instancias canónicas de referencia:** `cps` y `fluxcore` (su `CLA
   resuelve a un archivo real. Sección = prefijo = orden del folder → una sola taxonomía, cero drift.
 - **`AGENTS.md`** (si existe) queda para la **ARQUITECTURA real** del proyecto — NO es la firma. Un cerebro
   SIN arquitectura pesada (hobby/meta) no necesita `AGENTS.md`. **Si el entry-point operativo REAL de hoy es
-  OTRO archivo** (p. ej. games-master usa `AGENTS.md` como su "LEE ESTO ANTES DE HACER NADA"), canonizar lo
+  OTRO archivo** (p. ej. un repo que usa `AGENTS.md` como su "LEE ESTO ANTES DE HACER NADA"), canonizar lo
   MIGRA a la convención: su contenido OPERATIVO pasa a `MEMORY.md`, `CLAUDE.md` queda como su TOC, y `AGENTS.md`
   se reduce a la arquitectura real (o se retira). Migrar un cerebro **en uso** (un gold standard) es decisión
   deliberada del humano → se PARQUEA si está en uso.
@@ -232,7 +232,7 @@ cómo-trabajar/hilo/cementerio → **núcleo** (sin prefijo). Si una cae en dos,
 #### 3 · Dedup con RESCATE de datos únicos
 Cuando dos memorias solapan, elige la CANÓNICA, **funde en ella los datos únicos de la otra** (rutas,
 procedencias, valores irrepetibles), y `git rm` la fuente. Registra en el commit qué se rescató de dónde
-(el prototipo: `proyecto-megaflux → dom-contexto-y-alcance` rescató ruta GitLab + procedencia del prefijo;
+(el prototipo: `proyecto-<x> → dom-contexto-y-alcance` rescató ruta GitLab + procedencia del prefijo;
 `recursos-marca → ux-identidad-de-marca` rescató Pantone + PDF + stock). Nunca `git rm` sin rescatar antes.
 
 #### 4 · Reescribe `CLAUDE.md` a la firma-árbol
@@ -333,7 +333,7 @@ Antes de tocar nada, **ubica el cerebro real** y cuéntalo. Tres cosas:
 2. **La ESTRUCTURA de firma:** ¿hay `CLAUDE.md`? ¿`AGENTS.md`? ¿`MEMORY.md`? y sobre todo — **¿cuál es el
    ENTRY-POINT OPERATIVO REAL**, el doc que un Claude nuevo lee primero ("reglas de operación + router de
    skills")? Para AUDITAR, NO asumas que es `AGENTS.md` NI `MEMORY.md` — ábrelo y léelo (hoy puede variar:
-   games-master usa AGENTS). Pero el **DESTINO de la consolidación es siempre la CONVENCIÓN `CLAUDE.md`(firma) +
+   un repo que usa AGENTS). Pero el **DESTINO de la consolidación es siempre la CONVENCIÓN `CLAUDE.md`(firma) +
    `MEMORY.md`(detalle)** (ver la firma canónica arriba): si el entry-point real es otro, es candidato a MIGRACIÓN.
 3. **¿El repo ES la FUENTE del template?** (como `cortex` — que es workspace SOLO en las 2 máquinas dev, e
    INSTALADOR en las demás): su cerebro OPERATIVO (`.claude/`) es distinto del PRODUCTO que envía (`brain/`).
@@ -374,7 +374,7 @@ cross-check ANTES de sintetizar.
 > **SALIDA TEMPRANA (gate):** si el Paso 0 + la dupla muestran que el cerebro YA está sano (índice fiel, sin
 > drift, ya compacto, 0 hallazgos accionables), **NO re-trabajes por trabajar** — declara "ya está sano" y salta
 > directo a la Fase 6 (firma/cierre). Positivar/desinflar un cerebro ya bueno solo arriesga cavar hoyos nuevos.
-> Esto es para cerebros ABRUMADOS, no para pulir lo ya pulido (games-master ya estaba sano → casi nada que tocar).
+> Esto es para cerebros ABRUMADOS, no para pulir lo ya pulido (un repo que ya estaba sano → casi nada que tocar).
 
 Con los hallazgos verificados, los fixes van por un agente en **worktree AISLADO** (o el orquestador
 secuencial si el cerebro vive en un folder no-git, p. ej. Drive), commits granulares, orquestador revisa
@@ -389,7 +389,7 @@ el diff. El grueso del "quedar compacto":
 3. **Un CANÓNICO + PUNTEROS** por dato/tema repetido: una memoria "manda", las hermanas se deducen a un
    puntero. Un dato NO vive en 3 lados; el estado "actual" se DERIVA.
 4. **Índice answer-first y SIN DRIFT:** un solo **entry-point operativo** (el doc que traiga reglas +
-   router de skills — es `AGENTS.md` en games-master, el `MEMORY.md`-índice en cps; ver Fase 6), answer-first,
+   router de skills — es `AGENTS.md` en unos repos, el `MEMORY.md`-índice en otros; ver Fase 6), answer-first,
    con "LEE ESTO ANTES DE HACER NADA" arriba y los punteros al detalle. El router refleja las skills REALES
    (N=N).
 5. **Matar el mito en TODAS sus copias:** tras corregir el canónico, `grep` del término viejo por TODO

@@ -6,8 +6,7 @@
 #
 # Formato:  <nombre-de-la-skill>   <tier>   [fecha-retiro]   [motivo…]
 #   tier:  global    → ~/.claude/skills (lo instala el bootstrap/install-brain). Es el ÚNICO tier vivo:
-#                      el cerebro vive SOLO en global por máquina (decisión unjordi 2026-11-01, "solo
-#                      cerebro global"); las skills ya NO viajan por-repo (se retiró el tier `both`).
+#                      el cerebro vive SOLO en global por máquina; las skills ya NO viajan por-repo (se retiró el tier `both`).
 #          retirado  → LÁPIDA, MISMA lógica que el tier `retirado` de brain/hooks/MANIFEST (ver su header):
 #                      el cerebro ya MATÓ esta skill (su carpeta se borró de brain/skills/) pero la entrada
 #                      se CONSERVA aquí con columnas 3/4+ = fecha de retiro y motivo. install-brain.sh poda

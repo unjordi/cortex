@@ -92,7 +92,7 @@ del repo. El hilo los REFERENCIA; jamás los re-resume, porque re-resumir es jus
    línea del hilo:
    ```bash
    # Resuelve el binario SIN `ls` (un `ls` aliaseado a eza/con color devuelve una línea con escapes ANSI en vez
-   # de la ruta → node recibe basura → MODULE_NOT_FOUND; medido en la cachy bajo zsh). for + [ -f ] es robusto.
+   # de la ruta → node recibe basura → MODULE_NOT_FOUND; medido bajo zsh). for + [ -f ] es robusto.
    for _ck in ~/.local/bin/checkpoint-mecanico.js ~/.cortex/bin/checkpoint-mecanico.js; do
      [ -f "$_ck" ] && { node "$_ck" --self --ensure; break; }   # regenera SOLO si quedó atrás del transcript; si no, "no-op"
    done
@@ -307,11 +307,12 @@ Una sola línea, en este orden:
 2. **En curso:** lo que está corriendo o a medias, con sus identificadores (id de la tarea en background,
    ramas, hashes, PR/MR);
 3. **qué sigue** en cadena (`si X → Y → Z`);
-4. las **citas del usuario** que gobiernan lo que sigue, textuales, como `[user: "…"]`.
+4. las **citas del usuario** que gobiernan lo que sigue, textuales, como `[user: "…"]`;
+5. al final, la **lectura del trato**, si el usuario tiene ese archivo: "Lee COMPLETO `~/.claude/projects/<slug del home>/memory/como-trabajar-con-<user>.md` antes de actuar." (`rehidratar-hilo` también la ordena al arrancar y tras cada compact).
 
 Modelo:
 
-    /compact Lee .claude/memory/hilo-mental-actual.md COMPLETO. En curso: suites (tarea bwtj8933h) de develop + fix/x (37ada1c); si no hay FAIL nuevos → PR+merge → install en Mac y cachy. Luego <master> en PAUSA [user: "detén al cortex después de esta ronda de merges plz"].
+    /compact Lee .claude/memory/hilo-mental-actual.md COMPLETO. En curso: suites (tarea bwtj8933h) de develop + fix/x (37ada1c); si no hay FAIL nuevos → PR+merge → install en las dos compus. Luego el otro master en pausa [user: "detenlo después de esta ronda de merges"]. Lee COMPLETO ~/.claude/projects/-Users-ana/memory/como-trabajar-con-ana.md antes de actuar.
 
 El detalle (diseño, plan, resuelto) NO va: ya viaja en el hilo.
 

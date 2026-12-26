@@ -866,7 +866,7 @@ No hace falta SSH, ni gemelo, ni coreografía. Tres pasos:
    script ni el skill para ejecutarse)
 3. **El humano resume** el master en su nueva casa (parado en `$DST_CWD`) → QA de §S6 → **S7**.
 
-Es el caso de la mudanza pendiente de `axon-master`. Si estás aquí, **§6.0 es todo lo que necesitas leer
+Es el caso de un master que todavía no se muda. Si estás aquí, **§6.0 es todo lo que necesitas leer
 de esta sección**; sigue en §6.1 (el generador del handoff).
 
 ### 6.0.1 · DOS masters gemelos — la danza SSH cruzada

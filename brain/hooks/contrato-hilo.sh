@@ -75,7 +75,7 @@ verificar_hilo() {
   fi
   # FRESCURA (solo si el caller lo pide — el camino del ESCRITOR/checkpoint): el footer con rama + fecha del
   # MISMO día PASA aunque el Write del checkpoint haya FALLADO y en disco quede el hilo de hace horas (caso real
-  # cps-master 2026-10-21: Write "Error writing file", el hilo quedó de las 13:42, verificar_hilo dio rc=0 y la
+  # 2026-10-21: Write "Error writing file", el hilo quedó de las 13:42, verificar_hilo dio rc=0 y la
   # sesión anotó un "checkpoint COMPLETO" que no existió). El escritor debe enterarse (fail-LOUD): si el archivo
   # NO se escribió recién, su volcado no ocurrió. El LECTOR (rehidratar-hilo) NO pasa el flag — ahí el hilo es
   # legítimamente viejo (de otra sesión). stat GNU `-c` primero, BSD `-f` de fallback (mismo patrón que la lib git).

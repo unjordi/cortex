@@ -164,8 +164,7 @@ fi
 # ── (d.2) AVISO HONESTO «sin datos: la última lectura falló». Si tras el intento el snapshot SIGUE rancio
 #    PERO hay widget (fetch_bin) y el fetch CORRIÓ hace <30min (fetched_at reciente), la última lectura falló
 #    (sin red / API caída) — y a propósito NO relanzamos a cada rato (no maltratar la compu, punto 1). Callar
-#    dejaría ver "todo bien" con un dato viejo; este aviso lo dice honesto, que es justo la distinción que pidió
-#    unjordi ("distinguir no-ha-corrido de corrió-pero-sin-internet"). Debounce: 1 vez por EPISODIO stale — se
+#    dejaría ver "todo bien" con un dato viejo; este aviso lo dice. Debounce: 1 vez por EPISODIO stale — se
 #    re-arma cuando vuelve un dato fresco. Máquina SIN widget (sin fetch_bin / sin fetched_at) → calla, como hoy.
 SINDATOS_STAMP="$AVISO_F.sindatos"
 fire_sindatos=0

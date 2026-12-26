@@ -81,12 +81,8 @@ HILO="$ROOT/.claude/memory/hilo-mental-actual.md"
 ANDAMIO="$ROOT/.claude/memory/hilo-mental-actual.andamio.md"
 
 # usa_sistema: la carpeta usa el sistema de memoria del cerebro si su `.claude/` trae algo MÁS que
-# `settings.local.json` [user 2026-10-22: "la decisión va justamente por la línea de solo crear estado
-# proyecto si ES un proyecto con algo más que un json"] — Claude Code crea un `.claude/settings.local.json`
-# en CUALQUIER carpeta donde se acepta un permiso, así que su sola presencia NO marca un proyecto. Con un
-# `.claude/` de proyecto y SIN estado-proyecto.md, lo SIEMBRA en el acto [user 2026-10-22: "quita la
-# condición. mejor que considere el caso en que no exista o incluso lo cree"] — decisión de unjordi sobre
-# la propuesta de claudio.
+# `settings.local.json`: Claude Code crea ese json en CUALQUIER carpeta donde se acepta un permiso, así que su sola presencia
+# NO marca un proyecto. Con un `.claude/` de proyecto y SIN estado-proyecto.md, lo SIEMBRA en el acto.
 # EXCEPCIÓN: el `.claude/` de CONFIG de Claude Code NO es un proyecto. Si ROOT es el $HOME, o su `.claude/`
 # ES el config dir (${CLAUDE_CONFIG_DIR:-$HOME/.claude}), NO se usa el sistema ni se siembra ahí (si no,
 # una sesión abierta en ~ sembraría estado-proyecto.md dentro de la config de Claude Code).

@@ -82,7 +82,7 @@ acg_segmentos_ejecutables() {   # $1=cmd → texto con heredocs resueltos + comi
   # zsh/dash/ksh, con ruta o env delante) con `-c` en CUALQUIER bundle de flags que termine en c (`-lc`,`-ec`,
   # `-l -c`…). R4 #1 (auditoría 2026-10-23): antes solo casaba el token EXACTO `-c` → `bash -lc 'git push …'`,
   # `sh -lc …`, `bash -ec …`, `env bash -lc …` EVADÍAN. Anclar a un SHELL (no un `grep -c` cualquiera) evita el
-  # FP de un `-c` de conteo. R5-3 (auditoría 2026-10-23, claudio): el flag-skip `([[:space:]]+-[A-Za-z]+)*` solo
+  # FP de un `-c` de conteo. R5-3 (auditoría 2026-10-23): el flag-skip `([[:space:]]+-[A-Za-z]+)*` solo
   # casaba bundles de flags CORTOS → `bash --noprofile -c`, `--norc`, `-o pipefail -c`, `-O extglob -c`, `-c --`
   # EVADÍAN. Ahora el flag-skip reconoce: value-eaters cortos `-o/-O VALUE`, value-eaters largos
   # `--rcfile/--init-file VALUE`, flags largos `--xxx`, bundles cortos `-xxx`, y un `--` opcional TRAS el `-c`

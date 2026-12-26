@@ -141,8 +141,7 @@ sobrevivir la noche se escribe a disco, en el **contrato compartido**:
 `${CLAUDE_PROJECT_DIR}/.claude/memory/autorizaciones-vigentes.local.md`
 (los `*.local.md` ya van gitignored)
 
-**El grant lo escribe Claude cuando el usuario se lo pide** (decisión de unjordi 2026-10-26, `proteger-autorizaciones`
-retirado el 2026-10-28). Un grant por línea, append con `>>`:
+**El grant lo escribe Claude cuando el usuario se lo pide**. Un grant por línea, append con `>>`:
 
 ```
 echo '- scope=merge-develop vence_epoch=<unix> vence="<legible>" cita="<frase TEXTUAL del usuario>" registrada=<ISO>' >> "${CLAUDE_PROJECT_DIR}/.claude/memory/autorizaciones-vigentes.local.md"

@@ -82,7 +82,7 @@ if [ "$es_merge" = 1 ]; then
   # L187: el repo OBJETIVO de un merge con `--repo <slug>` LITERAL es el del SLUG, NO el cwd.
   # acg_target_dir solo mira -C/cd/cwd → sin -C/cd, un `gh pr merge --repo org/X`
   # desde OTRO repo resolvía el cwd y este hook (que BORRA ramas) barría el repo EQUIVOCADO (corpus L187:
-  # `gh pr merge --repo unjordi/PowerScripts` desde plantilladotnet barría plantilladotnet). Resolver por el
+  # `gh pr merge --repo ana/scripts` desde otro repo barría ese otro). Resolver por el
   # SLUG; FAIL-SAFE para un DELETE: destino INCIERTO (--repo $VAR, cd $VAR, o --repo literal sin clon local)
   # → NO barrer a ciegas (skip) en vez de barrer el cwd.
   _rep=$(acg_repo_explicito "$cmd" 2>/dev/null || true)

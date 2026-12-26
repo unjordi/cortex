@@ -2,14 +2,14 @@
 # publicar-roster.sh — publica el masters.json LOCAL (hand-curado) + los respaldos de sesiones al FOLDER
 # de sync configurado (Drive/iCloud/…), para que el roster y las sesiones VIAJEN entre máquinas.
 #
-# Opción A (Jordi, 2026-10-14): el hook de export YA NO escribe un masters.json compartido (generaba
+# Opción A (2026-10-14): el hook de export YA NO escribe un masters.json compartido (generaba
 # conflictos de sync de Drive entre masters concurrentes). La propagación se hace AQUÍ, por-host y sin
 # colisión: el `~/.claude/masters.json` local se publica como `masters-<host>.json` en el folder, y
 # `seed.sh` une todos los `masters-*.json` en la otra máquina.
 #
 # Lo INVOCA cada WIDGET de cuota en su ciclo de chequeo de versión ("que en los ciclos de actualización del
 # widget … copie el masters.json Y los respaldos de sesiones ahí mencionados al folder que tenga
-# configurado" — Jordi). Una SOLA implementación (este script), que los 3 widgets llaman — en vez de
+# configurado"). Una SOLA implementación (este script), que los 3 widgets llaman — en vez de
 # duplicar la copia en Swift/C#/QML (3× superficie, 3× drift). Nota de diseño: acopla el disparo al ciclo
 # del widget de cuota; es deliberado (el widget es el proceso periódico que ya corre en cada máquina).
 #
@@ -51,10 +51,10 @@ if [ -f "$LOCAL" ]; then
 fi
 
 # ── 2) respaldos de sesiones (.gz + .meta) → el folder ──────────────────────────────────────────────
-# CON masters.json local: SOLO las sesiones que LISTA ("los respaldos de sesiones ahí mencionados" — Jordi); un *-master
+# CON masters.json local: SOLO las sesiones que LISTA ("los respaldos de sesiones ahí mencionados"); un *-master
 # no listado NO viaja. SIN masters.json local (aún no curado): FALLBACK a TODAS las sesiones exportadas
 # localmente (derivadas de los metas), para NO apagar EN SILENCIO el resume cross-máquina mientras no exista
-# el roster curado — migración suave (claudio); `/despertar-master --curar` siembra el roster y de ahí en más
+# el roster curado — migración suave; `/despertar-master --curar` siembra el roster y de ahí en más
 # filtra. El roster MANDA cuando existe. Ids por grep (uuids; sin dependencia de jq). Solo copia lo más nuevo.
 SRC="${CLAUDE_SESSIONS_LOCAL:-$HOME/.claude-sessions}"
 if [ -d "$SRC" ] && [ "$SRC" != "$DEST" ]; then

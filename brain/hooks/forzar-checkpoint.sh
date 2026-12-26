@@ -254,7 +254,7 @@ if [ "$en_loop" = 1 ]; then
 fi
 
 # Sonido en la Mac (fuera de 22:00-08:00), best-effort y DESPRENDIDO (no cuelga el Stop). En la Mac
-# aviso-claude.sh; desde otra máquina (cachy) el chime enruta a la Mac. Sin esos scripts → no-op silencioso.
+# aviso-claude.sh; desde otra máquina, el chime. Sin esos scripts → no-op silencioso.
 _hora=$(date +%H 2>/dev/null); case "$_hora" in ''|*[!0-9]*) _hora=12 ;; esac
 if [ "$frenos" = 1 ] && [ "$en_loop" = 0 ] && [ "$_hora" -ge 8 ] && [ "$_hora" -lt 22 ]; then
   ( "$HOME/code/PowerScripts/macos/aviso-claude.sh" "$_lbl" >/dev/null 2>&1 \
