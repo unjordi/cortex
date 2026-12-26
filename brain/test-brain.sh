@@ -1212,6 +1212,25 @@ usout="$(cat "$USTMP"/home/.claude/memory/.barrer-ramas/*.log 2>/dev/null)"
 usrama feat/ciega && bad "b3-uso: borrado el worktree desde el que se lanzó, no barrió su rama; got: $usout" || ok "b3-uso: y su rama se barre en la misma pasada"
 rm -rf "$USTMP"
 
+# Un agente abre su worktree con un commit vacío de marca y tarda en guardar algo; mientras, develop avanza en el servidor. Otro se puso al día con
+# un rebase y otro abrió el suyo desde la mini de Ana. Otros tres ya terminaron: el trabajo de uno, un cherry-pick, entró a develop
+# por fast-forward y el de dos, aplastado; uno de ellos además bajó develop. Los dos últimos no dejan marca y solo han bajado develop, con merge o con pull. Todos nacieron hoy y el clon no ha hecho pull.
+MKT="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/brain-marca.XXXXXX")" && pwd -P)"; MKR="$MKT/repo"; usg init -q -b develop "$MKT/o"; usc "$MKT/o" base; usg -C "$MKT/o" checkout -q -b DevelopAna; usc "$MKT/o" de-ana; usg -C "$MKT/o" checkout -q -b suelta develop; usc "$MKT/o" trabajo-unida; usg -C "$MKT/o" checkout -q develop; usg clone -q "$MKT/o" "$MKR"
+for _w in marcada aldia deana hecha bajada unida; do _b=develop; [ $_w != deana ] || _b=DevelopAna; usg -C "$MKR" worktree add -b "feat/$_w" "$MKT/$_w" origin/$_b; usg -C "$MKT/$_w" commit --allow-empty -m "marca de $_w"; done
+usg -C "$MKT/unida" cherry-pick origin/suelta; for _w in conmerge conpull; do usg -C "$MKR" worktree add -b "feat/$_w" "$MKT/$_w" origin/develop; done; usg -C "$MKT/o" fetch "$MKR" feat/unida; usg -C "$MKT/o" merge --ff-only FETCH_HEAD
+usg -C "$MKT/o" merge --squash DevelopAna; usg -C "$MKT/o" commit -m otro; usg -C "$MKR" fetch -q; usg -C "$MKT/aldia" rebase origin/develop; usg -C "$MKT/conmerge" merge --ff-only origin/develop; usg -C "$MKT/conpull" pull --ff-only origin develop
+for _w in hecha bajada; do usc "$MKT/$_w" "trabajo-$_w"; usg -C "$MKT/o" fetch "$MKR" "feat/$_w"; usg -C "$MKT/o" merge --squash FETCH_HEAD; usg -C "$MKT/o" commit -m "entra $_w"; done
+usg -C "$MKR" fetch -q; usg -C "$MKT/bajada" merge --no-edit origin/develop; usc "$MKT/o" final; usg -C "$MKR" fetch -q
+mk_quedan() { usbarre "$MKR" "$@" > "$MKT/log"; ( cd "$MKR" && bash "$HOOKS/limpiar.sh" ramas --no-fetch >> "$MKT/log" 2>&1 ); (cd "$MKT" && ls -d marcada aldia deana hecha bajada unida conmerge conpull 2>/dev/null | tr '\n' ' '); git -C "$MKR" for-each-ref --format='%(refname:short)' refs/heads/feat | tr '\n' ' '; }   # carpetas y ramas después de barrer
+r="$(git -C "$MKR" rev-list --count develop..origin/develop) $(git -C "$MKT/marcada" log --format=%s -1) $(git -C "$MKT/aldia" log --format=%s -2 | tr '\n' ' ')$(git -C "$MKT/bajada" ls-files | wc -l | tr -d ' ') $(ls "$MKT/deana" | tr '\n' ' ')"; _q="$(mk_quedan)"
+{ [ "$r" = "6 marca de marcada marca de aldia otro 5 base.txt de-ana.txt " ] && [ "$(printf '%s' "$_q" | grep -oE '(feat/)?(marcada|aldia|deana)' | tr '\n' ' ')" = "aldia deana marcada feat/aldia feat/deana feat/marcada " ]; } \
+  && ok "b3-uso: el worktree recién abierto que solo trae su commit de marca sobrevive aunque develop avance, también si se puso al día o salió de una mini" || bad "b3-uso: BORRÓ el worktree o la rama de un agente que apenas dejó su marca; escenario: $r quedan: $_q"
+printf '%s' "$_q" | grep -qE 'hecha|bajada|unida' && bad "b3-uso: por su marca dejó de barrer lo ya integrado; quedan: $_q" || ok "b3-uso: con marca y el trabajo ya integrado se barre sin esperar la edad, también si bajó develop"
+[ "$(git -C "$MKR" log -g --format=%gs feat/conmerge feat/conpull | grep -c 'Fast-forward$') $(printf '%s' "$_q" | grep -oE '(feat/)?con(merge|pull)' | tr '\n' ' ')" = "2 conmerge conpull feat/conmerge feat/conpull " ] \
+  && ok "b3-uso: el worktree sin commits que solo bajó develop, con merge o con pull, sobrevive aunque develop siga avanzando" || bad "b3-uso: BORRÓ el worktree o la rama de un agente que solo se había puesto al día; quedan: $_q"
+_q="$(mk_quedan CLAUDE_WT_RECIEN_HORAS=0)"; [ -z "$_q" ] && ok "b3-uso: vencida la edad, el worktree que solo trae su marca, o que solo bajó develop, se barre con su rama" || bad "b3-uso: la marca protege para siempre; quedan: $_q"
+rm -rf "$MKT"
+
 # ─────────────────────────────────────────────────────────────────────────────
 echo "== (b3c) limpiar-ramas: barre ramas LOCALES integradas (squash) y CONSERVA trabajo vivo + protegidas =="
 # El squash rompe `git branch -d` (la rama no queda de ancestro) y `fetch --prune` no toca ramas locales
