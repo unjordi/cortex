@@ -1,107 +1,180 @@
 ---
-name: estandar-pruebas
-description: El estándar único de pruebas de todos los proyectos — la regla (una prueba defiende un caso de uso), las firmas de rechazo, cómo se escribe una prueba, cómo se auditan una por una, la revisión semántica de cada ítem o entrega y la pasada de limpieza. Úsalo al escribir, auditar o revisar cualquier prueba, al recibir una entrega propia, de un agente o de otro master, cuando el usuario encuentra un bug, al redactar las pruebas de aceptación de un mandato y al cerrar un slice o una épica.
+name: estandar-pruebas description: El estándar único de pruebas de todos los proyectos — la regla (una prueba
+defiende un caso de uso), las firmas de rechazo, cómo se escribe una prueba, cómo se auditan una por una, la
+revisión semántica de cada ítem o entrega y la pasada de limpieza. Úsalo al escribir, auditar o revisar
+cualquier prueba, al recibir una entrega propia, de un agente o de otro master, cuando el usuario encuentra un
+bug, al redactar las pruebas de aceptación de un mandato y al cerrar un slice o una épica.
 ---
 
-# Estándar de pruebas
+# 🧪 Estándar de pruebas
 
 **Lee este skill COMPLETO, con `Read`, antes de escribir, auditar o revisar. De memoria no cuenta.**
 
 La pregunta que gobierna todo: **¿el código hace lo que DEBE hacer, y se niega a hacer lo que NO debe?**
-Un verde que no significa nada es peor que no tener prueba: da confianza falsa. La cobertura es un dato, nunca una meta.
+Un verde que no significa nada es peor que no tener prueba: da confianza falsa. La cobertura es un dato, nunca
+una meta.
 
-| Vas a… | Sigue |
-|---|---|
-| Escribir una prueba | §1 y §4 |
-| Auditar pruebas que ya existen | §5 |
-| Revisar una entrega o cerrar un ítem | §6, la revisión semántica |
-| Arreglar un bug que encontró el usuario | §2 |
-| Cerrar un slice o una épica | §8, la pasada de limpieza |
+| Vas a…                                  | Sigue                     |
+| --------------------------------------- | ------------------------- |
+| Escribir una prueba                     | §1 y §4                   |
+| Auditar pruebas que ya existen          | §5                        |
+| Revisar una entrega o cerrar un ítem    | §6, la revisión semántica |
+| Arreglar un bug que encontró el usuario | §2                        |
+| Cerrar un slice o una épica             | §8, la pasada de limpieza |
 
-## 1 · La regla
-Una prueba defiende un **caso de uso: quién hace qué y qué obtiene**, en una línea. Si no cabe, todavía no sabes qué probar.
+---
+
+## 📐 1 · La regla
+Una prueba defiende un **caso de uso: quién hace qué y qué obtiene**, en una línea. Si no cabe, todavía no sabes
+qué probar.
 
 - **Q1 · Entra por donde entra el usuario,** con su identidad y sus permisos reales, no con un administrador.
+
 - **Q2 · Lee donde él lee:** la respuesta, la pantalla ya cargada, el archivo, la fila guardada.
-- **Q3 · Las dos direcciones:** lo que debe pasar pasa y lo que debe negarse se niega, medido por el efecto concreto que no debía ocurrir, no por "algo cambió".
-- **Q4 · Cada sustituto cumple el contrato real:** si el servicio real pregunta permisos, tarda o falla, el falso también.
-- **Q5 · Puede fallar, y falla contra el código anterior.** Revertido y corrido, no supuesto, y se cita la salida. Si el cambio no altera el comportamiento, falla contra una alteración de lo que se tocó.
+
+- **Q3 · Las dos direcciones:** lo que debe pasar pasa y lo que debe negarse se niega, medido por el efecto
+  concreto que no debía ocurrir, no por "algo cambió".
+
+- **Q4 · Cada sustituto cumple el contrato real:** si el servicio real pregunta permisos, tarda o falla, el
+  falso también.
+
+- **Q5 · Puede fallar, y falla contra el código anterior.** Revertido y corrido, no supuesto, y se cita la
+  salida. Si el cambio no altera el comportamiento, falla contra una alteración de lo que se tocó.
 
 **De dónde sale el caso de uso: de una persona, no del código.**
 1. Describe a una persona concreta: qué sabe, qué no, con qué equipo llega.
 2. Escribe su recorrido completo, paso a paso, y marca dónde se atora. Son suposiciones hasta que lo mires.
-3. Descártalo con el dueño del proceso, un paso a la vez: fuera de nuestro alcance, restricción que se respeta, procede, o tan raro que no se diseña para él.
-4. De lo que quede salen las pruebas, como historias: "un trabajador sin cuenta abre la liga de su correo, ve su semana y pide aclarar un día".
+3. Descártalo con el dueño del proceso, un paso a la vez: fuera de nuestro alcance, restricción que se respeta,
+   procede, o tan raro que no se diseña para él.
+4. De lo que quede salen las pruebas, como historias: "un trabajador sin cuenta abre la liga de su correo, ve su
+   semana y pide aclarar un día".
 
-**Si el proyecto no tiene usuarios con permisos** (un juego que copia a un original, una biblioteca, un instalador), antes de usar este estándar su doc de pruebas escribe:
+**Si el proyecto no tiene usuarios con permisos** (un juego que copia a un original, una biblioteca, un
+instalador), antes de usar este estándar su doc de pruebas escribe:
+
 1. **Quién define lo correcto:** un usuario con su rol, un original, una especificación u otro sistema.
+
 2. **Q1–Q5 en esos términos.** Donde difieran, manda ese doc; los números no cambian.
 
 Ejemplo, un juego que se compara con su original:
-- *Q1* entra por donde entra el juego (un clic, una tecla, un archivo, el paso del tiempo), en una situación que se da jugando.
-- *Q2* mira lo que le importa al jugador; un dato interno solo cuenta comparado con ese mismo dato en el original.
+- *Q1* entra por donde entra el juego (un clic, una tecla, un archivo, el paso del tiempo), en una situación que
+  se da jugando.
+- *Q2* mira lo que le importa al jugador; un dato interno solo cuenta comparado con ese mismo dato en el
+  original.
 - *Q3* prueba lo que hace y lo que se niega a hacer, por su efecto.
 - *Q4* lo que sustituye al original se comporta como él: azar, disco, pantalla.
 - *Q5* se pone roja cuando el juego se aparta del original.
 
-## 2 · Cuando el usuario encuentra un bug
+---
+
+## 🐞 2 · Cuando el usuario encuentra un bug
 Son **dos fallas: la del código y la de las pruebas que lo dejaron pasar.** Antes de arreglarlo:
-1. ¿Qué prueba en verde debió cacharlo y por qué no lo vio? "No había prueba" no es respuesta: di qué clase de cosa no mira ninguna.
+1. ¿Qué prueba en verde debió cacharlo y por qué no lo vio? "No había prueba" no es respuesta: di qué clase de
+   cosa no mira ninguna.
 2. Busca esa misma clase de falla en todo lo demás. El bug es una muestra, no el caso.
 
 **Ejemplo.** "Un empleado con solo el permiso de Mis checadas ve sus checadas."
-- *La prueba que lo dejó pasar:* usuario con todos los permisos y un NOI falso que contesta sin mirar quién pregunta. En producción, 403.
-- *La que lo cacha:* usuario con solo ese permiso y un NOI falso que sí pregunta por la autorización real. Ve lo suyo, y ese mismo usuario recibe 403 en lo que no le toca.
+- *La prueba que lo dejó pasar:* usuario con todos los permisos y un NOI falso que contesta sin mirar quién
+  pregunta. En producción, 403.
+- *La que lo cacha:* usuario con solo ese permiso y un NOI falso que sí pregunta por la autorización real. Ve lo
+  suyo, y ese mismo usuario recibe 403 en lo que no le toca.
 
-## 3 · Firmas de rechazo
-Imagina el cambio de código que haría fallar la prueba. **¿Alguien notaría que algo que necesita dejó de funcionar?** Si no, es plomería. Si calza con una firma, se arregla o se retira.
+---
 
-- **R1 · No puede fallar.** Se compara consigo misma, busca un texto que siempre está, acepta "el mejor de N", su respuesta se adivina desde la pregunta, o pasa por construcción ("el archivo tiene tamaño").
-- **R2 · Mide el andamio.** Que existe, que se llamó, que salió 0, que compila; una constante contra su propio texto.
-  - También: un método privado por reflexión, la opción que la propia prueba puso, la forma de los datos de prueba, el framework, o lo que devuelve el propio falso.
-- **R3 · El escenario no se montó.** La entrada nunca llegó, el servicio no respondió o el bucle no corrió, y prueba el caso vacío.
-- **R4 · Mide otra cosa.** El proceso de la prueba en vez del medido, un modelo en vez de la pantalla, la misma fórmula que el código, o algo que no observa lo que el cambio toca.
-- **R5 · El esperado es viejo o inventado.** Texto exacto que evoluciona, o datos a mano que la herramienta real no produce.
-- **R6 · Depende del entorno.** Un servicio vivo, una ruta, una sesión. Lo que no se puede correr dice SKIP, nunca OK.
+## 🚫 3 · Firmas de rechazo
+Imagina el cambio de código que haría fallar la prueba. **¿Alguien notaría que algo que necesita dejó de
+funcionar?** Si no, es plomería. Si calza con una firma, se arregla o se retira.
+
+- **R1 · No puede fallar.** Se compara consigo misma, busca un texto que siempre está, acepta "el mejor de N",
+  su respuesta se adivina desde la pregunta, o pasa por construcción ("el archivo tiene tamaño").
+
+- **R2 · Mide el andamio.** Que existe, que se llamó, que salió 0, que compila; una constante contra su propio
+  texto.
+  - También: un método privado por reflexión, la opción que la propia prueba puso, la forma de los datos de
+    prueba, el framework, o lo que devuelve el propio falso.
+
+- **R3 · El escenario no se montó.** La entrada nunca llegó, el servicio no respondió o el bucle no corrió, y
+  prueba el caso vacío.
+
+- **R4 · Mide otra cosa.** El proceso de la prueba en vez del medido, un modelo en vez de la pantalla, la misma
+  fórmula que el código, o algo que no observa lo que el cambio toca.
+
+- **R5 · El esperado es viejo o inventado.** Texto exacto que evoluciona, o datos a mano que la herramienta real
+  no produce.
+
+- **R6 · Depende del entorno.** Un servicio vivo, una ruta, una sesión. Lo que no se puede correr dice SKIP,
+  nunca OK.
+
 - **R7 · Media prueba.** Solo una dirección.
+
 - **R8 · Repetida.**
-  - Casos que caen en la misma rama: `""` junto a `null` cuando el código hace `IsNullOrWhiteSpace`. Los elementos de un conjunto sí cuentan aparte.
-  - La misma regla completa en varias capas: completa en su casa; en las demás, un caso que confirme que está conectada.
+  - Casos que caen en la misma rama: `""` junto a `null` cuando el código hace `IsNullOrWhiteSpace`. Los
+    elementos de un conjunto sí cuentan aparte.
+  - La misma regla completa en varias capas: completa en su casa; en las demás, un caso que confirme que está
+    conectada.
   - Una prueba contenida en otra del mismo escenario.
-- **R9 · Fija una decisión de diseño nuestra.** Orden, posición, textos. Eso lo cierra el usuario mirando la pantalla, sin prueba.
-- **R10 · La pieza sin su unión.** La función acierta, pero nadie comprueba que el producto la llama. No cierra el ítem.
+
+- **R9 · Fija una decisión de diseño nuestra.** Orden, posición, textos. Eso lo cierra el usuario mirando la
+  pantalla, sin prueba.
+
+- **R10 · La pieza sin su unión.** La función acierta, pero nadie comprueba que el producto la llama. No cierra
+  el ítem.
+
 - **R11 · Verde con hueco anotado.** "Igual, salvo X" es PARCIAL: se cuenta aparte y el hueco lleva dueño.
 
 **Zonas grises, las decide quien revisa:**
 
-| | Funcional | Plomería |
-|---|---|---|
-| Texto que consume otro sistema | asevera una regla: qué se permite y qué no | asevera formato o presencia |
-| Constante en dos lugares | asevera que coinciden | la compara con su propio texto |
-| Conexión entre piezas | observa el efecto | lee la bandera que lo decide |
+|                                | Funcional                                  | Plomería                       |
+| ------------------------------ | ------------------------------------------ | ------------------------------ |
+| Texto que consume otro sistema | asevera una regla: qué se permite y qué no | asevera formato o presencia    |
+| Constante en dos lugares       | asevera que coinciden                      | la compara con su propio texto |
+| Conexión entre piezas          | observa el efecto                          | lee la bandera que lo decide   |
 
-## 4 · Cómo se escribe una prueba nueva
+---
+
+## ✍️ 4 · Cómo se escribe una prueba nueva
 Además de Q1–Q5:
 
-- **E1 · Comprueba que el escenario existe** antes de aseverar sobre él: la entrada llegó, el estado cargó, el bucle corrió N veces.
+- **E1 · Comprueba que el escenario existe** antes de aseverar sobre él: la entrada llegó, el estado cargó, el
+  bucle corrió N veces.
+
 - **E2 · Oráculo exacto y repetible.** La referencia es del mismo instante. Si no es repetible, primero se hace.
-- **E3 · Valida el instrumento** con un caso de respuesta conocida: un medidor mal hecho miente igual que el sistema.
-- **E4 · Datos capturados de la herramienta real,** y la prueba cita el comando que los regenera. Al auditar se corre y se compara byte a byte. Sin comando, o si no salen idénticos, es R5.
-  - Si llevan horas o identificadores que cambian siempre, el comando dice cómo se sustituyen y se compara lo ya sustituido.
+
+- **E3 · Valida el instrumento** con un caso de respuesta conocida: un medidor mal hecho miente igual que el
+  sistema.
+
+- **E4 · Datos capturados de la herramienta real,** y la prueba cita el comando que los regenera. Al auditar se
+  corre y se compara byte a byte. Sin comando, o si no salen idénticos, es R5.
+  - Si llevan horas o identificadores que cambian siempre, el comando dice cómo se sustituyen y se compara lo ya
+    sustituido.
+
 - **E5 · El caso que duele,** no el benigno: con dueño vivo, no solo con candado huérfano.
-- **E6 · Monta lo que monta producción,** por la entrada que usa el producto. Lo que producción no llama, la prueba tampoco lo llama a mano: definido no es conectado.
+
+- **E6 · Monta lo que monta producción,** por la entrada que usa el producto. Lo que producción no llama, la
+  prueba tampoco lo llama a mano: definido no es conectado.
   - Si la monta por piezas, su renglón dice por qué. Quien encarga un bloque escribe esa entrada en el mandato.
+
 - **E7 · Esperado derivado, nombre honesto, dependencia declarada.**
+
 - **E8 · Las opciones que cambian el estado viajan juntas:** guardar y cargar, medir y comparar.
+
 - **E9 · Regresiones ancladas a un commit fijo,** nunca a una rama.
+
 - **E10 · Una contraprueba por cada cosa que se protege,** no una que apaga tres.
+
 - **E11 · Sin casos extremos:** lo que solo corre en un evento raro no lleva prueba ni se anota como faltante.
-- **E12 · Una prueba de unión por recorrido principal,** contra el producto corriendo. Elige el caso que cambia sin que el usuario toque nada.
+
+- **E12 · Una prueba de unión por recorrido principal,** contra el producto corriendo. Elige el caso que cambia
+  sin que el usuario toque nada.
+
 - **E13 · Perillas.** Cada una se cuestiona contra lo que pidió el diseño.
-  - Las que son solo para pruebas no se llaman desde producción, y lo dicen en su encabezado, comentarios y documentación.
+  - Las que son solo para pruebas no se llaman desde producción, y lo dicen en su encabezado, comentarios y
+    documentación.
   - Las que usa producción se configuran todas, al compilar o al ejecutar; ninguna queda fija en el código.
 
-## 5 · Auditar las pruebas, una por una
+---
+
+## 🔍 5 · Auditar las pruebas, una por una
 La auditoría inicial de un repo la hace su master. La continua, sobre trabajo nuevo, la hace quien revisa.
 
 **Antes de la primera prueba, audita los instrumentos** (arneses, capturas, comparadores, dobles compartidos):
@@ -112,11 +185,20 @@ La auditoría inicial de un repo la hace su master. La continua, sobre trabajo n
 Un arnés que calla en el original lo que le falta al producto hace que todas sus pruebas digan "iguales".
 
 1. **Lee los criterios:** este skill completo, al empezar cada lote y después de cada compactación.
-2. **Lee el código ANTES que la prueba** y escribe qué debe hacer. Así no llegas creyendo lo que la prueba afirma.
-3. **Abre UNA sola prueba y cuestiónala con las listas A, B y C,** en ese orden. Contesta con lo que viste, no con un "sí".
-4. **Dictamina aserto por aserto y márcala:** conservar, arreglar (cuál y con qué) o retirar, con su renglón en el registro (§7).
+
+2. **Lee el código ANTES que la prueba** y escribe qué debe hacer. Así no llegas creyendo lo que la prueba
+   afirma.
+
+3. **Abre UNA sola prueba y cuestiónala con las listas A, B y C,** en ese orden. Contesta con lo que viste, no
+   con un "sí".
+
+4. **Dictamina aserto por aserto y márcala:** conservar, arreglar (cuál y con qué) o retirar, con su renglón en
+   el registro (§7).
    - Si lo retirado importaba, falta una prueba de caso de uso. Si el nombre prometía de más, se corrige.
-5. **Registra esa y solo esa; luego abre la siguiente.** Leídas de corrido y registradas en tanda, se rehacen aunque se vean bien.
+
+5. **Registra esa y solo esa; luego abre la siguiente.** Leídas de corrido y registradas en tanda, se rehacen
+   aunque se vean bien.
+
 6. **Al terminar, lista los recorridos sin prueba** (E12). Ese hueco no lo encuentra auditar una por una.
 
 ### A · La prueba completa
@@ -148,64 +230,112 @@ Un arnés que calla en el original lo que le falta al producto hace que todas su
 
 ### Al cerrar la auditoría
 
-**Si la prueba destapa una falla del código que defiende, se arregla en la misma tanda:** la prueba que falla, el arreglo, y la misma clase de falla en lo demás. Lo ajeno a esas pruebas y a su código va como pregunta abierta.
+**Si la prueba destapa una falla del código que defiende, se arregla en la misma tanda:** la prueba que falla,
+el arreglo, y la misma clase de falla en lo demás. Lo ajeno a esas pruebas y a su código va como pregunta
+abierta.
 
-**Si audita un agente,** se detiene en sus primeras cinco pruebas para que veas cómo trabaja. El orden lo compruebas en su sesión, no en sus notas.
+**Si audita un agente,** se detiene en sus primeras cinco pruebas para que veas cómo trabaja. El orden lo
+compruebas en su sesión, no en sus notas.
 
-**Cuánto cuesta.** Lo caro es la contraprueba corrida por aserto y la lectura de quien revisa, que no se delega y puede llevar el triple que el trabajo del agente.
-- Empieza con un bloque piloto, mídelo y reporta al usuario el cálculo de lo que falta antes de repartir el resto.
+**Cuánto cuesta.** Lo caro es la contraprueba corrida por aserto y la lectura de quien revisa, que no se delega
+y puede llevar el triple que el trabajo del agente.
+- Empieza con un bloque piloto, mídelo y reporta al usuario el cálculo de lo que falta antes de repartir el
+  resto.
 - El límite es quien revisa, no los agentes: no más de dos bloques esperando lectura.
 - Reparte por partes del producto (el código con sus pruebas), no por carpetas de pruebas.
 
-## 6 · Revisión semántica de CADA ítem
-Cada fila del plan, cada prueba y cada entrega lleva **la suya**, hecha por quien revisa, no por quien construyó. **Un verde no cierra un ítem; esto sí.** El resultado se anota junto al ítem. La de la épica completa va aparte y encima.
+---
 
-**Primero lee, al final corre:** el pedido original, el código completo y las pruebas completas y la respuesta completa de quien entregó. Lo que afirma no es evidencia: contrástalo con lo que de verdad corrió.
+## 🧠 6 · Revisión semántica de CADA ítem
+Cada fila del plan, cada prueba y cada entrega lleva **la suya**, hecha por quien revisa, no por quien
+construyó. **Un verde no cierra un ítem; esto sí.** El resultado se anota junto al ítem. La de la épica completa
+va aparte y encima.
 
-1. **Vuelve al porqué.** Pon la frase del pedido junto a las líneas que la cumplen. ¿Ese problema ya no podría repetirse? Úsalo en vivo, sobre una copia, como quien lo pidió. Si para entender la salida hay que excavar, no está resuelto.
+**Primero lee, al final corre:** el pedido original, el código completo y las pruebas completas y la respuesta
+completa de quien entregó. Lo que afirma no es evidencia: contrástalo con lo que de verdad corrió.
+
+1. **Vuelve al porqué.** Pon la frase del pedido junto a las líneas que la cumplen. ¿Ese problema ya no podría
+   repetirse? Úsalo en vivo, sobre una copia, como quien lo pidió. Si para entender la salida hay que excavar,
+   no está resuelto.
+
 2. **Lee quién lo llama, no solo la función.**
    - ¿Cuándo corre, y si el dato cambia sin que nadie toque nada?
    - ¿Con qué corre? ¿Le llega todo lo que acepta?
    - ¿Quién se entera del resultado?
    - ¿Qué rama no se ejercitó?
    - Si reemplaza a otro sistema, contéstalo también para el original y compáralos.
-   - Se cierra con una prueba que entra por donde entra el usuario y lee donde él lee. Probar la pieza no prueba que el producto la use.
-3. **Busca cómo falla sin que la prueba lo note.** ¿Se recupera? ¿Castiga de más? ¿Y la variante parecida en palabras pero no en sentido? Cada una es un caso nuevo, no un comentario.
-4. **Mira qué le hace al resto.** Corre los recorridos vecinos y compara con antes. Si corre en cada turno o petición, mide tiempo y memoria con datos de tamaño real.
-5. **Compara el diseño contra la arquitectura.** Capa correcta, sin un segundo mecanismo para lo mismo, salida accionable, perillas en regla (E13).
+   - Se cierra con una prueba que entra por donde entra el usuario y lee donde él lee. Probar la pieza no prueba
+     que el producto la use.
+
+3. **Busca cómo falla sin que la prueba lo note.** ¿Se recupera? ¿Castiga de más? ¿Y la variante parecida en
+   palabras pero no en sentido? Cada una es un caso nuevo, no un comentario.
+
+4. **Mira qué le hace al resto.** Corre los recorridos vecinos y compara con antes. Si corre en cada turno o
+   petición, mide tiempo y memoria con datos de tamaño real.
+
+5. **Compara el diseño contra la arquitectura.** Capa correcta, sin un segundo mecanismo para lo mismo, salida
+   accionable, perillas en regla (E13).
+
 6. **Compara contra lo que el usuario ya decidió.** Puede funcionar y aun así contradecirlo.
-7. **Audita sus pruebas** con §5, aserto por aserto, y corre tú las contrapruebas. Pregúntate en cada una: ¿esto lo decidimos nosotros? (R9).
-8. **Corrige lo que encuentres antes de entregar.** Un error confirmado se arregla; una sospecha se confirma en la fuente o no se menciona.
-9. **Cuenta qué leíste, qué corriste y qué viste.** "Lo calculé leyendo el código" vale más que 200 verdes que no contestan la pregunta. Si al contarlo hay que matizar, todavía no está.
 
-**Lo que se integra se revisa completo,** sin muestrear. La entrega trae la salida de la batería y de la sonda: qué corrió, qué se omitió por estar en verde y qué quedó sin auditar. Al devolver trabajo se repite solo lo que cambió.
+7. **Audita sus pruebas** con §5, aserto por aserto, y corre tú las contrapruebas. Pregúntate en cada una: ¿esto
+   lo decidimos nosotros? (R9).
 
-**Al delegar un arreglo,** lee antes el código que se va a tocar. El mandato no lleva suposiciones tuyas ni permiso para "corregir lo demás".
+8. **Corrige lo que encuentres antes de entregar.** Un error confirmado se arregla; una sospecha se confirma en
+   la fuente o no se menciona.
+
+9. **Cuenta qué leíste, qué corriste y qué viste.** "Lo calculé leyendo el código" vale más que 200 verdes que
+   no contestan la pregunta. Si al contarlo hay que matizar, todavía no está.
+
+**Lo que se integra se revisa completo,** sin muestrear. La entrega trae la salida de la batería y de la sonda:
+qué corrió, qué se omitió por estar en verde y qué quedó sin auditar. Al devolver trabajo se repite solo lo que
+cambió.
+
+**Al delegar un arreglo,** lee antes el código que se va a tocar. El mandato no lleva suposiciones tuyas ni
+permiso para "corregir lo demás".
 
 **Al usuario solo sube** lo que pide una decisión suya, con tu recomendación y lo medido.
 
-## 7 · El mecanismo del repo
-- **Doc de pruebas del repo:** su comando de batería, sus casos reales y su revisión automática, que busca al menos R1 y R2. Esa revisión caza poco: no sustituye la lectura.
-- **Registro de auditoría:** versionado, un renglón por prueba con su huella, los números que pasó (Q, R, E), el veredicto y si se corrió o se leyó.
-  - Si la prueba cambia, su renglón vence. Si el estándar crece, solo se aplica el punto nuevo; los números no se reutilizan.
-- **La sonda** (`sonda-registro.sh`) corre **siempre junto con la batería** con `--informar`: dice qué falta por auditar, sin frenar.
-  - Con `--frenar`, la usa `cerrar-slice` en los repos que ya adoptaron el registro: no cierra si falta el renglón de cualquier prueba. Adoptarlo es su propia tanda.
+---
+
+## ⚙️ 7 · El mecanismo del repo
+- **Doc de pruebas del repo:** su comando de batería, sus casos reales y su revisión automática, que busca al
+  menos R1 y R2. Esa revisión caza poco: no sustituye la lectura.
+- **Registro de auditoría:** versionado, un renglón por prueba con su huella, los números que pasó (Q, R, E), el
+  veredicto y si se corrió o se leyó.
+  - Si la prueba cambia, su renglón vence. Si el estándar crece, solo se aplica el punto nuevo; los números no
+    se reutilizan.
+- **La sonda** (`sonda-registro.sh`) corre **siempre junto con la batería** con `--informar`: dice qué falta por
+  auditar, sin frenar.
+  - Con `--frenar`, la usa `cerrar-slice` en los repos que ya adoptaron el registro: no cierra si falta el
+    renglón de cualquier prueba. Adoptarlo es su propia tanda.
 - **Lista "ya corrió en verde"** (`correr-pruebas.sh`): fuera de git, una por máquina y la del CI.
   - Omite lo que no cambió y dice cuánto omitió y por qué. Ante la duda, corre.
   - Nunca omite lo que toca el entorno ni la batería completa al cerrar una épica o antes de un release.
-- **Nada falla en silencio.** Lo que se descarta o degrada (filas, claves inválidas, reintentos) deja un contador y un interruptor para provocarlo; las pruebas fallan si no está en 0.
-- **La batería distingue "terminé" de "me morí"** con un centinela. Quien la espera busca la línea de resultado; nunca `pgrep -f` ni "el proceso terminó".
-- **Lo que monta algo real corre aislado,** y lo que pueda tocar la máquina va atrapado. "Listo" solo cuenta con la batería completa, en la máquina donde corre lo probado.
-- **Los comentarios sirven para operar la prueba:** qué monta y por qué, qué contrato verifica, qué perilla la gobierna. Sin historia, fechas ni números de PR.
+- **Nada falla en silencio.** Lo que se descarta o degrada (filas, claves inválidas, reintentos) deja un
+  contador y un interruptor para provocarlo; las pruebas fallan si no está en 0.
+- **La batería distingue "terminé" de "me morí"** con un centinela. Quien la espera busca la línea de resultado;
+  nunca `pgrep -f` ni "el proceso terminó".
+- **Lo que monta algo real corre aislado,** y lo que pueda tocar la máquina va atrapado. "Listo" solo cuenta con
+  la batería completa, en la máquina donde corre lo probado.
+- **Los comentarios sirven para operar la prueba:** qué monta y por qué, qué contrato verifica, qué perilla la
+  gobierna. Sin historia, fechas ni números de PR.
 
-## 8 · La pasada de limpieza
-Corre en `cerrar-slice` sobre lo que toca el slice, y **al cierre de cada épica** sobre toda la épica. Tres fases, en orden, cada una con su doc y un veredicto por ítem.
+---
 
-1. **Vuelve a verificar lo cerrado.** ¿Qué prueba lo cerró? ¿Mide lo que ve el usuario o un modelo? ¿Falla contra el código anterior? ¿Tiene su revisión semántica (§6)? ¿Se relata sin matices?
+## 🧹 8 · La pasada de limpieza
+Corre en `cerrar-slice` sobre lo que toca el slice, y **al cierre de cada épica** sobre toda la épica. Tres
+fases, en orden, cada una con su doc y un veredicto por ítem.
+
+1. **Vuelve a verificar lo cerrado.** ¿Qué prueba lo cerró? ¿Mide lo que ve el usuario o un modelo? ¿Falla
+   contra el código anterior? ¿Tiene su revisión semántica (§6)? ¿Se relata sin matices?
    - *Sostiene* (repetido, con comando y salida) · *reabierto* (con lo que le falta) · *sin evidencia*.
+
 2. **Audita prueba por prueba** con §5.
    - *Conservar* · *arreglar* · *nueva* · *retirar*.
-3. **Revisión semántica del código tocado,** pieza por pieza: su contrato y qué hace al fallar, variantes sin prueba, efecto en lo vecino, lo que solo funciona en un entorno, comentarios vigentes.
+
+3. **Revisión semántica del código tocado,** pieza por pieza: su contrato y qué hace al fallar, variantes sin
+   prueba, efecto en lo vecino, lo que solo funciona en un entorno, comentarios vigentes.
    - Cada falla con su severidad y su arreglo medido.
 
 **Lo que salga se resuelve ahí mismo, antes de integrar.** Mandarlo a "un paso del plan" no es resolverlo.
@@ -213,4 +343,5 @@ Corre en `cerrar-slice` sobre lo que toca el slice, y **al cierre de cada épica
 - Lo de afuera va como pregunta abierta para el usuario, con su severidad y de dónde salió.
 - Si obliga a adelantar algo de otro slice, se avisa en el momento.
 
-**El avance se mide en recorridos que ya funcionan, no en piezas hechas.** Un recorrido cuenta cuando alguien lo usó como el usuario, con sus variantes; no cuando la pantalla abrió. Los parciales (R11) no se suman.
+**El avance se mide en recorridos que ya funcionan, no en piezas hechas.** Un recorrido cuenta cuando alguien lo
+usó como el usuario, con sus variantes; no cuando la pantalla abrió. Los parciales (R11) no se suman.
