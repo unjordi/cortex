@@ -61,7 +61,8 @@ jobs:
         run: bash brain/test-brain.sh
 
   # Solo a mano (lo lanza cerrar-slice.sh, una vez por integración): si el PR de esta rama toca algo más que .md, trae
-  # su revisión escrita sobre el último commit, y las pruebas agregadas o cambiadas caen contra el código anterior. Es el check que exige develop.
+  # su revisión escrita sobre el último commit, y las pruebas agregadas o cambiadas caen contra el código anterior.
+  # develop exige el estado `revision-escrita` del commit, publicado por Actions, y no este job: GitHub no cuenta en un PR las corridas lanzadas a mano.
   revision-de-pruebas:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -70,7 +71,17 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      # Va primero: si esta corrida se corta, en el commit no queda el verde de una anterior.
+      - name: Estado revision-escrita, en espera
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f context=revision-escrita -f target_url="$CORRIDA" \
+            -f state=pending -f description="Comprobando la revisión escrita y la contraprueba."
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -81,6 +92,18 @@ jobs:
           sudo apt-get install -y jq
 
       - name: revision-ci.sh (revisión escrita y contraprueba)
-        env:
-          GH_TOKEN: ${{ github.token }}
+        id: revision
         run: bash brain/skills/cerrar-slice/revision-ci.sh
+
+      - name: Estado revision-escrita, con el resultado
+        if: always()
+        env:
+          RESULTADO: ${{ steps.revision.outcome }}
+        run: |
+          case "$RESULTADO" in
+            success) estado=success; dice="Revisión escrita sobre este commit y contraprueba en orden." ;;
+            failure) estado=failure; dice="No pasó. El motivo está en la corrida, en el paso revision-ci.sh." ;;
+            *)       estado=error;   dice="La corrida no llegó a comprobarlo. Lánzala otra vez." ;;
+          esac
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f context=revision-escrita -f target_url="$CORRIDA" \
+            -f state="$estado" -f description="$dice"

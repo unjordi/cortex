@@ -183,7 +183,8 @@ liga. **Si el PR cambia código y no
 agrega ni cambia ninguna prueba,** la revisión explica cada archivo que no es `.md` ni de prueba, en su línea: `Defiende <archivo>: <nombre exacto de la
 prueba>` o `Sin prueba <archivo>: <por qué>`. Falta uno, o la prueba citada no existe → se detiene y lo nombra; el motivo no se juzga. **Las pruebas que
 el PR agrega o cambia llevan su fila de auditoría en cualquier repo** (`estandar-pruebas` §7); las de antes solo se cuentan. En un repo cuyo pipeline trae el
-paso `revision-ci.sh`, el servidor también la exige y, si el PR agrega o cambia pruebas, vuelve a correrlas contra
+paso `revision-ci.sh`, el servidor también la exige (en GitHub, con el estado del commit `revision-escrita`, que publica Actions y cuya liga lleva a la
+corrida; un check con el nombre del job no sirve, porque GitHub no cuenta en un PR las corridas lanzadas a mano) y, si el PR agrega o cambia pruebas, vuelve a correrlas contra
 el código anterior (cuáles toca sale del adaptador del registro o, si el repo no lo ha adoptado, de los nombres de archivo); donde el servidor no lo
 exige, el script lo dice. No hay bandera de emergencia: en una urgencia el usuario apaga la protección de la rama, y la vuelve a poner al terminar:
 `gh api -X DELETE repos/<org>/<repo>/branches/develop/protection/required_status_checks`. Para verlo antes de publicar:

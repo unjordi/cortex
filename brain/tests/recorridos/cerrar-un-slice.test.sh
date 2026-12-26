@@ -13,7 +13,8 @@ printf '[user]\n\tname = Ana\n\temail = ana@x.mx\n[init]\n\tdefaultBranch = deve
 printf '#!/bin/bash\ncd "$FORO" && eval "$(printf %%s "${@: -1}" | sed "s#\x27/#\x27#")"\n' > "$T/bin/ssh-local"
 cat > "$T/bin/gh" <<'GH'
 #!/bin/bash
-# PR n: $FORO/pr-n = "<rama> <base>"; $FORO/ci = estados del CI, uno por consulta (el último se repite)
+# PR n: $FORO/pr-n = "<rama> <base>"; $FORO/ci = estados del CI, uno por consulta (el último se repite); $FORO/estado = el de revision-escrita en
+# el commit; $FORO/exige = lo que develop exige. Con --auto, si algo exigido no está en verde, el merge queda en $FORO/cola.
 echo "$*" >> "$FORO/log"
 ci() { head -1 "$FORO/ci"; [ "$(wc -l < "$FORO/ci")" -gt 1 ] && { sed 1d "$FORO/ci" > "$FORO/ci.n"; mv "$FORO/ci.n" "$FORO/ci"; }; }
 case "$1 $2" in
@@ -22,14 +23,16 @@ case "$1 $2" in
   "run view") case "$(ci)" in pass) echo success ;; fail) echo failure ;; *) echo corriendo ;; esac; exit ;;
 esac
 [ "$*" != "repo view ana/app --json sshUrl -q .sshUrl" ] || { echo git@github.com:ana/app.git; exit; }
+[ "$*" != "api repos/ana/app/branches/develop/protection/required_status_checks" ] || { cat "$FORO/exige" 2>/dev/null; exit; }
 [ "$1" = pr ] || exit 1
 arg() { local k="$1"; shift; while [ $# -gt 0 ]; do [ "$1" = "$k" ] && { printf '%s' "$2"; return; }; shift; done; }
 case "$2" in
   create) n=$(( $(ls "$FORO" | grep -c '^pr-') + 1 )); echo "$(arg --head "$@") $(arg --base "$@")" > "$FORO/pr-$n"; echo "https://github.com/ana/app/pull/$n" ;;
   comment) n=$(( $(ls "$FORO" | grep -c '^nota-') + 1 )); cat > "$FORO/nota-$n-pr$3"; echo "https://github.com/ana/app/pull/$3#nota-$n" ;;
   view) read -r r b < "$FORO/pr-$3" || exit 1; case "$*" in *"--json comments"*) for f in "$FORO"/nota-*-pr"$3"; do [ -f "$f" ] && { n="${f##*/nota-}"; jq -Rs --arg u "https://github.com/ana/app/pull/$3#nota-${n%%-*}" '{body: ., url: $u}' "$f"; }; done | jq -s '{comments: .}' ;; *baseRefName*) echo "$b" ;; *headRefName*) echo "$r" ;; *) exit 1 ;; esac ;;
-  checks) echo "[{\"bucket\":\"$(ci)\"}]" ;;
-  merge) read -r r b < "$FORO/pr-$3" || exit 1; [ "$(head -1 "$FORO/ci")" = pass ] || { echo "el foro no integra con el CI así" >&2; exit 1; }
+  checks) jq -nc --arg ci "$(ci)" --arg e "$(cat "$FORO/estado" 2>/dev/null)" '[{name: "suite", bucket: $ci}] + if $e == "" then [] else [{name: "revision-escrita", bucket: $e}] end' ;;
+  merge) read -r r b < "$FORO/pr-$3" || exit 1; [ ! -f "$FORO/exige" ] || [ "$(cat "$FORO/estado")" = pass ] || case " $* " in *" --auto "*) echo "$3" >> "$FORO/cola"; exit ;; *) echo "the base branch policy prohibits the merge" >&2; exit 1 ;; esac
+     [ "$(head -1 "$FORO/ci")" = pass ] || { echo "el foro no integra con el CI así" >&2; exit 1; }
      c="$(arg --match-head-commit "$@")"; [ -z "$c" ] || [ "$c" = "$(git -C "$FORO/ana/app.git" rev-parse "$r")" ] || { echo "la cabeza del PR ya no es $c" >&2; exit 1; }
      w="$(mktemp -d)"; m=(-m "$(arg --subject "$@") (#$3)" -m "$(arg --body "$@")"); git clone -q "$FORO/ana/app.git" -b "$b" "$w" && cd "$w" || exit 1
      case " $* " in *" --squash "*) git merge -q --squash "origin/$r" >/dev/null && git commit -q "${m[@]}" ;; *) git merge -q --no-ff "${m[@]}" "origin/$r" ;; esac && git push -q origin "$b" || exit 1
@@ -132,6 +135,14 @@ rc=0; (cd "$T/compu/otro" && bash -c "$orden") > "$T/log" 2>&1 || rc=$?
 es "la orden que da clona el repo junto a los demás y lo integra" "$rc $(ls "$T/compu" | tr '\n' ' ')$(remota show develop:lejos | tr '\n' ' ')" "0 app otro lejos más "; [ $rc = 0 ] || tail -4 "$T/log"
 rc=0; lejos 9 docs/lejos || rc=$?
 es "con el clon en la carpeta vecina integra como siempre" "$rc $(remota show develop:lejos.md | tr '\n' ' ')" "0 lejos.md más "; [ $rc = 0 ] || tail -4 "$T/log"
+
+# La corrida anterior dejó en rojo el estado que exige develop, porque faltaba la revisión. Ya escrita, con --auto-merge no se espera la corrida
+# nueva: el merge se encola y GitHub lo hace cuando pase. Si GitHub no la exige nadie la esperaría, así que ese rojo detiene; otro check en rojo, siempre.
+cd "$A"; git checkout -q develop; git pull -q --ff-only 2>/dev/null; ramita feat/cola cola; revisa cola; bash "$CS" --abrir --repo ana/app --branch feat/cola >/dev/null 2>&1; echo fail > "$FORO/estado"; antes="$(remota rev-parse develop)"
+cola() { echo "$1" > "$FORO/ci"; bash "$CS" --id 10 --repo ana/app --branch feat/cola --revision "$T/rev.md" --auto-merge --message "feat: encolado" > "$T/log" 2>&1; r="$r$? $(grep -c 'el servidor no exige la revisión' "$T/log") $(cat "$FORO/cola" 2>/dev/null) | "; }
+r=""; cola pass; echo '{"strict":false,"contexts":["revision-escrita"],"checks":[{"context":"revision-escrita","app_id":15368}]}' > "$FORO/exige"; cola fail; cola pass
+es "con --auto-merge, el rojo de la corrida anterior no estorba si GitHub exige la revisión: se encola; si no la exige, o hay otro check en rojo, se detiene" "$r$([ "$(remota rev-parse develop)" = "$antes" ] && echo igual)" "1 1  | 1 0  | 0 0 10 | igual"
+rm "$FORO/exige" "$FORO/estado"; echo pass > "$FORO/ci"
 
 # Lo mismo en un GitLab propio, por ssh con puerto y sin "gitlab" en el nombre: el foro es un `glab` con sesión solo ahí, que guarda notas, pipelines y merges, con las respuestas que da glab 1.103.
 cat > "$T/bin/glab" <<'GLAB'
