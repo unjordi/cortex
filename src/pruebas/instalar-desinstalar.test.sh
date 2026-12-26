@@ -61,7 +61,8 @@ shift; u="$H/.config/systemd/user"; now=; [ "\${2:-}" = --now ] && now=1
 case "\$1" in
   enable) for x in "\$@"; do case "\$x" in *.timer) [ -f "\$u/\$x" ] && touch "$C/\$x" ;; esac; done ;;
   disable|stop) for x in "\$@"; do rm -f "$C/\$x"; done ;;
-  start) p="\$(sed -n 's/^ExecStart=//p' "\$u/\$2")"; "\${p/\%h/$H}" >/dev/null 2>&1 ;;
+  start) e="\$(sed -n 's/^EnvironmentFile=-*//p' "\$u/\$2")"; e="\${e/\%h/$H}"; [ ! -f "\$e" ] || { set -a; . "\$e"; set +a; }
+         p="\$(sed -n 's/^ExecStart=//p' "\$u/\$2")"; "\${p/\%h/$H}" >/dev/null 2>&1 ;;
   is-active) exit 3 ;;
 esac
 EOF
