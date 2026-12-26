@@ -8602,6 +8602,26 @@ rci_rama fix/sinadap; git -C "$RCIR" rm -q .claude/estandar-pruebas-adaptador.sh
 { [ $r1 != 0 ] && printf '%s' "$o1" | grep -q 'falta su adaptador'; } && ok "rci: con registro y sin adaptador se detiene" || bad "rci: sin adaptador dio por bueno el PR; rc=$r1 got: $o1"
 rm -rf "$RCIT"
 
+# Lo que ve el PR es el estado que el pipeline deja en el commit. Se corren los pasos que lo publican, tomados de ci.yml, sobre un commit con el
+# verde de una corrida anterior: el primero del job, donde se queda una corrida cortada, y el último, con cada resultado que le puede llegar.
+RCIE="$(mktemp -d "${TMPDIR:-/tmp}/brain-rcie.XXXXXX")"; mkdir -p "$RCIE/bin"
+cat > "$RCIE/bin/gh" <<'GH'
+#!/bin/bash
+# guarda el estado como GitHub: uno por contexto, el último; rechaza otro valor o una descripción de más de 140 caracteres
+[ "$1 $2 $3" = "api --silent repos/ana/app/statuses/c0c0c0c" ] || exit 1
+shift 3; while [ $# -gt 1 ]; do [ "$1" = -f ] && printf -v "${2%%=*}" %s "${2#*=}"; shift 2; done
+case "$state" in error|failure|pending|success) ;; *) exit 1 ;; esac; [ "${#description}" -le 140 ] || exit 1
+echo "$state $target_url" > "$RCIE/$context"
+GH
+chmod +x "$RCIE/bin/gh"
+rci_paso() { N="$1" perl -0777 -ne '/^  revision-de-pruebas:\n(.*?)(?=^  \S|\z)/ms or exit; my (undef, @p) = split /^      - /m, $1; print $1 if $p[$ENV{N}] =~ /^ {8}run: \|\n((?: {10}.*\n?)*)/m' "$SCRIPT_DIR/../.github/workflows/ci.yml" > "$RCIE/paso"
+  RCIE="$RCIE" PATH="$RCIE/bin:$PATH" GITHUB_REPOSITORY=ana/app GITHUB_SHA=c0c0c0c CORRIDA=https://foro/corrida/7 RESULTADO="$2" bash -e "$RCIE/paso"; }
+echo "success https://foro/corrida/6" > "$RCIE/revision-escrita"; rci_paso 0 ""; r="$(cat "$RCIE/revision-escrita")"
+for _r in success failure cancelled skipped ""; do echo "success https://foro/corrida/6" > "$RCIE/revision-escrita"; rci_paso -1 "$_r"; r="$r | ${_r:-nada}: $(cat "$RCIE/revision-escrita")"; done
+[ "$r" = "$(printf '%s' "pending @ | success: success @ | failure: failure @ | cancelled: error @ | skipped: error @ | nada: error @" | sed 's#@#https://foro/corrida/7#g')" ] \
+  && ok "rci: el commit queda en verde solo si la revisión pasó; cortada, cancelada o fallida no conserva el verde anterior, y la liga lleva a la corrida" || bad "rci: el estado del commit no dice lo que pasó en la corrida; got: $r"
+rm -rf "$RCIE"
+
 # Quien integra un PR que agrega o cambia pruebas cita en el squash su rojo contra el código anterior; si solo trae código, no se le pide.
 echo ""
 CPGLAB="$(mktemp -d)"

@@ -193,15 +193,19 @@ Revisión: $url"
   printf 'cerrar-slice: revisión publicada: %s\n' "$url" >&2
 }
 
-# Dice si el servidor también exige la revisión, o si lo único que la pide es este script.
+# Dice si el servidor también exige la revisión, o si lo único que la pide es este script. En GitHub la exige con el estado que el pipeline
+# deja en el commit: una corrida lanzada a mano no cuenta como check del PR.
+ESTADO_REVISION=revision-escrita; EXIGE=""
 _dice_proteccion() {
   local slug="$REPO"; [ -n "$slug" ] || slug='{owner}/{repo}'          # gh api llena las llaves con el repo de la carpeta
+  # se compara la respuesta y no el código de salida: sin entrada (gh sin red), `jq -e` de jq 1.6 sale en 0
+  if [ "$FORGE" = gh ] && [ "$(gh api "repos/$slug/branches/develop/protection/required_status_checks" 2>/dev/null | jq --arg e "$ESTADO_REVISION" '(.contexts // []) | index($e) != null' 2>/dev/null)" = true ]; then EXIGE=1; return 0; fi
   [ -n "$PIDE" ] || return 0
-  if [ "$FORGE" = gh ] && gh api "repos/$slug/branches/develop/protection/required_status_checks" 2>/dev/null | jq -e '(.contexts // []) | index("revision-de-pruebas")' >/dev/null 2>&1; then return 0; fi
   _warn "en este repo el servidor no exige la revisión para entrar a develop: lo único que la pide es cerrar-slice."
 }
 
 # Lanza el pipeline de la rama, una vez por integración, y espera SU resultado. Con --auto-merge no espera.
+SIN_ESPERAR=""
 _corre_ci() {
   local rama wf="${CERRAR_SLICE_WORKFLOW:-ci.yml}" ref arch antes id="" e
   ref="$(_rango_slice)"; ref="${ref##*..}"; rama="${ref#origin/}"; [ "$rama" != HEAD ] || rama="$(git rev-parse --abbrev-ref HEAD)"
@@ -217,7 +221,7 @@ _corre_ci() {
     id="$(glab ci run -b "$rama" ${REPO:+-R "$REPO"} 2>&1 | sed -nE 's/.*id: ?([0-9]+).*/\1/p' | head -1)"
   fi
   [ -n "$id" ] || _err "lancé el pipeline de $rama y no encuentro la corrida. NO mergeo a ciegas."
-  [ "$AUTO_MERGE" != 1 ] || { echo "cerrar-slice: pipeline $id lanzado sobre $rama; no lo espero (--auto-merge)." >&2; return 0; }
+  [ "$AUTO_MERGE" != 1 ] || { SIN_ESPERAR=1; echo "cerrar-slice: pipeline $id lanzado sobre $rama; no lo espero (--auto-merge)." >&2; return 0; }
   echo "cerrar-slice: pipeline $id lanzado sobre $rama; lo espero…" >&2
   _ci_slept=0
   while :; do
@@ -449,7 +453,9 @@ _ci_veredicto() {
   # forge; los tests ejercitan esta función con un gh/glab FALSO por PATH (unit-test por extracción, o stub en PATH).
   if [ "$FORGE" = gh ]; then
     local out
-    out="$(gh pr checks "$ID" ${REPO:+-R "$REPO"} --json bucket 2>/dev/null)"
+    out="$(gh pr checks "$ID" ${REPO:+-R "$REPO"} --json name,bucket 2>/dev/null)"
+    # con --auto-merge, el estado de la revisión que se lee aquí es el de una corrida anterior; el de la recién lanzada lo espera GitHub, que lo exige
+    [ "$SIN_ESPERAR$EXIGE" != 11 ] || out="$(printf '%s' "$out" | jq -c --arg e "$ESTADO_REVISION" 'map(select(.name != $e))' 2>/dev/null)"
     if [ -n "$out" ] && printf '%s' "$out" | jq -e 'type=="array"' >/dev/null 2>&1; then
       case "$out" in '[]') echo SINCI; return 0 ;; esac            # arreglo vacío = sin checks configurados
       if printf '%s' "$out" | jq -e 'any(.[]; .bucket=="fail" or .bucket=="cancel")' >/dev/null 2>&1; then echo ROJO; return 0; fi
@@ -499,7 +505,8 @@ _ci_slept=0
 while :; do
   _v="$(_ci_veredicto)"
   case "$_v" in
-    SINCI) echo "cerrar-slice: el MR/repo no tiene pipeline/checks → nada que esperar, procedo." >&2; break ;;
+    SINCI) [ "$SIN_ESPERAR$EXIGE" != 11 ] || { echo "cerrar-slice: encolo el merge; GitHub espera el resultado del pipeline recién lanzado." >&2; break; }
+           echo "cerrar-slice: el MR/repo no tiene pipeline/checks → nada que esperar, procedo." >&2; break ;;
     VERDE) echo "cerrar-slice: CI en verde → procedo al merge." >&2; break ;;
     ROJO)  _err "el CI del #$ID está en ROJO (un check falló/se canceló). NO mergeo: arréglalo y reintenta." ;;
     INDET) _err "no pude determinar el estado del CI del #$ID (API/red/token). NO mergeo a ciegas: deja que el CI sea legible y reintenta." ;;
