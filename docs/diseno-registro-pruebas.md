@@ -31,7 +31,7 @@ El estándar es UNIVERSAL pero cada repo tiene un stack de pruebas distinto (bas
 - El adaptador expone `listar_pruebas` → una línea `huella<TAB>nombre` por prueba viva.
 - La sonda cruza con `docs/registro-pruebas.tsv`: **sin fila = «sin auditar»** · **huella distinta = «cambió,
   reauditar»** · **fila sin prueba = se borra** (lo reporta).
-- Modos: `--informar` (cuenta y sale 0; el día a día) · `--frenar` (sale ≠0 si hay sin-auditar/cambió; lo
+- Modos: `--informar` (cuenta y sale 0; el día a día) · `--cierre <archivo>` (el de cerrar-slice: solo lo que el PR agrega o cambia) · `--frenar` (sale ≠0 si hay sin-auditar/cambió; lo
   llaman `cerrar-slice` y el cierre de épica). Así la consistencia no depende de quien audita.
 
 ### Fallas del código que destapa la auditoría (filas `HUECO`)
@@ -61,35 +61,22 @@ misma tanda, con la prueba que falla contra el código anterior.
 - Es distinta del registro: «auditada» vive en el repo y caduca al cambiar la prueba; «ya corrió en verde» vive
   en la caché y caduca al cambiar cualquier entrada.
 
-## Rollout de la consistencia — DECIDIDO por unjordi: «todo desde el primer día»
-[user 2026-12-22, vía claudio]: la sonda **frena `cerrar-slice` mientras haya CUALQUIER prueba del repo sin su
-fila**, no solo las nuevas o cambiadas. El día que la sonda entra a un repo, no se cierra un slice hasta auditar
-y registrar TODAS sus pruebas. El conteo diario sigue informando sin frenar. (Se le ofrecieron las dos opciones
-—la mía «solo nuevo/cambiado» y esta— y eligió esta.)
-
-Dos consecuencias de diseño (mías):
-- **Instalar la sonda es su propio paso**, con la **auditoría completa como tanda inmediata**: no se deja un repo
-  a medias (sonda puesta + slices bloqueados sin un plan de backfill). El instalador de la sonda abre esa tanda.
-- **El mensaje del freno dice cuántas faltan y cuáles** (lista de las pruebas sin fila / con huella cambiada),
-  para que el backfill sea accionable, no un «faltan N» ciego.
-
-## Adopción — cómo entra la sonda a un repo sin dejarlo a medias (decisión mía)
-- Un repo ADOPTA creando su `docs/registro-pruebas.tsv` (aunque sea solo el encabezado) + su
-  `.claude/estandar-pruebas-adaptador.sh`. `cerrar-slice.sh` corre la sonda `--frenar` **solo si existe el
-  `docs/registro-pruebas.tsv`** (`_sonda_registro_gate`); sin registro → sin gate (no adoptó).
-- Como «todo desde el primer día» frena con CUALQUIER prueba sin fila, **adoptar es su propio paso**: abre de
-  una la tanda de auditar y registrar TODAS las pruebas del repo, para no dejar el primer `cerrar-slice`
-  bloqueado sin plan. Esa tanda incluye arreglar las fallas del código que destape; por lotes, cada uno se cierra con
-  `--cerrar-lote`. (Futuro helper de adopción: siembra el `.tsv`, enumera las pruebas y abre la tanda.)
-- ⚠️ **REQUISITO ANTES de que cortex adopte:** el adaptador de referencia toma como huella solo la LÍNEA del
-  `ok`/`bad`, no el bloque que arma el escenario de la prueba. Así, cambiar el setup (las líneas de arriba que
-  montan el caso) NO caduca la fila de esa prueba — un hueco real. Antes de que cortex cree su
-  `docs/registro-pruebas.tsv`, el adaptador debe calcular la huella sobre el **bloque COMPLETO de la prueba**
-  (del setup al aserto), no solo su línea. (Una suite estructurada —xUnit— ya da esa frontera por método; en
-  `test-brain` hay que delimitar el bloque, p. ej. por los `==`/líneas en blanco entre asertos.)
-- **cortex SHIP el mecanismo** (los 2 scripts + el adaptador de referencia sobre `test-brain`) pero **NO crea
-  su registro en este PR** → la capacidad está, la activación de cortex es una tanda deliberada futura (hoy el
-  gate es inerte en cortex porque no hay `.tsv`).
+## A qué pruebas se les pide fila — decidido por unjordi el 2026-12-25
+[user, vía claudio: "Aunque no esté implementado o adoptado en un repo Y por lo tanto no tenga inicializado su registro y revisadas todas las
+pruebas anteriores., de todos modos aplica para todo lo que se programe a partir de que caiga esta versión"]. Reemplaza al "todo desde el
+primer día" del 2026-12-22, que solo valía en un repo que ya hubiera creado su registro.
+- **Al cerrar** (`cerrar-slice.sh` → `gate-registro.sh` → `sonda-registro.sh --cierre`): el adaptador de la rama lista las pruebas del ancestro
+  común con develop y las de la rama; lo que solo está en la rama pide su fila. Lo demás se cuenta y no frena. Filas huérfanas, mal formadas y
+  fallas abiertas frenan siempre. En un repo auditado completo da lo mismo que antes, porque toda fila que falte es nueva.
+- **El corte:** `CORTE_AUDITORIA` en `brain/skills/cerrar-slice/pruebas-del-pr.sh`, una sola fecha, la del release que lo estrena; vacía, no hay
+  corte y el script lo dice. Una mini con semanas de trabajo trae pruebas de antes: las que ya vivían en su último commit con fecha de AUTOR
+  anterior al corte no piden fila. Tres límites, los tres de los días del corte: una ramita aplastada hacia la mini después del corte trae
+  commit de hoy; el árbol elegido puede traer debajo un commit posterior intercalado; lo escrito antes y commiteado después cuenta como nuevo.
+- **El adaptador** es lo que dice qué pruebas hay: sin él, un PR con pruebas se detiene y dice cómo ponerlo. El de .NET se copia de
+  `brain/skills/estandar-pruebas/adaptador-dotnet.sh`: huella = el método con sus atributos y lo que no es prueba en su clase; lo de otro
+  archivo no la caduca. Contó lo mismo que los atributos en ocho repos de la empresa. El de cortex toma el párrafo de la prueba en
+  `brain/test-brain.sh`: lo que vive en `brain/tests/` tampoco la caduca, y `cerrar-slice` nombra esos archivos.
+- **Adoptar** un repo es auditar también lo de antes, como su propia tanda (`--frenar` lo exige; por lotes, con `--cerrar-lote`).
 
 ## Pruebas TRASLADADAS de otro repo (decisión mía — dato de claudio desde Heimdall)
 La huella es del CONTENIDO de la prueba, así que una prueba copiada verbatim tiene la MISMA huella en ambos

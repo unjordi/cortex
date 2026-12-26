@@ -42,7 +42,8 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
   2. **Audita cada prueba nueva o tocada** (`estandar-pruebas` §5). Para cada prueba nueva, **cita su rojo
      contra la base** con `contraprueba.sh --base origin/<base> --cmd '<comando de pruebas>' -- <archivos de prueba nuevos>`
      (junto a este SKILL.md): monta la base en un worktree temporal, le pone encima las pruebas nuevas y exige
-     que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba.
+     que fallen. Sin esa cita la prueba no cuenta; si pasa contra la base, es R1 o no tiene contraprueba, salvo que sea la
+     dirección contraria: entonces la revisión lo dice en una línea `No cae contra la base: <prueba> — <por qué>`.
      La cita va en el mensaje del squash, una línea `Contraprueba: <archivo> — FAIL en <aserto> contra develop`
      por prueba: `cerrar-slice.sh` no integra un slice que agrega pruebas sin esa línea. Veredicto por prueba:
      *conservar · arreglar · nueva · retirar*. Cada auditoría deja su **fila en el registro de pruebas del repo**
@@ -56,7 +57,7 @@ queda con el JUICIO (¿está LISTO? ¿el mensaje cuenta el cambio neto?); el scr
      vigente. Cada hallazgo con severidad y su resolución medida.
 - **Revisión semántica de CADA ítem** (dentro de la pasada, una por ítem; la de la épica completa va aparte,
   encima, nunca en su lugar). La hace **quien revisa** (no quien construyó: el master), va escrita **junto al
-  ítem que cierra** (la fila del plan) y el PR la cita. Un verde no cierra un ítem; esto sí.
+  ítem que cierra**: el archivo que pasas en `--revision` (§4), que queda como comentario del PR y el squash cita. Un verde no cierra un ítem; esto sí.
   - **Vuelve al porqué**: lee el origen del ítem y pregúntate si ese problema ya no podría repetirse. Úsalo en
     vivo sobre una copia como lo usaría quien lo pidió; si para entender la salida hay que excavar, no está
     resuelto aunque pase.
@@ -162,7 +163,7 @@ PREGÚNTALE al usuario si el slice queda cerrado.** El merge a develop no se hac
 
 ## 4. Flujo de git (tras el OK del usuario) — **integra con SQUASH**
 La ramita se colapsa a **UN commit limpio** en develop (la regla del flujo de git). Con tu OK para integrar,
-puedes mergear al instante (espera el verde con `--wait-ci`) o encolar con `--auto-merge` para que entre solo
+puedes mergear al instante (el script corre el pipeline y espera su verde) o encolar con `--auto-merge` para que entre solo
 al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
 
 | CI del MR/PR | sin banderas | `--wait-ci` | `--auto-merge` |
@@ -170,6 +171,23 @@ al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
 | verde, o el MR no tiene CI | mergea | mergea | mergea |
 | pendiente | aborta y te dice qué bandera usar | espera (acotado) | encola |
 | rojo, o no se pudo leer | aborta | aborta | aborta |
+
+**Antes de mergear el script lanza el pipeline de la rama, una vez, y lo espera** (con `--auto-merge` no lo espera): en GitHub `ci.yml`, u otro en
+`CERRAR_SLICE_WORKFLOW`; en GitLab, el de la rama. Si la rama no lo trae o no acepta corrida manual, no lanza nada y lo dice.
+
+**Un PR que toca algo más que `.md` entra solo con su revisión escrita, traiga pruebas o no:** `--revision <archivo>`, lo que escribió quien revisa al
+seguir `estandar-pruebas` §6 y §5. Un PR donde todos los archivos son `.md` no la pide. El archivo nombra el commit que se integra (7 o más caracteres de
+la cabeza del PR, p. ej. "Revisado en a1b2c3d4"): si no lo trae, está vacío o al PR le entraron commits después, el script se detiene y dice cuál espera;
+si entra uno mientras corre el CI, el foro no integra, tampoco en un PR de pura documentación. Fuera de eso no lo evalúa: lo publica como comentario del PR, con su marca, y el squash lleva la
+liga. **Si el PR cambia código y no
+agrega ni cambia ninguna prueba,** la revisión explica cada archivo que no es `.md` ni de prueba, en su línea: `Defiende <archivo>: <nombre exacto de la
+prueba>` o `Sin prueba <archivo>: <por qué>`. Falta uno, o la prueba citada no existe → se detiene y lo nombra; el motivo no se juzga. **Las pruebas que
+el PR agrega o cambia llevan su fila de auditoría en cualquier repo** (`estandar-pruebas` §7); las de antes solo se cuentan. En un repo cuyo pipeline trae el
+paso `revision-ci.sh`, el servidor también la exige y, si el PR agrega o cambia pruebas, vuelve a correrlas contra
+el código anterior (cuáles toca sale del adaptador del registro o, si el repo no lo ha adoptado, de los nombres de archivo); donde el servidor no lo
+exige, el script lo dice. No hay bandera de emergencia: en una urgencia el usuario apaga la protección de la rama, y la vuelve a poner al terminar:
+`gh api -X DELETE repos/<org>/<repo>/branches/develop/protection/required_status_checks`. Para verlo antes de publicar:
+`bash <ruta>/revision-ci.sh --rama <rama> --revision <archivo>`.
 
 **El comando de merge lo arma el script `cerrar-slice.sh`** (junto a este SKILL.md) — es la fuente única de
 la receta, para que no driftee copiada en el markdown. Tú te encargas del
@@ -184,8 +202,10 @@ git push -u origin feat/<tema>
 #   bash <ruta>/cerrar-slice.sh --abrir --branch feat/<tema> --repo <slug LITERAL>
 
 # … arma el resumen curado en resumen.md (ver abajo) …
-bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md --wait-ci   # espera CI verde y mergea YA
-#   (autodetecta glab/gh; --repo <slug LITERAL> si es multi-repo; --dry-run para revisar el comando primero)
+bash <ruta>/cerrar-slice.sh --id <id> --message-file resumen.md --revision revision.md   # corre el CI, lo espera en verde y mergea YA
+#   (sin --revision si el PR solo toca .md)
+#   (autodetecta glab/gh; --dry-run para revisar el comando primero; --repo <slug LITERAL> para integrar otro repo: necesita su clon en
+#   una carpeta vecina, y si no lo hay se detiene, también con pura documentación, y da la orden para clonarlo, con la dirección que dice el foro)
 
 git checkout develop && git pull --ff-only
 bash ~/.claude/hooks/limpiar.sh ramas              # barre la ramita local (y su remota si quedó)

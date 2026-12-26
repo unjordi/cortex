@@ -1087,6 +1087,9 @@ PlasmoidItem {
                 { emoji: "⏳", name: "fondo-por-tiempo",          desc: "comando Bash que tarda más de 15 s → pasa solo al fondo",
                   event: "PreToolUse · Bash",
                   detail: "Baja el timeout de cada llamada Bash en primer plano a CLAUDE_FONDO_MS (15000 ms). Lo que no termina en ese tiempo lo pasa Claude Code al fondo y avisa al terminar, así la sesión no se queda bloqueada esperando un comando largo. No toca las llamadas que ya van al fondo ni las que piden menos tiempo." },
+                { emoji: "🔎", name: "forzar-revision",        desc: "llega la entrega de un agente o de otra sesión y no se invocó la skill estandar-pruebas → frena el cierre del turno hasta que se invoque",
+                  event: "UserPromptSubmit · Stop",
+                  detail: "Al llegar la entrega se lo dice a Claude; si el turno cierra sin haber invocado la skill estandar-pruebas después de la llegada, frena. Tope de 3 frenos por turno (FORZAR_REVISION_MAX_FRENOS); el siguiente vuelve a frenar. Se apaga creando ~/.claude/state/forzar-revision/apagado (la máquina) o apagado.<session_id> (una sesión). No cuentan los agentes de solo consulta (FORZAR_REVISION_CONSULTA). Obliga el momento de la revisión; no comprueba que esté bien hecha." },
                 { emoji: "🧭", name: "sesion-inicio",             desc: "al abrir/retomar reinyecta rama + norma de git + orden de leer memoria",
                   event: "SessionStart",
                   detail: "Al abrir/retomar sesión o tras compactar, reinyecta la rama actual, la norma de git y la orden de leer MEMORY/estado. Antídoto a 'se me va la onda al cambiar de sesión o compu'." },
@@ -1263,7 +1266,7 @@ PlasmoidItem {
 
     // Catálogo conocido (mismos conjuntos que BrainState.knownGlobalHooks / knownRepoHooks del Swift).
     // DEBE coincidir con brain/hooks/MANIFEST; lo verifica el drift-check del widget (test-brain.sh).
-    readonly property var brainGlobalHooks: ["proteger-arbol","proteger-fuente-cerebro","forzar-checkpoint","fondo-por-tiempo","limite-gasto","delegacion-gate","delegacion-registrar","rehidratar-hilo","aviso-contexto","aviso-drift-cerebro","exportar-sesion-master","checkpoint-mecanico","barrer-ramas","entorno-maquina-guard","no-bypass-deploy","sesion-inicio","recordar-cosechar"]
+    readonly property var brainGlobalHooks: ["proteger-arbol","proteger-fuente-cerebro","forzar-checkpoint","forzar-revision","fondo-por-tiempo","limite-gasto","delegacion-gate","delegacion-registrar","rehidratar-hilo","aviso-contexto","aviso-drift-cerebro","exportar-sesion-master","checkpoint-mecanico","barrer-ramas","entorno-maquina-guard","no-bypass-deploy","sesion-inicio","recordar-cosechar"]
     readonly property var brainRepoHooks:   []
     // Los 4 rótulos de NORMA (pseudo-piezas, gobernados por hasNorms). NO viven en el MANIFEST ni se
     // retiran como skills/hooks → enumerarlos es legítimo (no es la lista drift-prone).

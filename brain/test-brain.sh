@@ -25,7 +25,8 @@ INSTALLER="$SCRIPT_DIR/install-brain.sh"
 # cortex_state_dir: ruta determinista del dir de estado del cerebro, calculada IGUAL que los hooks (misma
 # función), para que las baterías de sellos no la busquen con find (find encontraría otra cosa o nada).
 . "$HOOKS/estado-cerebro-comun.sh" 2>/dev/null
-unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE   # la configuración de quien corre la suite no decide el resultado
+unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE GITLAB_HOST   # la configuración de quien corre la suite no decide el resultado
+unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR CLAUDE_CODE_SESSION_ID CLAUDE_INTEGRACION_BASE   # lo que una sesión de Claude le deja a sus comandos: con ellas, un script miraría el repo real
 
 # CONTADOR inmune a subshells: muchos bloques corren sus aserciones dentro de `( … )`, donde un
 # `PASS=$((PASS+1))` ocurre en el proceso hijo y muere con él (el padre nunca lo ve); un `bad` dentro de
@@ -204,24 +205,19 @@ M="$(payload BATCHM '' gpt-4o)"  # metered (API externa de pago)
 o1="$(run_gate "$M")"; out="$(run_gate "$M")"
 is_ask "$o1" && is_ask "$out" && ok "varios agentes de pago a la vez · pregunta por cada uno" || bad "varios agentes de pago a la vez: alguno pasó sin preguntar; got: $o1 / $out"
 
-# El usuario dice que no y luego se reintenta: vuelve a preguntar. La ventana en que los hermanos callan la
-# gobierna CLAUDE_DELEG_COALESCE_S.
+# El usuario dice que no (el agente no corre, nada se registra) y Claude lo intenta otra vez: 10 s después ya no es un hermano del
+# mismo mensaje, es otro intento, y se vuelve a preguntar. turno_hace <segundos>: envejece el turno que dejó la primera pregunta.
+turno_hace() { touch -t "$(date -v-"$1"S +%Y%m%d%H%M.%S 2>/dev/null || date -d "-$1 seconds" +%Y%m%d%H%M.%S)" "$CDIR"/.delegacion-ask.*.lock; }
 rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null; write_state 19
-H6P="$(payload H6SESS '' sonnet)"   # incluido (ventana 19% < 90%)
-o1="$(run_gate "$H6P")"
-# sin registrar (= el usuario NEGÓ) + reintento FUERA de la ventana (COALESCE_S=0 recicla el lock)
-out="$(HOME="$FAKEHOME" XDG_CACHE_HOME="$FAKEHOME/.cache" CLAUDE_DELEG_COALESCE_S=0 bash "$HOOKS/delegacion-gate.sh" <<<"$H6P")"
-is_ask "$o1" && is_ask "$out" && ok "H6 · 'no' + reintento fuera de ventana → RE-pregunta (no cuela en silencio)" || bad "H6: el reintento tras negar coló en silencio; got: $out"
-# y el registrar LIBERA el lock al APROBAR → la ruta feliz no deja fantasma
-rm -rf "$CDIR"/.delegacion-ask.*.lock 2>/dev/null
-run_gate "$H6P" >/dev/null 2>&1        # crea el lock del lote
-run_registrar "$H6P"                    # aprobar → registra consentimiento + libera el lock
-ls "$CDIR"/.delegacion-ask.*.lock >/dev/null 2>&1 && bad "H6: el registrar dejó el lock del lote (fantasma)" || ok "H6 · registrar libera el lock de coalescencia al aprobar (sin fantasma)"
-# el registrar emite el DIENTE de revisión crítica al recibir el agente (mecanismo de "agente PROPONE, usuario DECIDE")
-dnt="$(run_registrar "$H6P" 2>/dev/null)"
-printf '%s' "$dnt" | jq -e '.systemMessage | test("PROPONE")' >/dev/null 2>&1 \
-  && ok "H6b · registrar emite el DIENTE de revisión crítica (output del agente PROPONE, no veredicto)" \
-  || bad "H6b: el registrar no emitió el diente de revisión crítica; got: $dnt"
+H6P="$(payload H6SESS '' sonnet)"; o1="$(run_gate "$H6P")"
+turno_hace 4; o2="$(run_gate "$H6P")"; turno_hace 12; o3="$(run_gate "$H6P")"
+{ is_ask "$o1" && is_silent "$o2" && is_ask "$o3"; } && ok "dijo que no · a los 12 s el reintento vuelve a preguntar; a los 4 s todavía es hermano del primero" || bad "dijo que no: el reintento pasó sin preguntar, o un hermano repitió la pregunta; got: $o1 / $o2 / $o3"
+
+# Delegar no deja carpetas sueltas en ~/.claude: el turno del lote se suelta cuando el agente aceptado termina.
+turnos() { find "$CDIR" -maxdepth 1 -name '.delegacion-ask.*.lock' | grep -c .; }
+rm -f "$CONS"; rm -rf "$CDIR"/.delegacion-ask.*.lock; write_state 19; P="$(payload TURNO '' sonnet)"
+run_gate "$P" >/dev/null; _antes="$(turnos)"; run_registrar "$P" >/dev/null; _luego="$(turnos)"
+{ [ "$_antes" = 1 ] && [ "$_luego" = 0 ]; } && ok "aceptar un agente · no deja la carpeta del turno en ~/.claude" || bad "delegar: quedó la carpeta del turno en ~/.claude, o nunca se creó; había $_antes, quedan $_luego"
 
 # Lo que se autoriza es lo que se preguntó. Mientras el agente trabaja la ventana de 5 h se mueve, y el permiso se guarda al
 # terminar. cs_ <función> <tool_use_id> <% de la ventana>: el mismo agente de Claude, en la sesión COSTO.
@@ -362,20 +358,27 @@ chmod +x "$FAKEAWK/awk"
 PATH="$FAKEAWK:$PATH" bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-ok.tsv" >/dev/null 2>&1 \
   && bad "registro: el cruce (awk) falló pero la sonda dio verde" || ok "registro · el cruce (awk) falla → sonda error, nunca verde"
 
+# Alguien borra una prueba y deja su fila: el registro diría que se defiende algo que ya nadie prueba. Frena y la nombra; retirada con su
+# lápida, o borrada la fila, cierra.
+_rpreg "$RPDIR/r-huerf.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x" "hX	P9 ya no existe	Q1	CONSERVAR	leido	x"; o="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-huerf.tsv" 2>&1)"; rc=$?
+_rpreg "$RPDIR/r-huerf.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x" "hX	P9 ya no existe	Q1	RETIRADA	leido	x"; o2="$(bash "$SONDA" --frenar --adaptador "$RPDIR/adap.sh" --registro "$RPDIR/r-huerf.tsv" 2>&1)"; rc2=$?
+{ [ $rc -ne 0 ] && printf '%s' "$o" | grep -q 'P9 ya no existe' && [ $rc2 = 0 ]; } && ok "registro · la fila de una prueba borrada frena y se nombra; retirada, no" || bad "registro: una prueba borrada siguió contando como auditada, o su lápida frenó; rc=$rc/$rc2 got: $o / $o2"
+
 # Quien cierra un slice en un repo que adoptó el registro: con una prueba sin auditar, cerrar-slice.sh se detiene y
 # la nombra; con todas registradas, llega al merge. Se juzga la rama que se integra, se corra desde donde se corra.
 # Corre el script real en un repo de juguete con foro falso.
 GREPO="$RPDIR/gaterepo"; mkdir -p "$GREPO/docs" "$GREPO/.claude" "$RPDIR/csbin"
-cp "$RPDIR/adap.sh" "$GREPO/.claude/estandar-pruebas-adaptador.sh"
+echo 'adaptador_listar_pruebas() { cat pruebas.tsv 2>/dev/null; }' > "$GREPO/.claude/estandar-pruebas-adaptador.sh"; printf 'h1\tP1\nh2\tP2\n' > "$GREPO/pruebas.tsv"
 ( cd "$GREPO" && git init -q && git config user.email t@t && git config user.name t && git checkout -q -b develop \
   && git commit -q --allow-empty -m base && git checkout -q -b feat/x && git commit -q --allow-empty -m x ) >/dev/null 2>&1
 printf '#!/usr/bin/env bash\nexit 0\n' > "$RPDIR/csbin/gitleaks"
 printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$RPDIR/csbin/gh"; chmod +x "$RPDIR/csbin"/*
-cierra_slice() { ( cd "$GREPO" && git add -A && git commit -qm registro && git checkout -q "$1" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --branch feat/x --message "cierra el slice de prueba" 2>&1 ); r=$?; git -C "$GREPO" checkout -q feat/x; return $r; }
+cierra_slice() { ( cd "$GREPO" && git add -A && git commit -qm registro && { git rev-parse HEAD; for _a in .claude/estandar-pruebas-adaptador.sh pruebas.tsv docs/registro-pruebas.tsv vuelta; do echo "Sin prueba $_a: de juguete"; done; } > "$RPDIR/revision" && git checkout -q "$1" && PATH="$RPDIR/csbin:$PATH" bash "$SCRIPT_DIR/skills/cerrar-slice/cerrar-slice.sh" --id 5 --forge gh --dry-run --branch feat/x --revision "$RPDIR/revision" --message "cierra el slice de prueba
+Contraprueba: corrida" 2>&1 ); r=$?; git -C "$GREPO" checkout -q feat/x; return $r; }
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x"   # falta P2
 for _d in feat/x develop; do
   o="$(cierra_slice $_d)"; rc=$?; echo "$_d" >> "$GREPO/vuelta"
-  { [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'P2' && ! printf '%s' "$o" | grep -q 'correría'; } \
+  { [ "$rc" -ne 0 ] && [ "$(printf '%s\n' "$o" | sed -n '/^FRENO/,$s/^  · //p')" = P2 ] && ! printf '%s' "$o" | grep -q 'correría'; } \
     && ok "cerrar-slice · desde $_d, la rama trae una prueba sin auditar → se detiene y la nombra" || bad "cerrar-slice: no se detuvo por la prueba sin auditar de la rama, desde $_d; rc=$rc got: $o"
 done
 _rpreg "$GREPO/docs/registro-pruebas.tsv" "h1	P1	Q1	CONSERVAR	leido	x" "h2	P2	Q1	CONSERVAR	leido	x"
@@ -2175,7 +2178,7 @@ CSTOY="$(mktemp -d "${TMPDIR:-/tmp}/cstoy.XXXXXX")"
   git config user.email t@t; git config user.name t
   git checkout -q -b develop; printf 'base\n' > base.txt; git add base.txt; git commit -qm base
   git remote add origin "$CSTOY/o.git"; git push -q origin develop
-  git checkout -q -b feat/x; printf 'x\n' > x.txt; git add x.txt; git commit -qm x ) >/dev/null 2>&1
+  git checkout -q -b feat/x; printf 'x\n' > x.md; git add x.md; git commit -qm x ) >/dev/null 2>&1   # solo documentación: no pide revisión
 out_csm="$(cd "$CSTOY/r" && PATH="$CSMSG_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "corrige el IVA" --forge glab --dry-run 2>/dev/null)"
 { printf '%s' "$out_csm" | grep -q 'dry-run' && printf '%s' "$out_csm" | grep -q 'Rama: feat/iva' && printf '%s' "$out_csm" | grep -q 'MR: !7'; } \
   && ok "cerrar-slice: mensaje corto SIN traza → NO aborta; ARMA «Rama: feat/iva» (del forge) + «MR: !7» (del --id) y planea el merge" \
@@ -2190,8 +2193,8 @@ out_csm2="$(cd "$CSTOY/r" && PATH="$CSMSG_BIN:$PATH" bash "$CSMSG_SH" --id 8 --m
 CSEP="$(mktemp -d "${TMPDIR:-/tmp}/csep.XXXXXX")"
 ( cd "$CSEP" && git init -q && git config user.email t@t && git config user.name t \
   && git checkout -q -b develop && echo base > base.txt && git add base.txt && git commit -qm base \
-  && git checkout -q -b feat/a && echo a > a.txt && git add a.txt && git commit -qm a \
-  && git checkout -q develop && git checkout -q -b feat/b && echo b > b.txt && git add b.txt && git commit -qm b \
+  && git checkout -q -b feat/a && echo a > a.md && git add a.md && git commit -qm a \
+  && git checkout -q develop && git checkout -q -b feat/b && echo b > b.md && git add b.md && git commit -qm b \
   && git checkout -q develop && git checkout -q -b epic/afinado \
   && git merge -q --no-ff feat/a -m "merge a" && git merge -q --no-ff feat/b -m "merge b" \
   && git branch feat/ya-en-develop develop && git checkout -q -b feat/ajena develop && echo z > z.txt && git add z.txt && git commit -qm z && git checkout -q epic/afinado ) >/dev/null 2>&1
@@ -2302,7 +2305,7 @@ CSFC_BIN="$(mktemp -d "${TMPDIR:-/tmp}/csfcbin.XXXXXX")"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$CSFC_BIN/gitleaks"; chmod +x "$CSFC_BIN/gitleaks"
 # gh FALSO: baseRefName=develop (base-check) y headRefName VACÍO — así el gate de gitleaks no resuelve rama del
 # forge y cae a base..HEAD de la rama actual (sin `git fetch` a la URL del origin, que colgaría offline).
-printf '#!/usr/bin/env bash\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$CSFC_BIN/gh"; chmod +x "$CSFC_BIN/gh"
+printf '#!/usr/bin/env bash\ncase "$*" in "auth token"*) exit 1 ;; *baseRefName*) echo develop ;; *checks*) echo "[]" ;; esac\n' > "$CSFC_BIN/gh"; chmod +x "$CSFC_BIN/gh"
 # glab FALSO: target_branch=develop (base-check); SIN source_branch → rama del forge vacía (mismo motivo).
 printf '#!/usr/bin/env bash\necho %s\n' "'{\"target_branch\":\"develop\"}'" > "$CSFC_BIN/glab"; chmod +x "$CSFC_BIN/glab"
 # dos repos hermanos bajo $CSFC: uno con origin github (slug org/bar-gh), otro con origin gitlab (slug org/foo-gl).
@@ -2311,7 +2314,7 @@ _mk_clon() {  # $1=dir  $2=url-origin
   git init -q "$CSFC/$1"; ( cd "$CSFC/$1"; git config user.email t@t; git config user.name t
     git checkout -q -b develop; echo base > base.txt; git add base.txt; git commit -qm base
     git remote add origin "$2"
-    git checkout -q -b feat/slice; echo s > s.txt; git add s.txt; git commit -qm s ) >/dev/null 2>&1
+    git checkout -q -b feat/slice; echo s > s.md; git add s.md; git commit -qm s ) >/dev/null 2>&1
 }
 _mk_clon bar-gh 'https://github.com/org/bar-gh.git'
 _mk_clon foo-gl 'git@gitlab.com:org/foo-gl.git'
@@ -2327,16 +2330,17 @@ csfc_b="$(cd "$CSFC/bar-gh" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 8 --
   && ok "b3cs-clon: cwd github + --repo gitlab → el forge se decide desde el CLON (glab mr merge -R org/foo-gl), no del cwd" \
   || bad "b3cs-clon: no decidió glab desde el clon gitlab; got: $(printf '%s' "$csfc_b" | tr '\n' '|')"
 # Sin --repo ni --forge, y con las dos CLIs instaladas: manda el host del origin; uno desconocido no se adivina.
-_mk_clon propio 'git@gitlab.pisa.mx:mx/foo.git'
+_mk_clon propio 'ssh://git@foro.empresa.mx:2222/mx/foo.git'; sed '1a\
+[ "$1 $2 $3 $5" != "config get token foro.empresa.mx" ] || { echo tok; exit; }; [ "$1" != config ] || exit 0' "$CSFC_BIN/glab" > "$CSFC_BIN/x"; cat "$CSFC_BIN/x" > "$CSFC_BIN/glab"     # glab solo tiene sesión en ese host
 _mk_clon raro 'https://bitbucket.org/x/y.git'
-for _c in 'bar-gh|gh pr merge 7|github.com' 'propio|glab mr merge 7|un GitLab propio'; do
+for _c in 'bar-gh|gh pr merge 7|github.com' 'propio|glab mr merge 7|un GitLab propio que no lleva gitlab en el nombre'; do
   IFS='|' read -r _d _esp _q <<<"$_c"
   o="$( ( cd "$CSFC/$_d" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>/dev/null ) | tr -s '[:space:]' ' ')"
   case "$o" in *" $_esp "*) ok "cerrar-slice: sin --forge, origin en $_q → $_esp" ;; *) bad "cerrar-slice: sin --forge, origin en $_q no llevó a '$_esp'; got: $o" ;; esac
 done
 o="$(cd "$CSFC/raro" && PATH="$CSFC_BIN:$PATH" bash "$CSMSG_SH" --id 7 --message "$CSFC_MSG" --dry-run 2>&1)"; rc=$?
-{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q -- '--forge glab|gh' && ! printf '%s' "$o" | grep -q 'correría'; } \
-  && ok "cerrar-slice: sin --forge, host desconocido → se detiene y pide --forge" || bad "cerrar-slice: adivinó un forge para un host desconocido; rc=$rc got: $o"
+{ [ "$rc" -ne 0 ] && printf '%s' "$o" | grep -q 'glab auth login --hostname bitbucket.org.*--forge glab|gh' && printf '%s' "$o" | grep -q 'gitleaks limpio' && ! printf '%s' "$o" | grep -q 'correría'; } \
+  && ok "cerrar-slice: sin --forge, host desconocido → comprueba lo que puede con git, no integra y dice cómo entrar" || bad "cerrar-slice: adivinó un forge para un host desconocido; rc=$rc got: $o"
 rm -rf "$CSFC" "$CSFC_BIN"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2966,13 +2970,14 @@ is_silent "$(nmg)" && ok "drift-norms-global: sin fuente → fail-open (silencio
 rm -rf "$NMGFIX"
 
 # ── (b5d) sembrar-mini-develop: cada quien crea su rama personal de integración desde develop, y en GitLab queda protegida.
-#    El remoto es un repo local con "gitlab" en la ruta, que es como el script lo reconoce. glab es falso: anota lo que se
-#    le pide y contesta según GL, con lo que imprimió glab 1.103.0 ante un servidor que responde 201 (ok), 409 (ya),
+#    El remoto es un GitLab propio, por ssh con puerto y sin "gitlab" en el nombre; detrás hay un repo local. glab es falso: tiene sesión
+#    solo en ese host, anota lo que se le pide y a qué servidor, y contesta según GL, con lo que imprimió glab 1.103.0 ante un servidor que responde 201 (ok), 409 (ya),
 #    403 (permiso) o corta la conexión (corte).
 SMFIX="$(mktemp -d "${TMPDIR:-/tmp}/brain-sm.XXXXXX")"; SMREPO="$SMFIX/clon"; mkdir -p "$SMFIX/bin" "$SMFIX/gitlab"
 cat > "$SMFIX/bin/glab" <<SMGL
 #!/bin/sh
-echo "\$*" >> "$SMFIX/glab.log"
+case "\$*" in "config get token --host foro.empresa.mx") echo tok; exit ;; config*) exit ;; esac
+echo "\$*" >> "$SMFIX/glab.log"; echo "\$GITLAB_HOST" > "$SMFIX/servidor"
 case "\${GL:-ok}" in
   ok) echo '{"id": 1, "name": "DevelopAna"}';;
   ya) echo '{"message": "Protected branch DevelopAna already exists"}'; echo 'glab: Protected branch DevelopAna already exists (HTTP 409)' >&2; exit 1;;
@@ -2980,11 +2985,11 @@ case "\${GL:-ok}" in
   corte) echo '  Post "http://gitlab.com/api/v4/projects/7/protected_branches": EOF.' >&2; exit 1;;
 esac
 SMGL
-chmod +x "$SMFIX/bin/glab"
+printf '#!/bin/bash\neval "$(printf %%s "${@: -1}" | sed "s#\x27/#\x27%s/gitlab/#")"\n' "$SMFIX" > "$SMFIX/bin/ssh-local"; chmod +x "$SMFIX/bin/"*; export GIT_SSH_COMMAND="$SMFIX/bin/ssh-local" GIT_SSH_VARIANT=ssh
 sm() { : > "$SMFIX/glab.log"; (cd "$SMREPO" && PATH="$SMFIX/bin:$PATH" bash "$SCRIPT_DIR/sembrar-mini-develop.sh" "$@" 2>&1); }
 smg() { git -C "$SMREPO" "$@"; }
 sm_remoto() { git -C "$SMFIX/gitlab/remoto.git" for-each-ref --format='%(refname:short) %(objectname)' "refs/heads/$1"; }
-git init -q --bare "$SMFIX/gitlab/remoto.git"; git clone -q "$SMFIX/gitlab/remoto.git" "$SMREPO" 2>/dev/null
+git init -q --bare "$SMFIX/gitlab/remoto.git"; git clone -q ssh://git@foro.empresa.mx:2222/remoto.git "$SMREPO" 2>/dev/null
 smg config user.email t@t; smg config user.name 'ana torres'; echo base > "$SMREPO/a.txt"; smg add a.txt; smg commit -qm base
 smg branch -M trabajo; smg push -q origin trabajo
 
@@ -3001,8 +3006,8 @@ smout="$(sm)"; rc=$?
 { [ "$(smg rev-parse --abbrev-ref HEAD)" = trabajo ] && grep -q 'sin guardar' "$SMREPO/a.txt" && [ -n "$(sm_remoto DevelopAnatorres)" ]; } \
   && ok "sembrar-mini: la persona sigue en su rama y con sus cambios sin guardar" || bad "sembrar-mini: movió a la persona de rama o tocó sus cambios; está en $(smg rev-parse --abbrev-ref HEAD)"
 
-{ grep -q 'protected_branches.*POST' "$SMFIX/glab.log" && [ "$(tr ' ' '\n' < "$SMFIX/glab.log" | grep = | sort | tr '\n' ' ')" = "allow_force_push=true merge_access_level=30 name=DevelopAnatorres push_access_level=30 " ]; } \
-  && ok "sembrar-mini: pide a GitLab proteger esa rama, con push y merge para desarrolladores" || bad "sembrar-mini: a GitLab le pidió: $(cat "$SMFIX/glab.log")"
+{ grep -q 'protected_branches.*POST' "$SMFIX/glab.log" && [ "$(cat "$SMFIX/servidor")" = foro.empresa.mx ] && [ "$(tr ' ' '\n' < "$SMFIX/glab.log" | grep = | sort | tr '\n' ' ')" = "allow_force_push=true merge_access_level=30 name=DevelopAnatorres push_access_level=30 " ]; } \
+  && ok "sembrar-mini: pide a GitLab proteger esa rama, con push y merge para desarrolladores" || bad "sembrar-mini: a GitLab le pidió: $(cat "$SMFIX/glab.log") (servidor: $(cat "$SMFIX/servidor"))"
 
 # la mini ya tiene trabajo propio: volver a sembrar no la regresa a develop
 smg commit -qam avance; smg push -q origin trabajo:DevelopAnatorres; sm_antes="$(sm_remoto '*')"
@@ -3019,7 +3024,12 @@ sm_mal=""; for b in develop main master; do sm "$b" >/dev/null; rc=$?
 sm_mal=""; for c in "ok|PROTEGIDA" "ya|ya estaba protegida" "permiso|no pude protegerla" "corte|no pude protegerla"; do smout="$(GL="${c%%|*}" sm)"
   { printf '%s' "$smout" | grep -q "${c#*|}" && [ "$(printf '%s\n' "$smout" | grep -cE 'PROTEGIDA|ya estaba protegida|no pude protegerla')" = 1 ]; } || sm_mal="$sm_mal [${c%%|*}: $(printf '%s' "$smout" | tail -1 | cut -c1-90)]"; done
 [ -z "$sm_mal" ] && ok "sembrar-mini: dice que la rama quedó protegida solo si es cierto" || bad "sembrar-mini: dio por protegida una rama que no lo está, o al revés:$sm_mal"
-rm -rf "$SMFIX"
+
+# en un servidor donde glab no tiene sesión no se adivina: la mini se crea, y se dice que falta protegerla
+smg remote set-url origin ssh://git@otro.empresa.mx:2222/remoto.git; smout="$(sm DevelopBeto)"; rc=$?
+{ [ $rc -eq 0 ] && [ -n "$(sm_remoto DevelopBeto)" ] && [ ! -s "$SMFIX/glab.log" ] && printf '%s' "$smout" | grep -q "protege 'DevelopBeto' a mano" && ! printf '%s' "$smout" | grep -q PROTEGIDA; } \
+  && ok "sembrar-mini: en un foro que nadie reconoce crea la mini, no le pide nada a glab y dice que falta protegerla" || bad "sembrar-mini: en un foro desconocido adivinó, o calló que la mini quedó sin proteger (rc=$rc); a GitLab: $(cat "$SMFIX/glab.log"); dijo: $smout"
+unset GIT_SSH_COMMAND GIT_SSH_VARIANT; rm -rf "$SMFIX"
 
 # ── (b5e) barrer-ramas: TRIGGER throttled del barrido de ramas (fail-open, lanza, throttle) ──
 echo ""
@@ -5409,12 +5419,202 @@ fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo ""
+echo "== (fr) forzar-revision: lo que entrega un agente u otra sesión se revisa con la skill estandar-pruebas =="
+# El registro de la sesión se arma con filas capturadas de Claude Code; cada una lleva su propio uuid, como en uno real.
+FILAS="$SCRIPT_DIR/tests/fixtures/registro-claude"; FRH="$(mktemp -d "${TMPDIR:-/tmp}/brain-fr.XXXXXX")"
+FRS=11111111-2222-4333-8444-555555555555; FRT="$FRH/$FRS.jsonl"; FRN=0
+fr_nueva() { rm -rf "$FRH/$FRS" "$FRH/cfg"; mkdir -p "$FRH/$FRS/subagents" "$FRH/cfg"; : > "$FRT"; }                      # sesión nueva, sin frenos contados
+fr_llega() { FRN=$((FRN + 1)); jq -c --arg u "u$FRN" ".uuid=\$u | .timestamp=(now | todate) | ${2:-.}" "$FILAS/$1.json" >> "$FRT"; }                   # <fila> [cambio]
+fr_ficha() { for _a in $(jq -r '(.origin // .attachment.origin).senderTaskId' "$FILAS"/agente-turno.json "$FILAS"/agente-medio-turno.json) a0000000000000005; do cp "$FILAS/ficha-$1.json" "$FRH/$FRS/subagents/agent-$_a.meta.json"; done; }   # el tipo del agente que entrega
+fr_hook()  { jq -c --arg t "$FRT" ".transcript_path=\$t | ${2:-.}" "$EVENTOS/$1.json" | CLAUDE_CONFIG_DIR="$FRH/cfg" "$FRP" -e "$FRTOPE" bash "$HOOKS/forzar-revision.sh"; }
+# Si el hook se cuelga, a los 30 s se corta con todo lo que lanzó: cae la prueba y la suite sigue.
+FRTOPE='my $p = fork // exit 1; if (!$p) { setpgrp; exec @ARGV or exit 127 } $SIG{ALRM} = sub { kill 9, -$p; exit 124 }; alarm 30; waitpid $p, 0; exit $? >> 8'
+FRP="$(command -v perl)"; fr_espera() { local n=0; until [ -e "$1" ] || [ $((n += 1)) -gt 1000 ]; do sleep 0.01; done; }      # a que aparezca un archivo, unos diez segundos
+fr_dice()  { [ -n "$1" ] || { echo nada; return; }; printf '%s' "$1" | jq -r 'if .decision == "block" then "frena" elif .systemMessage then "avisa" elif .hookSpecificOutput.additionalContext then "le dice" else "?" end' 2>/dev/null; }
+fr_cita()  { printf '%s' "$1" | jq -r '.reason // .hookSpecificOutput.additionalContext // ""' | grep -q 'Invoca AHORA el skill estandar-pruebas.*§6.*§5'; }
+
+# Un master recibe "PR #12 abierto…" de otro y va a cerrar el turno. Llega como turno propio o a medio turno: es lo mismo.
+for _f in master-turno master-medio-turno; do
+  fr_nueva; fr_llega $_f; fr_llega skill-estandar '.message.content[0].input.skill="checkpoint"'; o1="$(fr_hook stop)"; fr_llega skill-estandar; o2="$(fr_hook stop)"
+  { [ "$(fr_dice "$o1")" = frena ] && fr_cita "$o1" && [ -z "$o2" ]; } && ok "fr: entrega de otra sesión ($_f) → no cierra el turno sin invocar estandar-pruebas, aunque invoque otra; invocada, cierra" \
+    || bad "fr: $_f: cerró sin revisar, o siguió frenando ya invocada la skill; got: $o1 / $o2"
+done
+
+# En los repos de GitLab lo que se entrega es un MR. Si la sesión ya lo había nombrado, lo que llega es la respuesta.
+fr_nueva; fr_llega master-turno '.origin.body="MR !12 abierto: el listado ya filtra por fecha"'; o1="$(fr_hook stop)"
+fr_nueva; fr_llega mensaje-mandado '.message.content[0].input.message="MR !12 abierto: el listado ya filtra"'; fr_llega master-turno '.origin.body="MR !12 integrado"'; o2="$(fr_hook stop)"
+{ [ "$(fr_dice "$o1")" = frena ] && [ -z "$o2" ]; } && ok "fr: la entrega de un MR de GitLab frena; la respuesta sobre un MR propio, no" || bad "fr: dejó pasar la entrega de un MR, o frenó por la respuesta sobre uno propio; got: $o1 / $o2"
+
+# Le escriben algo que no es una entrega.
+fr_nueva; fr_llega master-turno '.origin.body="Estoy al 80 % de contexto, ¿me compactas?\nVoy en el PR #12."'; o1="$(fr_hook stop)"; fr_llega master-turno; o2="$(fr_hook stop)"
+{ [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: un mensaje que no entrega nada en su primer renglón no frena, aunque abajo cite un PR" \
+  || bad "fr: frenó por un mensaje que no es entrega, o dejó pasar la entrega siguiente; got: $o1 / $o2"
+
+# Un número largo o una palabra hecha de letras de la a a la f se parecen a un commit y no lo son. El commit de verdad, en el mismo lugar, sí frena.
+for _m in "4821093 renglones revisados, voy a la mitad" "acabada la lectura, sigo con el registro"; do
+  fr_nueva; fr_llega master-turno ".origin.body=\"$_m\""; o1="$(fr_hook stop)"; fr_llega master-turno '.origin.body="a1b2c3d listo, voy a la mitad"'; o2="$(fr_hook stop)"
+  { [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: \"${_m%% *}\" no es un commit y no frena; a1b2c3d sí" || bad "fr: tomó $_m por un commit, o dejó pasar uno de verdad; got: $o1 / $o2"
+done
+
+# Lanza un agente en segundo plano: al lanzarlo y mientras dice que sigue esperando no pasa nada; cuenta cuando entrega su reporte.
+for _f in agente-turno agente-medio-turno; do
+  fr_nueva; fr_ficha general-purpose; fr_llega agente-lanzado; fr_llega aviso-agente-espera; o1="$(fr_hook stop)"; fr_llega $_f; o2="$(fr_hook stop)"
+  fr_llega skill-estandar; fr_llega aviso-agente-termino; o3="$(fr_hook stop)"
+  { [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ] && fr_cita "$o2" && [ -z "$o3" ]; } && ok "fr: un agente ($_f) → frena al entregar su reporte, no al lanzarlo ni por sus avisos" \
+    || bad "fr: $_f: frenó antes de la entrega, no frenó con ella o volvió a frenar ya revisada; got: $o1 / $o2 / $o3"
+done
+
+# Un agente en primer plano devuelve su resultado en la misma llamada, y además deja su reporte: cuenta igual, según lo que sea.
+for _f in general-purpose web-fetch; do fr_nueva; fr_ficha $_f; fr_llega agente-primer-plano; fr_llega agente-medio-turno; [ $_f = web-fetch ] && o2="$(fr_hook stop)" || o1="$(fr_hook stop)"; done
+{ [ "$(fr_dice "$o1")" = frena ] && [ -z "$o2" ]; } && ok "fr: el reporte de un agente en primer plano frena; el de uno de consulta, no" || bad "fr: en primer plano dejó pasar el reporte, o frenó por una consulta; got: $o1 / $o2"
+
+# Un agente que solo consulta no entrega trabajo, aunque su reporte cite un PR o un commit.
+fr_nueva; fr_ficha web-fetch; fr_llega agente-turno '.origin.body="PR #12 en a1b2c3d"'; o1="$(fr_hook stop)"; fr_llega agente-turno; o2="$(FORZAR_REVISION_CONSULTA="Explore,Plan" fr_hook stop)"
+{ [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: un agente de solo consulta no frena; cuáles lo son se configura" \
+  || bad "fr: frenó por un agente de consulta, o la lista no se puede cambiar; got: $o1 / $o2"
+
+# Un agente que sigue trabajando le manda una nota a quien lo lanzó: todavía no entrega.
+fr_nueva; fr_ficha general-purpose; fr_llega agente-turno 'del(.origin.handback, .origin.handbackReportText, .origin.handbackToolUseId) | .origin.body="Voy en a1b2c3d"'; o1="$(fr_hook stop)"; fr_llega agente-turno; o2="$(fr_hook stop)"
+{ [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: la nota de un agente que sigue trabajando no frena; su reporte sí" \
+  || bad "fr: frenó por una nota a medio trabajo, o no por el reporte; got: $o1 / $o2"
+
+# Quien ignora el freno no se queda encerrado: a la cuarta avisa y suelta ese turno, aunque en ese rato le llegue otra entrega. En el siguiente vuelve a frenar, hasta que invoque la skill.
+fr_nueva; fr_llega master-turno; r=""; for _i in 1 2; do r="$r$(fr_dice "$(fr_hook stop)") "; for _j in 1 2 3 4; do r="$r$(fr_dice "$(fr_hook stop '.stop_hook_active=true')") "; [ $_j != 3 ] || fr_llega master-turno; done; done; fr_llega skill-estandar; r="$r$(fr_dice "$(fr_hook stop)")"
+[ "$r" = "frena frena frena avisa nada frena frena frena avisa nada nada" ] && ok "fr: tres frenos por turno, avisa y suelta; el turno siguiente vuelve a frenar, hasta que se invoca la skill" || bad "fr: el tope no soltó el turno, no avisó o apagó el freno para los siguientes; got: $r"
+
+# Quien entregó recibe la respuesta: cita el PR que esta sesión nombró primero, con un commit que nunca había visto. No es una entrega.
+fr_nueva; fr_llega mensaje-mandado; fr_llega master-turno '.origin.body="#12 integrado a develop: 6d4f082"'; o1="$(fr_hook stop)$(fr_hook llega-sesion)"
+fr_llega master-turno '.origin.body="PR #12 revisado (6d4f082), falta el caso vacío"'; o1="$o1$(fr_hook stop)"; fr_llega master-turno '.origin.body="PR #13 abierto"'; o2="$(fr_hook stop)"
+{ [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: la respuesta sobre un PR que esta sesión entregó no frena ni avisa; la entrega de otro PR sí frena" \
+  || bad "fr: frenó a quien entregó por la respuesta que le dieron, o calló ante una entrega ajena; got: $o1 / $o2"
+
+# Quien revisa contesta sobre ese mismo PR, y le mandan la corrección: es otra entrega, aunque ya haya hablado del PR.
+fr_nueva; fr_llega master-turno; fr_llega skill-estandar; fr_llega mensaje-mandado '.message.content[0].input.message="PR #12: falta el caso vacío"'; o1="$(fr_hook stop)"
+fr_llega master-turno '.origin.body="PR #12 corregido, commit 5d314db"'; o2="$(fr_hook stop)"
+{ [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: la segunda entrega del mismo PR vuelve a frenar a quien lo revisa" \
+  || bad "fr: a quien revisa no lo frenó la corrección, o lo frenó sin que llegara nada; got: $o1 / $o2"
+
+# Un commit cuenta como el mismo aunque lo citen con más o menos caracteres.
+fr_nueva; fr_llega mensaje-mandado '.message.content[0].input.message="Listo en a1b2c3d"'; fr_llega master-turno '.origin.body="a1b2c3d4e5 revisado"'; o1="$(fr_hook stop)"; fr_llega master-turno '.origin.body="b1b2c3d4e5 listo"'; o2="$(fr_hook stop)"
+{ [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: reconoce el commit propio aunque la respuesta lo cite más largo" || bad "fr: no reconoció el commit propio, o tomó por propio el ajeno; got: $o1 / $o2"
+
+# Sesión larga y ya empezada: parte de la última compactación, lo dice, y en adelante lee solo lo nuevo. Todo lo leído pasa por grep: se anota.
+mkdir -p "$FRH/bin"; printf '#!/usr/bin/env bash\ntee -a "%s/leido" | "%s" "$@"\n' "$FRH" "$(type -P grep)" > "$FRH/bin/grep"; chmod +x "$FRH/bin/grep"
+fr_paja() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"%0100d\"}]}}\n", i }' >> "$FRT"; }
+fr_lee() { : > "$FRH/leido"; PATH="$FRH/bin:$PATH" fr_hook stop; }
+fr_nueva; fr_llega master-turno '.origin.body="PR #1 PRINCIPIO"'; fr_paja 30000; fr_llega compactacion; fr_paja 9000
+o1="$(fr_lee)"; _ini="$(grep -c PRINCIPIO "$FRH/leido")"; fr_paja 10; fr_llega master-turno; o2="$(fr_lee)"; _lee=$(wc -c < "$FRH/leido")
+{ [ "$(fr_dice "$o1")" = avisa ] && [ "$_ini" = 0 ] && [ "$(fr_dice "$o2")" = frena ] && [ "$_lee" -gt 1000 ] && [ "$_lee" -lt 10000 ]; } && ok "fr: registro largo → la primera vez no pasa de la última compactación y lo dice; después lee solo lo nuevo" \
+  || bad "fr: leyó el principio del registro, volvió a leer lo ya leído o no dijo que empezó a medias; got: $o1 / principio $_ini, leyó $_lee / $o2"
+
+# El renglón que Claude Code todavía está escribiendo no se pierde.
+fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _l="$(jq -c .uuid=\"cortada\" "$FILAS/master-turno.json")"; printf '%s' "${_l:0:300}" >> "$FRT"; o1="$(fr_hook stop)"; printf '%s\n' "${_l:300}" >> "$FRT"; o2="$(fr_hook stop)"
+{ [ -z "$o1" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: una entrega leída a medio escribir cuenta cuando termina de escribirse" || bad "fr: se perdió la entrega que se estaba escribiendo; got: $o1 / $o2"
+
+# Los números de PR se repiten entre repos y una sesión dura meses: lo que nombró hace 15 días ya no cuenta como suyo; hace 2, sí.
+fr_hace() { date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -v-"$1"d +%Y-%m-%dT%H:%M:%S.000Z; }
+r=""; for _d in 15 2; do for _junto in si no; do                    # leído todo junto, o en dos fines de turno
+  fr_nueva; fr_llega mensaje-mandado ".timestamp=\"$(fr_hace $_d)\""; [ $_junto = si ] || r="$r$(fr_hook stop)"; fr_llega master-turno; r="$r$(fr_dice "$(fr_hook stop)") "
+done; done
+[ "$r" = "frena frena nada nada " ] && ok "fr: un PR nombrado hace 15 días ya no es de esta sesión y su entrega frena; nombrado hace 2, es la respuesta" || bad "fr: dejó pasar la entrega de un PR con un número viejo, u olvidó el de hace dos días; got: $r"
+
+# Quien ajusta el freno a su gusto: con un solo freno por turno suelta al segundo intento, y con un día de memoria el PR de hace dos ya es ajeno.
+fr_nueva; fr_llega master-turno; r="$(FORZAR_REVISION_MAX_FRENOS=1 fr_hook stop | jq -r .decision) $(fr_dice "$(FORZAR_REVISION_MAX_FRENOS=1 fr_hook stop '.stop_hook_active=true')")"
+[ "$r" = "block avisa" ] && ok "fr: FORZAR_REVISION_MAX_FRENOS cambia cuántas veces frena en un turno" || bad "fr: no respetó cuántos frenos se le pidieron; got: $r"
+r=""; for _o in 1 3; do fr_nueva; fr_llega mensaje-mandado ".timestamp=\"$(fr_hace 2)\""; fr_llega master-turno; r="$r$(fr_dice "$(FORZAR_REVISION_OLVIDA_DIAS=$_o fr_hook stop)") "; done
+[ "$r" = "frena nada " ] && ok "fr: FORZAR_REVISION_OLVIDA_DIAS cambia a los cuántos días olvida un PR" || bad "fr: no respetó a los cuántos días olvidar; got: $r"
+
+# El estado de una sesión que no termina nunca no crece sin límite: al guardar se quitan los vencidos.
+fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$FRH/cfg/state/forzar-revision/$FRS.json"; _viejos=$(($(date +%s) - 15 * 86400))
+jq -c --argjson t "$_viejos" '.de = ([range(5000) | {key: "#\(.)", value: {q: "yo", t: $t}}] | from_entries)' "$_e" > "$_e.x" && mv "$_e.x" "$_e"; _a=$(wc -c < "$_e"); fr_llega mensaje-mandado; fr_hook stop >/dev/null; _b=$(wc -c < "$_e")
+{ [ "$_a" -gt 100000 ] && [ "$_b" -lt 1000 ] && grep -q '#12' "$_e"; } && ok "fr: al guardar, el estado suelta lo vencido y conserva lo de hoy" || bad "fr: el estado de la sesión crece sin límite, o perdió lo reciente; tenía $_a bytes, quedó en $_b"
+
+# El estado se borra a los 14 días sin usarse; el de una sesión que sigue corriendo, no. El PR #77 solo consta en el estado: si se borrara,
+# la respuesta frenaría. Su candado tampoco, aunque lleve semanas sin tocarse: si otro evento lo tiene tomado, borrarlo dejaría entrar a dos.
+fr_nueva; fr_llega skill-estandar; fr_hook stop >/dev/null; _e="$FRH/cfg/state/forzar-revision/$FRS.json"; jq -c '.de["#77"] = {q: "yo", t: now}' "$_e" > "$_e.x" && mv "$_e.x" "$_e"
+cp "$_e" "${_e%/*}/vieja.json"; : > "${_e%/*}/vieja.json.candado"; ln "$_e.candado" "$FRH/mismo"; touch -t 202001010000 "${_e%/*}"/vieja.json* "$_e.candado"; _a="$(ls "${_e%/*}" | grep -c .)"; fr_llega master-turno '.origin.body="PR #77 revisado"'; o1="$(fr_hook stop)"; r="$(ls "${_e%/*}" | tr '\n' ' ')$([ "$_e.candado" -ef "$FRH/mismo" ] || echo "otro candado")"
+{ [ "$_a" = 4 ] && [ "$r" = "${_e##*/} ${_e##*/}.candado " ] && [ -z "$o1" ]; } && ok "fr: se borra el estado de las sesiones que ya no corren y se queda el de la viva" || bad "fr: se acumulan estados viejos, o borró el de la sesión viva; había $_a, quedan: $r; got: $o1"
+
+# El registro cambió por debajo (la sesión se mudó de carpeta o de máquina), a uno más chico o a otro más grande: vuelve a empezar y lo dice.
+r=""; for _n in 1 60; do
+  fr_nueva; fr_llega mensaje-mandado; fr_paja 20; fr_hook stop >/dev/null; : > "$FRT"; fr_paja $_n; fr_llega master-turno '.origin.body="PR #12 revisado"'; r="$r$(fr_dice "$(fr_hook stop)") "; fr_llega master-turno '.origin.body="PR #13 abierto"'; r="$r$(fr_dice "$(fr_hook stop)") "
+done
+[ "$r" = "avisa frena avisa frena " ] && ok "fr: con otro registro debajo vuelve a empezar, lo dice y no olvida qué PR eran suyos" || bad "fr: leyó desde un punto que no existe, calló o frenó a ciegas; got: $r"
+
+# Dos fines de turno a la vez no se pisan la cuenta. El cruce se provoca siempre: el primero se detiene al leer el registro, ya adentro, hasta que
+# el segundo también entre a leer; si el segundo espera su turno, como debe, el primero sigue solo al medio segundo.
+mkdir -p "$FRH/lento"; cat > "$FRH/lento/tail" <<'STUB'
+#!/bin/bash
+n=0; : > "$CRUCE.$QUIEN"
+[ "$QUIEN" != a ] || until [ -e "$CRUCE.b" ] || [ $((n += 1)) -gt 50 ]; do sleep 0.01; done
+exec /usr/bin/tail "$@"
+STUB
+chmod +x "$FRH/lento/tail"; export CRUCE="$FRH/cruce"; fr_freno() { grep -ho 'freno [0-9]* de [0-9]*' "$@" | sort -k2n | tr '\n' ' '; }
+fr_nueva; fr_llega master-turno; rm -f "$CRUCE".*
+QUIEN=a PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/a" & fr_espera "$CRUCE.a"; QUIEN=b PATH="$FRH/lento:$PATH" fr_hook stop '.stop_hook_active=true' > "$FRH/b"; wait
+r="$(fr_freno "$FRH/a" "$FRH/b")"; [ "$r" = "freno 1 de 3 freno 2 de 3 " ] && ok "fr: dos eventos a la vez cuentan dos frenos" || bad "fr: dos eventos se pisaron la cuenta; got: $r"
+
+# Con muchos a la vez, como cuando llegan varios mensajes juntos, cada uno cuenta.
+fr_nueva; fr_llega master-turno; rm -f "$FRH"/m*; for _i in 1 2 3 4 5 6 7 8; do FORZAR_REVISION_MAX_FRENOS=20 fr_hook stop '.stop_hook_active=true' > "$FRH/m$_i" & done; wait
+r="$(fr_freno "$FRH"/m*)"; [ "$r" = "$(printf 'freno %s de 20 ' 1 2 3 4 5 6 7 8)" ] && ok "fr: ocho eventos a la vez cuentan ocho frenos" || bad "fr: con muchos a la vez se perdieron frenos; got: $r"
+
+# A uno lo matan a media lectura, con el candado tomado: el siguiente entra sin esperar y cuenta.
+fr_nueva; fr_llega master-turno; rm -f "$CRUCE".*; jq -c --arg t "$FRT" '.transcript_path=$t' "$EVENTOS/stop.json" > "$FRH/evento"
+QUIEN=a PATH="$FRH/lento:$PATH" CLAUDE_CONFIG_DIR="$FRH/cfg" bash "$HOOKS/forzar-revision.sh" < "$FRH/evento" > "$FRH/a" 2>/dev/null & _p=$!; fr_espera "$CRUCE.a"; { kill -9 $_p; wait $_p; } 2>/dev/null
+r="[$(cat "$FRH/a")] $(fr_freno <(fr_hook stop))"; [ "$r" = "[] freno 1 de 3 " ] && ok "fr: si a uno lo matan a medias, el siguiente frena como si nada" || bad "fr: el que murió a medias dejó trabado al siguiente; got: $r"
+
+# Si otro no suelta el candado, o no hay con qué tomarlo, no frena y dice cuál de las tres cosas pasó. (El plazo de espera se acorta a un segundo.)
+mkdir -p "$FRH/corto" "$FRH/roto" "$FRH/sinperl"; printf '#!/bin/bash\nexec "%s" "${@:1:$#-1}" 1\n' "$(command -v perl)" > "$FRH/corto/perl"; printf '#!/bin/bash\nexit 2\n' > "$FRH/roto/perl"; chmod +x "$FRH"/*/perl
+for _t in bash jq cat tr stat find mkdir basename; do ln -s "$(command -v $_t)" "$FRH/sinperl/$_t"; done
+fr_nueva; fr_llega master-turno; fr_hook stop >/dev/null; _k="$FRH/cfg/state/forzar-revision/$FRS.json.candado"
+r="$( { exec 9>"$_k"; perl -MFcntl=:flock -e 'open(my $f, ">&=", 9); flock($f, LOCK_EX)'; PATH="$FRH/corto:$PATH" fr_hook stop 9>&-; } | jq -r .systemMessage)|$(PATH="$FRH/roto:$PATH" fr_hook stop | jq -r .systemMessage)|$(jq -c --arg t "$FRT" '.transcript_path=$t' "$EVENTOS/stop.json" | PATH="$FRH/sinperl" CLAUDE_CONFIG_DIR="$FRH/cfg" "$BASH" "$HOOKS/forzar-revision.sh" | jq -r .systemMessage)"
+case "$r" in *"otro evento"*"no freno"*"|"*"no pude tomar"*"no freno"*"|"*"falta perl"*"no freno"*) ok "fr: con el candado ocupado, sin poder tomarlo o sin perl, no frena y dice cuál de las tres fue" ;; *) bad "fr: sin candado frenó a ciegas o no dijo por qué; got: $r" ;; esac
+
+# Compactar no perdona la entrega que ya se había visto; la que ya se revisó, o la de antes de que el freno empezara a leer la sesión, no vuelve.
+fr_nueva; fr_llega master-turno; r="$(fr_dice "$(fr_hook stop)")"; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"; fr_llega skill-estandar; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"
+fr_nueva; fr_llega master-turno; fr_llega compactacion; r="$r $(fr_dice "$(fr_hook stop)")"
+[ "$r" = "frena frena nada nada" ] && ok "fr: lo pendiente sigue pendiente después de compactar; lo ya revisado y lo de antes de empezar, no" || bad "fr: compactar borró lo pendiente, o revivió lo que no debía; got: $r"
+
+# La persona lo apaga con un archivo, para una sesión o para la máquina, aunque la sesión ya esté abierta: ni avisa ni frena, y lo dice una vez.
+r=""; for _a in apagado.$FRS apagado; do
+  fr_nueva; fr_llega master-turno; r="$r$(fr_dice "$(fr_hook stop)")"; _k="$FRH/cfg/state/forzar-revision"; touch "$_k/apagado.otra-sesion"; r="$r $(fr_dice "$(fr_hook stop)")"; touch -t 202001010000 "$_k/$_a"
+  o1="$(fr_hook stop)"; r="$r $(fr_dice "$o1") $(fr_dice "$(fr_hook stop)") $(fr_dice "$(fr_hook llega-sesion)")"; printf '%s' "$o1" | grep -q "$_k/$_a: no aviso ni freno" || r="$r sin decir cómo se enciende"
+  fr_hook stop '.session_id="otra"' >/dev/null; [ -e "$_k/$_a" ] || r="$r se borró solo"; rm "$_k/$_a"; r="$r $(fr_dice "$(fr_hook stop)") | "
+done
+[ "$r" = "frena frena avisa nada nada frena | frena frena avisa nada nada frena | " ] && ok "fr: apagado para la sesión o la máquina, ni avisa ni frena y lo dice una vez; al quitar el archivo vuelve" || bad "fr: apagado siguió actuando, calló que lo está o no se pudo volver a encender; got: $r"
+
+# Lo que no se puede leer no frena, y se dice una vez: sin la ficha del agente, o sin registro.
+fr_nueva; fr_llega agente-turno; o1="$(fr_hook stop)"; o2="$(fr_hook stop)"; o3="$(fr_hook stop '.transcript_path="/no/existe.jsonl"')"
+{ [ "$(fr_dice "$o1")" = avisa ] && [ -z "$o2" ] && [ "$(fr_dice "$o3")" = avisa ]; } && ok "fr: lo que no puede leer no frena y lo dice, sin repetirlo en cada turno" \
+  || bad "fr: frenó a ciegas, calló o repitió el aviso; got: $o1 / $o2 / $o3"
+
+# Sin dónde llevar la cuenta de los frenos no hay tope: no frena, y lo dice. Un mensaje que llega sin su texto tampoco frena.
+fr_nueva; mkdir -p "$FRH/cfg/state/forzar-revision"; chmod 500 "$FRH/cfg/state/forzar-revision"; fr_llega master-turno; o1="$(fr_hook stop)"; chmod 700 "$FRH/cfg/state/forzar-revision"
+fr_nueva; fr_llega master-turno 'del(.origin.body)'; o2="$(fr_hook stop)"
+{ [ "$(fr_dice "$o1")" = avisa ] && printf '%s' "$o1" | grep -q 'no puedo guardar' && [ "$(fr_dice "$o2")" = avisa ] && printf '%s' "$o2" | grep -q 'sin su texto'; } && ok "fr: si no puede llevar la cuenta, o el mensaje llega sin texto, no frena y dice por qué" \
+  || bad "fr: frenó sin poder contar, o calló que un mensaje llegó sin texto; got: $o1 / $o2"
+
+# Cuando la entrega llega como turno, a Claude se lo dicen ahí mismo; a la persona que escribe, o por una consulta, no le sale nada.
+fr_nueva; fr_ficha general-purpose; r="$(fr_dice "$(fr_hook llega-agente)") $(fr_dice "$(fr_hook llega-sesion)")"; o1="$(fr_hook llega-agente)"; o2="$(fr_hook llega-sesion)"
+fr_ficha web-fetch; r="$r $(fr_dice "$(fr_hook llega-agente)") $(fr_dice "$(fr_hook llega-sesion '.prompt|=sub("PR #12 abierto: el";"Voy al 80 %: el")')") $(fr_dice "$(fr_hook llega-sesion '.prompt="revisa el PR #12"|.transcript_path="/no/existe.jsonl"')")"
+{ [ "$r" = "le dice le dice nada nada nada" ] && fr_cita "$o1" && fr_cita "$o2"; } && ok "fr: al llegar una entrega Claude recibe la orden de revisarla; con una consulta, un aviso o lo que escribe la persona, nada" \
+  || bad "fr: a Claude no le llegó la orden de revisar, o le llegó sin que hubiera entrega; got: $r"
+
+# Recién instalado el cerebro, los comandos que quedaron conectados avisan al llegar la entrega y frenan al cerrar el turno.
+FRI="$(mktemp -d "${TMPDIR:-/tmp}/brain-fri.XXXXXX")"; HOME="$FRI" bash "$INSTALLER" >/dev/null 2>&1
+fr_puesto() { local c; c="$(jq -r --arg e "$2" '.hooks[$e][]?.hooks[]?.command | select(test("forzar-revision"))' "$FRI/.claude/settings.json")"; [ -n "$c" ] && jq -c --arg t "$FRT" '.transcript_path=$t' "$EVENTOS/$1.json" | env -u CLAUDE_CONFIG_DIR HOME="$FRI" bash -c "$c"; }
+fr_nueva; o1="$(fr_puesto llega-sesion UserPromptSubmit)"; fr_llega master-turno; o2="$(fr_puesto stop Stop)"
+{ [ "$(fr_dice "$o1")" = "le dice" ] && [ "$(fr_dice "$o2")" = frena ]; } && ok "fr: instalado, avisa al llegar la entrega y frena al cerrar el turno" || bad "fr: el instalador no lo dejó conectado a sus dos momentos; got: $o1 / $o2"
+rm -rf "$FRH" "$FRI"
+
+# ─────────────────────────────────────────────────────────────────────────────
+echo ""
 echo "== (nr-seed) nuevo-repo: siembra SOLO main+develop (+tags), NO todas las ramas del template =="
 # Corre el script COMPLETO: glab falso por PATH y git@gitlab.com: reescrito a repos bare de juguete.
 NRSH="$SCRIPT_DIR/nuevo-repo.sh"
 if [ -f "$NRSH" ]; then
   NRW="$(mktemp -d "${TMPDIR:-/tmp}/nrseed.XXXXXX")"; mkdir -p "$NRW/bin" "$NRW/t" "$NRW/g"
-  git init -q --bare "$NRW/t/plantilla.git" >/dev/null 2>&1; git init -q --bare "$NRW/g/nuevo.git" >/dev/null 2>&1
+  git init -q --bare "$NRW/t/plantilla.git" >/dev/null 2>&1; git init -q --bare -b main "$NRW/g/nuevo.git" >/dev/null 2>&1
   ( git init -q "$NRW/work"; cd "$NRW/work"; git config user.email t@t; git config user.name t
     git checkout -q -b main; echo a > a; git add a; git commit -qm a; git tag v1.0
     git checkout -q -b develop; echo b > b; git add b; git commit -qm b
@@ -5553,6 +5753,7 @@ echo "== (e) sin referencias circulares NUEVAS entre elementos del cerebro =="
 # hooks-hermanos). Un par NUEVO fuera de aqui = posible referencia circular -> revisalo (peor que una
 # contradiccion). El test COMPUTA los pares en cada corrida, no depende de contarlos a mano.
 CE_ALLOW="cerrar-slice|estandar-pruebas
+estandar-pruebas|forzar-revision
 cerrar-slice|dod-verificar
 delegacion-comun|delegacion-gate
 delegacion-comun|delegacion-registrar
@@ -5671,6 +5872,7 @@ merge-develop-guard|turno-nocturno"
 # cerrar-slice|estandar-pruebas: la regla de pruebas vive UNA vez en estandar-pruebas; cerrar-slice es su punto
 # de ejecución (corre la pasada y trae contraprueba.sh) y el estándar lo nombra como el lugar donde corre. Es
 # regla<->punto de ejecución; el contenido no rebota.
+# estandar-pruebas|forzar-revision: el hook manda invocar el estándar y el estándar dice qué lo hace cumplir; la regla vive en el estándar.
 # checkpoint|reconstruir-contexto y reconstruir-contexto|rehidratar-hilo: la red de emergencia es HERMANA
 # del par checkpoint/rehidratar-hilo (como
 # checkpoint|rehidratar-hilo arriba) — cada hermana enruta a reconstruir-contexto para el caso en que el
@@ -7816,7 +8018,7 @@ GLCI
     git config user.email t@t; git config user.name t
     git checkout -q -b develop; printf 'b\n' > b.txt; git add b.txt; git commit -qm b
     git remote add origin "$CSWTOY/o.git"; git push -q origin develop
-    git checkout -q -b feat/x; printf 'x\n' > x.txt; git add x.txt; git commit -qm x ) >/dev/null 2>&1
+    git checkout -q -b feat/x; printf 'x\n' > x.md; git add x.md; git commit -qm x ) >/dev/null 2>&1   # solo documentación: no pide revisión
   _cs() { local v="$1" f="$2"; shift 2   # estado · forge · banderas → el comando de merge que arma (vacío si aborta)
     printf '%s' "$v" > "$CSST"; rm -f "$CSST.n"
     ( cd "$CSWTOY/r" && CSCI_STATE="$CSST" CERRAR_SLICE_CI_TIMEOUT=0 PATH="$CSBIN:$PATH" \
@@ -8288,72 +8490,208 @@ else
   H18WORK="$H18LAB/work"
   # el script REAL en --dry-run: el foro falso no sabe qué rama es (caso B); si llega a armar el merge, el gate dejó pasar
   H18BIN="$H18LAB/bin"; mkdir -p "$H18BIN"; printf '#!/bin/sh\nprintf %%s \047{"target_branch":"develop","pipeline":null}\047\n' > "$H18BIN/glab"; chmod +x "$H18BIN/glab"
-  h18run() { ( cd "$H18WORK"; PATH="$H18BIN:$PATH" bash "$CS" --id 1 --forge glab ${1:+--branch "$1"} ${2:+--repo "$2"} --message 'x
+  h18run() { ( cd "$H18WORK"; PATH="$H18BIN:$PATH" bash "$CS" --id 1 --forge glab ${1:+--branch "$1"} --message 'x
 Rama: r
 MR: !1' --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
   # A: parado en develop + --branch feat/leak (con secreto) → ATRAPA (no "limpio")
-  o="$(h18run feat/leak '')"
+  o="$(h18run feat/leak)"
   { printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -qE 'limpio|merge 1 |RC=0'; } \
     && ok "H18: en develop + --branch con secreto → ATRAPA la rama (no 'limpio' en falso)" \
     || bad "H18: NO atrapó el secreto de la rama estando en develop (FP): $o"
   # B: parado en develop, sin --branch, forge no resuelve → NO declara "limpio" (frena)
-  o="$(h18run '' '')"
+  o="$(h18run)"
   { printf '%s' "$o" | grep -q 'no pude resolver la rama' && ! printf '%s' "$o" | grep -qE 'merge 1 |RC=0'; } \
     && ok "H18: en develop sin rama resoluble → NO declara 'limpio' a ciegas (frena)" \
     || bad "H18: declaró limpio sin poder verificar la rama del MR: $o"
   # C: parado EN la ramita, sin --branch → fallback a HEAD atrapa el secreto
   ( cd "$H18WORK" && git checkout -q feat/leak )
-  o="$(h18run '' '')"
+  o="$(h18run)"
   { printf '%s' "$o" | grep -q 'posible SECRETO' && ! printf '%s' "$o" | grep -q 'RC=0'; } \
     && ok "H18: parado EN la ramita (sin --branch) → fallback HEAD atrapa el secreto" \
     || bad "H18: fallback HEAD no atrapó el secreto estando en la ramita: $o"
   ( cd "$H18WORK" && git checkout -q develop )
-  # D: --repo a OTRO repo (no el cwd) → avisa y NO declara "limpio"
-  o="$(h18run feat/leak otro/repo-inexistente)"
-  { printf '%s' "$o" | grep -qi 'no es el repo del directorio actual' && ! printf '%s' "$o" | grep -q 'gitleaks limpio'; } \
-    && ok "H18: --repo a otro repo → avisa y NO declara 'limpio' (el cwd es otro repo)" \
-    || bad "H18: cross-repo no manejado (dijo limpio o no avisó): $o"
-  # E: la misma rama sin el secreto → pasa
-  ( cd "$H18WORK" && git checkout -q -b feat/limpia develop && echo x > x.txt && git add x.txt && git commit -qm x && git push -q origin feat/limpia && git checkout -q develop ) >/dev/null 2>&1
-  o="$(h18run feat/limpia '')"
+  # D: la misma rama sin el secreto → pasa
+  ( cd "$H18WORK" && git checkout -q -b feat/limpia develop && echo x > x.md && git add x.md && git commit -qm x && git push -q origin feat/limpia && git checkout -q develop ) >/dev/null 2>&1
+  o="$(h18run feat/limpia)"
   { printf '%s' "$o" | grep -q 'gitleaks limpio' && printf '%s' "$o" | grep -q 'RC=0'; } \
     && ok "H18: una rama sin secretos pasa y arma el merge" || bad "H18: frenó una rama limpia: $o"
   rm -rf "$H18LAB"
 fi
 
-# Gate de contraprueba de cerrar-slice: si el slice AGREGA pruebas, el mensaje cita su contraprueba.
+# ─────────────────────────────────────────────────────────────────────────────
+# revision-ci.sh, el paso del pipeline. Un PR arregla una suma: agrega una prueba que cae contra el código de antes y retoca otra que ya
+# pasaba. Repo real con registro y adaptador; de GitHub se sustituye solo la respuesta de `gh pr list` (PR abierto y sus comentarios).
+echo ""
+echo "== (rci) revision-ci: el PR que toca algo más que documentación trae su revisión, y sus pruebas caen contra el código anterior =="
+RCI="$SCRIPT_DIR/skills/cerrar-slice/revision-ci.sh"; RCIT="$(mktemp -d "${TMPDIR:-/tmp}/brain-rci.XXXXXX")"; RCIR="$RCIT/repo"; mkdir -p "$RCIT/bin" "$RCIR/tests" "$RCIR/docs" "$RCIR/.claude"
+printf '#!/usr/bin/env bash\ncase "$*" in "pr list --head "*) cat "%s/pr.json" ;; *) exit 1 ;; esac\n' "$RCIT" > "$RCIT/bin/gh"; chmod +x "$RCIT/bin/gh"
+cat > "$RCIR/.claude/estandar-pruebas-adaptador.sh" <<'EOF'
+adaptador_listar_pruebas() { sed -n 's/^.*mal "\([^"]*\)".*$/\1/p' tests/suma.sh | while IFS= read -r n; do printf '%s\t%s\n' "$(grep -F "$n" tests/suma.sh | cksum | cut -d' ' -f1)" "$n"; done; }
+adaptador_correr_bateria() { bash tests/suma.sh; }
+EOF
+rci_suite() { printf 'mal() { echo "  FAIL: $1"; }\n%s\n' "$1" > "$RCIR/tests/suma.sh"; }
+rci_pr() { [ $# = 0 ] && echo '[]' > "$RCIT/pr.json" || jq -n '[{number: 7, comments: ($ARGS.positional | map({body: .}))}]' --args "gracias" "$@" > "$RCIT/pr.json"; }   # un comentario por argumento
+rci() { ( cd "$RCIR" && PATH="$RCIT/bin:$PATH" GITHUB_REF_NAME="$(git rev-parse --abbrev-ref HEAD)" bash "$RCI" --develop develop 2>&1 ); }
+rci_rama() { git -C "$RCIR" checkout -q -b "$1" "${2:-develop}"; }; rci_guarda() { git -C "$RCIR" add -A && git -C "$RCIR" commit -q -m "$1"; }
+RCI_IGUALES='r=$(bash calc.sh 2 2); [ "$r" = 4 ] || mal "suma dos iguales — sin signo"'; RCI_VIEJA='r=$(bash calc.sh 0 0); [ "$r" = 0 ] || mal "suma ceros"'
+( cd "$RCIR" && git init -q -b develop && git config user.email t@t && git config user.name t )
+echo 'echo $(($1 + $1))' > "$RCIR/calc.sh"; echo '# registro' > "$RCIR/docs/registro-pruebas.tsv"; rci_suite "$RCI_IGUALES
+$RCI_VIEJA"; rci_guarda base
+rci_rama fix/suma; echo 'echo $(($1 + $2))' > "$RCIR/calc.sh"; rci_suite "$RCI_IGUALES # con dos cifras
+$RCI_VIEJA
+r=\$(bash calc.sh 2 3; echo fin); [ \"\$r\" = \"\$(printf '5\nfin')\" ] || mal \"suma dos distintos; dio \$r en vez de 5\""; rci_guarda arreglo   # lo que imprime al caer lleva dos renglones
+RCI_M='<!-- revision-estandar-pruebas -->'; rci_rev() { printf '%s\n%s\nRevisado en %s.' "$RCI_M" "$1" "$(git -C "$RCIR" rev-parse "${2:-HEAD}" | cut -c1-8)"; }   # la que publica cerrar-slice
+
+rci_pr "Se ve bien, va $(git -C "$RCIR" rev-parse HEAD)"; o1="$(rci)"; r1=$?; rci_pr; o2="$(rci)"; r2=$?
+{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -q 'PR #7 no trae su revisión' && [ $r2 != 0 ] && printf '%s' "$o2" | grep -q 'no tiene un PR abierto'; } \
+  && ok "rci: sin la revisión escrita en el PR el paso falla, aunque haya otros comentarios; sin PR, también" || bad "rci: dejó pasar un PR sin su revisión; rc=$r1/$r2 got: $o1 / $o2"
+
+# La revisión es de un commit: la de antes de los últimos cambios no vale. Basta con que una nombre la cabeza, aunque después comenten otra cosa.
+rci_pr "$(rci_rev "Leí las dos." develop)"; o1="$(rci)"; r1=$?; rci_pr "$(rci_rev "Leí las dos.
+No cae contra la base: suma dos iguales — sin signo — sigue igual")" "$(rci_rev "la de otro día" develop)"; o2="$(rci)"; r2=$?
+{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -q "espera $(git -C "$RCIR" rev-parse HEAD | cut -c1-12)" && ! printf '%s' "$o1" | grep -q 'batería corrida' && [ $r2 = 0 ]; } \
+  && ok "rci: la revisión de otro commit no vale y dice cuál espera; la de la cabeza del PR, sí" || bad "rci: aceptó la revisión de otro commit, o no la de la cabeza; rc=$r1/$r2 got: $o1 / $o2"
+
+rci_pr "$(rci_rev "Leí las dos.")"; o1="$(rci)"; r1=$?; _l="$(printf '%s\n' "$o1" | grep '^No cae contra la base:')"
+{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -A1 'cayó: suma dos distintos' | grep -q 'FAIL: suma dos distintos; dio 4 fin en vez de 5' && printf '%s' "$o1" | grep -q 'NO CAYÓ: suma dos iguales' && ! printf '%s' "$o1" | grep -q 'suma ceros'; } \
+  && ok "rci: dice qué prueba cayó y con qué línea, y falla por la que no cae; la que el PR no toca ni se menciona" || bad "rci: no distinguió la que cae de la que no; rc=$r1 got: $o1"
+
+rci_pr "$(rci_rev "Leí las dos.
+$(printf '%s' "$_l" | sed 's/<por qué>/es la dirección contraria/')")"; o1="$(rci)"; r1=$?; rci_pr "$(rci_rev "No cae contra la base: suma dos iguales — porque sí")"; o2="$(rci)"; r2=$?
+{ [ -n "$_l" ] && [ $r1 = 0 ] && printf '%s' "$o1" | grep -A1 'no cae, declarada: suma dos iguales' | grep -q 'es la dirección contraria' && [ $r2 != 0 ]; } \
+  && ok "rci: declarada en la revisión con la línea que el paso imprime, pasa; con un pedazo del nombre, no" || bad "rci: la declaración no sirvió, o un pedazo del nombre cubrió la prueba; rc=$r1/$r2 got: $o1 / $o2"
+
+# Dos que caen, y otra que no y se les parece: empieza como una y acaba como la otra. No cuenta como caída.
+rci_rama fix/parecidas; echo 'echo $(($1 - $2))' > "$RCIR/resta.sh"; rci_suite 'r=$(bash resta.sh 5 3 2>/dev/null)
+[ "$r" = 2 ] || mal "resta; dio $r y debía dar 2"
+[ "$r" != 9 ] || mal "resta; dio $r y sobra"
+[ "$r" = 2 ] || mal "no hay resta y sobra"'; rci_guarda parecidas; rci_pr "$(rci_rev ok)"; o1="$(rci)"; r1=$?
+{ [ $r1 != 0 ] && [ "$(printf '%s\n' "$o1" | grep -c '^  cayó: ')" = 2 ] && printf '%s' "$o1" | grep -qF 'NO CAYÓ: resta; dio $r y sobra'; } && ok "rci: no confunde la prueba que no cae con las que caen a su lado" || bad "rci: dio por caída una prueba por lo que dicen las de al lado; rc=$r1 got: $o1"
+
+# La batería se muere contra la base antes de llegar a la prueba nueva: eso no es verla caer.
+rci_rama fix/muere fix/suma; echo 'echo $(($1 + $2))' > "$RCIR/lib.sh"; rci_suite '[ -f lib.sh ] || { echo "falta lib.sh"; exit 1; }
+r=$(bash lib.sh 2 3); [ "$r" = 5 ] || mal "suma con la biblioteca"'; rci_guarda muere; rci_pr "$(rci_rev ok)"; o1="$(rci)"; r1=$?
+{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -q 'NO CAYÓ: suma con la biblioteca' && printf '%s' "$o1" | grep -q 'Última línea: falta lib.sh'; } && ok "rci: si la batería muere antes de llegar a la prueba, no cuenta como caída y se ve en qué murió" \
+  || bad "rci: dio por caída una prueba que nunca corrió; rc=$r1 got: $o1"
+
+# La documentación pasa sin revisión, también si develop avanzó con pruebas de otros. El código que no toca pruebas la pide, y no hay nada que correr.
+rci_rama docs/guía; echo hola > "$RCIR/guía.md"; rci_guarda nota; git -C "$RCIR" checkout -q develop; rci_suite "$RCI_IGUALES
+$RCI_VIEJA
+mal \"la de otro\""; rci_guarda otro; git -C "$RCIR" checkout -q docs/guía; rci_pr; o1="$(rci)"; r1=$?
+rci_rama feat/lib docs/guía; echo x > "$RCIR/lib.sh"; rci_guarda lib; rci_pr "nada"; o2="$(rci)"; r2=$?; rci_pr "$(rci_rev "Sin prueba lib.sh: solo guarda una constante")"; o3="$(rci)"; r3=$?
+{ [ $r1 = 0 ] && printf '%s' "$o1" | grep -q 'solo toca .md' && [ $r2 != 0 ] && printf '%s' "$o2" | grep -q 'no trae su revisión' && [ $r3 = 0 ] && ! printf '%s' "$o3" | grep -qE 'batería corrida|la de otro'; } \
+  && ok "rci: un PR de documentación pasa solo; uno de código sin pruebas pide su revisión y con ella pasa" || bad "rci: pidió revisión a la documentación, o dejó pasar código sin ella; rc=$r1/$r2/$r3 got: $o1 / $o2 / $o3"
+
+# Un PR cambia dos archivos y no trae pruebas: la revisión dice de cada uno qué prueba lo defiende o por qué ninguna. El motivo no se juzga.
+rci_rama feat/dos docs/guía; echo 'echo $(($1 + $1 + 0))' > "$RCIR/calc.sh"; echo y > "$RCIR/otra.sh"; rci_guarda dos; r=""; o1=""
+for _d in "Defiende calc.sh: suma ceros" "Defiende calc.sh: suma cer
+Sin prueba otra.sh: es un dato" "Sin prueba otra.sh:
+Defiende calc.sh: suma ceros" "Defiende calc.sh: suma ceros
+Sin prueba otra.sh: es un dato"; do rci_pr "$(rci_rev "$_d")"; o="$(rci)"; r="$r$? $(printf '%s' "$o" | sed -n 's/^  · //p' | tr '\n' ',')| "; done
+[ "$r" = "1 otra.sh: sin explicar,| 1 calc.sh: cita una prueba que no existe: suma cer,| 1 otra.sh: sin explicar,| 0 | " ] && ok "rci: código sin pruebas nuevas → nombra el archivo que la revisión no explica y la prueba citada que no existe; con todos explicados, pasa" \
+  || bad "rci: dejó pasar código sin explicar qué lo defiende, o no aceptó la explicación completa; got: $r"
+
+# Borrar una prueba se revisa, y no hay nada que correr contra la base.
+rci_rama chore/quita; rci_suite "$RCI_IGUALES
+$RCI_VIEJA"; rci_guarda quita; rci_pr "nada"; o1="$(rci)"; r1=$?; rci_pr "$(rci_rev "La borré por repetida.")"; o2="$(rci)"; r2=$?
+{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -qx '  D.la de otro' && [ $r2 = 0 ] && ! printf '%s' "$o2" | grep -q 'batería corrida'; } && ok "rci: un PR que borra una prueba la nombra, pide la revisión y no la corre" \
+  || bad "rci: no pidió revisión al que borra una prueba, o la quiso correr; rc=$r1/$r2 got: $o1 / $o2"
+
+# Con registro y sin adaptador nadie puede decir qué pruebas toca: se detiene, no da por bueno.
+rci_rama fix/sinadap; git -C "$RCIR" rm -q .claude/estandar-pruebas-adaptador.sh; rci_guarda sinadap; rci_pr "$(rci_rev "Sin prueba .claude/estandar-pruebas-adaptador.sh: sobraba")"; o1="$(rci)"; r1=$?
+{ [ $r1 != 0 ] && printf '%s' "$o1" | grep -q 'falta su adaptador'; } && ok "rci: con registro y sin adaptador se detiene" || bad "rci: sin adaptador dio por bueno el PR; rc=$r1 got: $o1"
+rm -rf "$RCIT"
+
+# Quien integra un PR que agrega o cambia pruebas cita en el squash su rojo contra el código anterior; si solo trae código, no se le pide.
 echo ""
 CPGLAB="$(mktemp -d)"
 ( set -e; cd "$CPGLAB"
   git init -q --bare origin.git
   git clone -q origin.git work; cd work
   git config user.email t@t; git config user.name t
-  git commit -q --allow-empty -m seed; git branch -M develop; git push -q origin develop
-  git checkout -q -b feat/con-prueba
-  mkdir -p tests; printf 'exit 0\n' > tests/test-nuevo.sh; printf 'x\n' > lib.sh
-  git add .; git commit -q -m prueba; git push -q origin feat/con-prueba
-  git checkout -q -b feat/sin-prueba develop
-  printf 'y\n' > lib.sh; git add .; git commit -q -m codigo; git push -q origin feat/sin-prueba
+  mkdir -p tests docs .claude; echo 'exit 0' > tests/test-de-antes.sh; audita() { (. .claude/estandar-pruebas-adaptador.sh; adaptador_listar_pruebas) | sed "s/$/	Q1	CONSERVAR	corrido	hoy/" > docs/registro-pruebas.tsv; }
+  echo 'adaptador_listar_pruebas() { for f in tests/*.sh; do printf "%s\t%s\n" "$(cksum < "$f" | cut -d" " -f1)" "$f"; done; }' > .claude/estandar-pruebas-adaptador.sh; audita; git add .; git commit -q -m seed; git branch -M develop; git push -q origin develop
+  git checkout -q -b feat/agrega;  echo 'exit 0' > tests/test-nuevo.sh; audita; git add .; git commit -q -m prueba; git push -q origin feat/agrega
+  git checkout -q -b feat/cambia develop; echo 'exit 0 # más' > tests/test-de-antes.sh; audita; git commit -qam prueba; git push -q origin feat/cambia
+  git checkout -q -b feat/sin-prueba develop; echo y > lib.sh; git add .; git commit -q -m codigo; git push -q origin feat/sin-prueba
   git checkout -q develop ) >/dev/null 2>&1
 mkdir -p "$CPGLAB/bin"; printf '#!/bin/sh\nprintf %%s \047{"target_branch":"develop","pipeline":null}\047\n' > "$CPGLAB/bin/glab"; printf '#!/bin/sh\nexit 0\n' > "$CPGLAB/bin/gitleaks"; chmod +x "$CPGLAB/bin"/*
-cpgrun() { ( cd "$CPGLAB/work"; PATH="$CPGLAB/bin:$PATH" bash "$CS" --id 1 --forge glab --branch "$1" --message "$2" --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
-o="$(cpgrun feat/con-prueba 'feat: algo
-Rama: feat/con-prueba')"
-{ printf '%s' "$o" | grep -q 'no trae su contraprueba' && printf '%s' "$o" | grep -q 'tests/test-nuevo.sh' && ! printf '%s' "$o" | grep -q 'RC=0'; } \
-  && ok "contraprueba-gate: slice con prueba nueva y sin cita → frena y nombra la prueba" \
-  || bad "contraprueba-gate: no frenó un slice con prueba nueva sin cita: $o"
-o="$(cpgrun feat/con-prueba 'feat: algo
-Contraprueba: tests/test-nuevo.sh - FAIL en el aserto 1 contra develop
-Rama: feat/con-prueba')"
-{ printf '%s' "$o" | grep -q 'RC=0' && printf '%s' "$o" | grep -q ' merge 1 '; } \
-  && ok "contraprueba-gate: slice con prueba nueva y su cita → pasa" \
-  || bad "contraprueba-gate: frenó un slice que sí cita su contraprueba: $o"
-o="$(cpgrun feat/sin-prueba 'feat: solo código
-Rama: feat/sin-prueba')"
-{ printf '%s' "$o" | grep -q 'RC=0' && printf '%s' "$o" | grep -q ' merge 1 '; } \
-  && ok "contraprueba-gate: slice sin pruebas nuevas → no exige cita" \
-  || bad "contraprueba-gate: exigió cita a un slice sin pruebas nuevas: $o"
+cpgrun() { ( cd "$CPGLAB/work"; { git rev-parse "origin/$1"; echo "Sin prueba lib.sh: de juguete"; } > ../revision.md; PATH="$CPGLAB/bin:$PATH" bash "$CS" --id 1 --forge glab --branch "$1" --revision ../revision.md --message "feat: algo
+$2" --dry-run 2>&1; printf 'RC=%s\n' "$?" ) | LC_ALL=C tr -s '[:space:]' ' '; }
+
+for _c in feat/agrega:test-nuevo.sh feat/cambia:test-de-antes.sh; do
+  o1="$(cpgrun "${_c%%:*}" "")"; o2="$(cpgrun "${_c%%:*}" "Contraprueba: tests/${_c#*:} - FAIL en el aserto 1 contra develop")"
+  { printf '%s' "$o1" | grep -q "tests/${_c#*:}.*no trae su contraprueba" && ! printf '%s' "$o1" | grep -qE 'RC=0| merge 1 ' && printf '%s' "$o2" | grep -q ' merge 1 .*RC=0'; } \
+    && ok "contraprueba-gate: ${_c%%:*} → sin la cita se detiene y nombra la prueba; con ella, integra" || bad "contraprueba-gate: ${_c%%:*} entró sin citar su contraprueba, o no entró con ella; got: $o1 / $o2"
+done
+
+o="$(cpgrun feat/sin-prueba '')"
+printf '%s' "$o" | grep -q ' merge 1 .*RC=0' && ok "contraprueba-gate: slice sin pruebas nuevas → no exige cita" || bad "contraprueba-gate: exigió cita a un slice sin pruebas nuevas: $o"
 rm -rf "$CPGLAB"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Un repo que nunca auditó sus pruebas: lo que se programa de aquí en adelante lleva su fila; lo de antes se cuenta y no estorba. Se corre
+# cerrar-slice.sh en --dry-run: si llega a armar el merge, dejó pasar. El foro solo dice que el PR va a develop y que no tiene CI.
+echo ""
+echo "== (ln) lo nuevo se audita en cualquier repo =="
+LN="$(mktemp -d "${TMPDIR:-/tmp}/brain-ln.XXXXXX")"; mkdir -p "$LN/bin" "$LN/repo/tests"; cp -R "$SCRIPT_DIR/skills" "$HOOKS" "$LN/"
+printf '#!/bin/sh\nexit 0\n' > "$LN/bin/gitleaks"; printf '#!/bin/sh\ncase "$*" in *baseRefName*) echo develop ;; *checks*) echo "[]" ;; *) exit 1 ;; esac\n' > "$LN/bin/gh"; chmod +x "$LN/bin/"*
+ln_git() { git -C "$LN/repo" "$@" >/dev/null 2>&1; }
+ln_pon() { echo "echo $1" > "$LN/repo/$1"; ln_git add -A; GIT_AUTHOR_DATE="$(( $(date +%s) - ${2:-0} * 86400 )) +0000" ln_git commit -m "$1"; }     # <archivo> [hace cuántos días]
+ln_corte() { sed "s/^CORTE_AUDITORIA=.*/CORTE_AUDITORIA='$1'/" "$SCRIPT_DIR/skills/cerrar-slice/pruebas-del-pr.sh" > "$LN/skills/cerrar-slice/pruebas-del-pr.sh"; }
+ln_audita() { (cd "$LN/repo"; mkdir -p docs; . .claude/estandar-pruebas-adaptador.sh; adaptador_listar_pruebas | grep "$1\$" | sed 's/$/	Q1	CONSERVAR	corrido	hoy/' >> docs/registro-pruebas.tsv); ln_git add -A; ln_git commit -m "fila de $1"; }
+ln_cierra() { ( cd "$LN/repo"; { git rev-parse HEAD; echo 'Sin prueba lib.sh: de juguete'; } > ../rev; PATH="$LN/bin:$PATH" bash "$LN/skills/cerrar-slice/cerrar-slice.sh" --id 1 --forge gh --branch "$(git rev-parse --abbrev-ref HEAD)" ${1---revision ../rev} --dry-run --message 'x
+Contraprueba: corrida' > ../log 2>&1 ) && printf 'entra ' || printf 'no '; sed -n '/^FRENO/,$s/^  · \([^ ]*\).*/\1/p' "$LN/log" | tr '\n' ' '; }     # si entra, y qué pruebas frenan
+ln_git init -b develop; ln_git config user.email t@t; ln_git config user.name t; for _t in a b c; do ln_pon tests/$_t.sh 60; done
+
+# Sin adaptador nadie sabe qué pruebas hay: si el PR trae una, se detiene y dice cómo ponerlo; si no trae, no estorba.
+ln_git checkout -b feat/codigo; ln_pon lib.sh; o1="$(ln_cierra)"; ln_git checkout -b feat/sinadap develop; ln_pon tests/d.sh; o2="$(ln_cierra)"
+{ [ "$o1" = "entra " ] && [ "$o2" = "no " ] && grep -q "cp .*/adaptador-dotnet.sh .claude/estandar-pruebas-adaptador.sh" "$LN/log" && [ -f "$(sed -n 's/.*: cp \(.*adaptador-dotnet.sh\) .*/\1/p' "$LN/log")" ]; } \
+  && ok "ln: repo sin adaptador → un PR con pruebas se detiene y dice cómo ponerlo; uno sin pruebas entra" || bad "ln: sin adaptador dejó pasar pruebas, no dijo cómo ponerlo o frenó código; got: $o1/ $o2/ $(tail -2 "$LN/log")"
+
+# En ese mismo repo, un PR que cambia una prueba vieja y borra otra: tampoco entra; y a quien le falta la revisión se le dice cuáles tocó.
+ln_git checkout -b feat/cambia-sinadap develop; ln_git rm tests/b.sh; ln_pon tests/a.sh; echo '# más' >> "$LN/repo/tests/a.sh"; ln_git commit -am mas
+o1="$(ln_cierra)"; ln_cierra "" >/dev/null; o2="$(sed -nE 's/^  · (agrega|cambia|borra): /\1 /p' "$LN/log" | tr '\n' ' ')"
+{ [ "$o1" = "no " ] && [ "$o2" = "cambia tests/a.sh borra tests/b.sh " ]; } && ok "ln: repo sin adaptador → cambiar una prueba vieja también se detiene, y quien no trae la revisión ve cuáles cambió y cuáles borró" \
+  || bad "ln: sin adaptador dejó entrar la prueba cambiada, o no dijo cuáles tocó el PR; got: $o1/ $o2"
+
+# Con adaptador, y sus tres pruebas viejas sin auditar: la nueva pide su fila; con ella entra y dice cuántas faltan.
+ln_git checkout -b feat/adopta develop; mkdir -p "$LN/repo/.claude"; echo 'adaptador_listar_pruebas() { for f in tests/*.sh; do printf "%s\t%s\n" "$(cksum < "$f" | cut -d" " -f1)" "$f"; done; }' > "$LN/repo/.claude/estandar-pruebas-adaptador.sh"
+ln_pon tests/d.sh; o1="$(ln_cierra)"; ln_audita tests/d.sh; o2="$(ln_cierra)"
+{ [ "$o1" = "no tests/d.sh " ] && [ "$o2" = "entra " ] && grep -q '3 pruebas de antes de este PR siguen sin auditar' "$LN/log"; } && ok "ln: la prueba nueva pide su fila; las tres viejas no, y se dice que faltan" \
+  || bad "ln: dejó pasar una prueba nueva sin fila, o frenó por las viejas; got: $o1/ $o2/ $(tail -4 "$LN/log")"
+
+# Cambiar una prueba vieja la vuelve nueva. Una de otro lenguaje, que el adaptador no ve, se dice y no frena.
+ln_git checkout -b feat/cambia; echo otra >> "$LN/repo/tests/a.sh"; ln_pon tests/pantalla.spec.js; o1="$(ln_cierra)"; ln_audita tests/a.sh; o2="$(ln_cierra)"; o3="$(sed -n '/parecen prueba y el adaptador no los lista/,$s/^  · //p' "$LN/log" | tr '\n' ' ')"
+{ [ "$o1" = "no tests/a.sh " ] && [ "$o2" = "entra " ] && [ "$o3" = "tests/pantalla.spec.js " ]; } && ok "ln: cambiar una prueba vieja pide su fila; la que el adaptador no ve se nombra sin frenar" \
+  || bad "ln: dejó pasar la prueba cambiada, frenó por la que el adaptador no ve o la calló; got: $o1/ $o2/ $o3"
+
+# Una mini con semanas de trabajo: con el corte puesto, la prueba escrita antes no pide fila y la de después sí, también tras un rebase. Sin
+# fecha no hay corte, y lo dice.
+ln_git checkout -b DevelopAna develop; mkdir -p "$LN/repo/.claude"; git -C "$LN/repo" show feat/adopta:.claude/estandar-pruebas-adaptador.sh > "$LN/repo/.claude/estandar-pruebas-adaptador.sh"; ln_pon tests/antes.sh 20; ln_pon tests/despues.sh 1
+o1="$(ln_cierra)"; grep -q 'el corte de auditoría no tiene fecha' "$LN/log" || o1="$o1 calló que no hay corte"; ln_corte "$(( $(date +%s) - 10 * 86400 ))"; o2="$(ln_cierra)"
+ln_git checkout develop; ln_pon nota.md; ln_git checkout DevelopAna; _v="$(git -C "$LN/repo" rev-parse HEAD)"; ln_git rebase develop; [ "$(git -C "$LN/repo" rev-parse HEAD)" != "$_v" ] || o2="no hubo rebase"; o3="$(ln_cierra)"
+{ [ "$o1" = "no tests/antes.sh tests/despues.sh " ] && [ "$o2" = "no tests/despues.sh " ] && [ "$o3" = "$o2" ]; } && ok "ln: lo escrito antes del corte no pide fila, aunque siga en una mini o la rebasen; lo de después, sí" \
+  || bad "ln: el corte pidió fila a lo de antes, perdonó lo de después o se perdió con el rebase; got: $o1/ $o2/ $o3"
+rm -rf "$LN"
+
+# El adaptador de .NET que se copia a un repo: qué métodos son prueba, cómo se llaman y qué cambio caduca su fila.
+echo ""
+NET="$(mktemp -d "${TMPDIR:-/tmp}/brain-net.XXXXXX")"; cp -R "$SCRIPT_DIR/tests/fixtures/repo-dotnet/." "$NET"; touch "$NET/externo/.git"      # un submódulo: sus pruebas son de otro repo
+net() { ( cd "$NET"; . "$SCRIPT_DIR/skills/estandar-pruebas/adaptador-dotnet.sh"; adaptador_listar_pruebas ); }
+net_cambia() { local a; a="$(net)"; "$@"; net | LC_ALL=C sort > "$NET/.b"; printf '%s\n' "$a" | LC_ALL=C sort | LC_ALL=C comm -13 - "$NET/.b" | cut -f2 | LC_ALL=C sort | tr '\n' ' '; }     # las pruebas cuya huella no estaba antes
+net_ed() { perl -0pi -e "$2" "$NET/$1"; }
+r="$(net | cut -f2 | LC_ALL=C sort)"
+[ "$r" = "$(cat "$NET/esperadas.txt")" ] && ok "net: lista cada prueba con su nombre, y no lo que solo lo parece" || bad "net: faltan pruebas o sobran; got: $(printf '%s\n' "$r" | diff "$NET/esperadas.txt" - | grep '^[<>]' | tr '\n' ' ')"
+
+A=App.Tests/ReporteTests
+r="$(net_cambia net_ed App.Tests/ReporteTests.cs 's/Assert.Equal\(3/Assert.Equal(4/')| $(net_cambia net_ed App.Tests/ReporteTests.cs 's/InlineData\("2026-01-31"/InlineData("2026-02-28"/')| $(net_cambia net_ed App.Tests/ReporteTests.cs 's/new\(2026, 1, 15\)/new(2026, 1, 16)/')"
+[ "$r" = "$A.Filtra_por_año | $A.Acepta_fechas | App.Tests/App.Tests.ReporteTests.Repetida(int n) App.Tests/App.Tests.ReporteTests.Repetida(string s) $A.Acepta_fechas $A.Filtra_por_año " ] && ok "net: cambiar una prueba, o sus datos, caduca solo la suya; cambiar lo que comparte su clase, las de esa clase" \
+  || bad "net: un cambio no caducó su prueba, o caducó de más; got: $r"
+
+mkdir "$NET/App.Tests/Otra"; r="$(net_cambia net_ed App.Tests/ReporteTests.cs 's/esperado\n/esperado y algo más\n/; s/    (\[Fact\])/  $1/')| $(net_cambia mv "$NET/App.Tests/ReporteTests.cs" "$NET/App.Tests/Otra/Reporte.cs")| $(net_cambia net_ed App.Tests/Fabrica.cs 's/return 1/return 2/')| $(net_cambia net_ed App.Tests/Otra/Reporte.cs 's/Filtra_por_año/Filtra_por_mes/')"
+[ "$r" = "| | | $A.Filtra_por_mes " ] && ok "net: un comentario, la sangría, mover el archivo o tocar otro archivo no caducan nada; cambiarle el nombre a la prueba, sí" || bad "net: caducó filas sin que cambiara la prueba, o no vio el cambio de nombre; got: $r"
+rm -rf "$NET"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # cortex-fetch: estados de auth + preservación de la última lectura real (contrato 2026-10-21).

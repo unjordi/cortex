@@ -29,3 +29,6 @@ adaptador_listar_pruebas() {
     }
   ' "$_TB"
 }
+
+# Corre la batería parado en la raíz; cada prueba que falla imprime "FAIL: <descripción>". La usa revision-ci.sh sobre el código de la base.
+adaptador_correr_bateria() { bash "$_TB"; }

@@ -59,3 +59,28 @@ jobs:
       # (d) de .ps1-ASCII (que usa perl, presente en ubuntu). Corre contra un $HOME falso aislado.
       - name: test-brain.sh (suite del cerebro)
         run: bash brain/test-brain.sh
+
+  # Solo a mano (lo lanza cerrar-slice.sh, una vez por integración): si el PR de esta rama toca algo más que .md, trae
+  # su revisión escrita sobre el último commit, y las pruebas agregadas o cambiadas caen contra el código anterior. Es el check que exige develop.
+  revision-de-pruebas:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # La batería completa tarda unos 5 minutos en este runner. Contra el código anterior una prueba se puede quedar esperando algo que ahí no existe.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Instalar dependencias (jq)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq
+
+      - name: revision-ci.sh (revisión escrita y contraprueba)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash brain/skills/cerrar-slice/revision-ci.sh

@@ -80,7 +80,7 @@ else
                 analizar-comando-git.sh juez-comun.sh detectar-secretos.sh limpiar-worktrees.sh \
                 entorno-maquina-guard.sh no-bypass-deploy.sh hud-stale.sh proteger-fuente-cerebro.sh \
                 aviso-drift-cerebro.sh exportar-sesion-master.sh barrer-ramas.sh recordar-orquestar.sh \
-                forzar-checkpoint.sh fondo-por-tiempo.sh checkpoint-mecanico.sh sesion-inicio.sh recordar-cosechar.sh"
+                forzar-checkpoint.sh forzar-revision.sh fondo-por-tiempo.sh checkpoint-mecanico.sh sesion-inicio.sh recordar-cosechar.sh"
 fi
 for h in $GLOBAL_HOOKS; do
   [ -e "$HOOKS_DIR/$h" ] && _run rm -f "$HOOKS_DIR/$h"

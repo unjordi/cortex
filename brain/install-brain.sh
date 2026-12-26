@@ -365,6 +365,7 @@ ev_de() {
     recordar-cosechar) echo "Stop|" ;;       # estado-proyecto.md "en todos lados" → global por bootstrap. Fail-open/no-op sin los archivos del proyecto.
     aviso-contexto) echo "PostToolUse|" ;;   # casa TODA tool (sin matcher): mide el ctx para el volcado del checkpoint mecánico
     forzar-checkpoint) echo "Stop|" ;;       # Stop: al CRUZAR el 80%, el 90% y el 97% de GOV (desde el 92%, en cada turno) frena el cierre del turno hasta que se invoque la skill checkpoint (comparte la medición de aviso-contexto vía medir-contexto.sh)
+    forzar-revision) echo "UserPromptSubmit| Stop|" ;;   # al llegar una entrega se lo dice a Claude; al cerrar el turno frena si no se invocó estandar-pruebas
     fondo-por-tiempo) echo "PreToolUse|Bash" ;;   # baja el timeout de Bash en primer plano → lo largo pasa solo al fondo
     # barrer-ramas: DOBLE trigger del barrido — SessionStart (oportunista, throttled) + PostToolUse/Bash
     # (al punto de merge, detecta glab/gh merge vía acg_es_merge_mr). Multi-evento como exportar-sesion-master.

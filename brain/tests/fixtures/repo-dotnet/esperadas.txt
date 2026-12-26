@@ -1,0 +1,6 @@
+App.Tests/App.Tests.ReporteTests.Repetida(int n)
+App.Tests/App.Tests.ReporteTests.Repetida(string s)
+App.Tests/ListaTests.Pinta
+App.Tests/ListaTests.Vacia.Avisa
+App.Tests/ReporteTests.Acepta_fechas
+App.Tests/ReporteTests.Filtra_por_año

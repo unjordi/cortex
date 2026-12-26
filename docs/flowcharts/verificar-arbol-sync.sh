@@ -176,7 +176,8 @@ elif command -v node >/dev/null 2>&1; then
   want="$(awk '/property var brainTiers:/{f=1} f && /^    \]/{exit} f' "$QML" | grep -oE 'name: "[^"]+"' | sed 's/^name: "//; s/"$//' | sort)"
   got="$(node --input-type=module -e "
     import fs from 'fs';
-    const C = await import(process.cwd() + '/$CAT');
+    // como texto y no por ruta: antes de Node 22.7 un .js suelto con export no se carga como módulo
+    const C = await import('data:text/javascript,' + encodeURIComponent(fs.readFileSync('$CAT', 'utf8')));
     const cat = C.parseQml(fs.readFileSync('$QML', 'utf8'));
     for (const t of cat.tiers) for (const it of t.items) console.log(it.name);
   " 2>&1 | sort)"
