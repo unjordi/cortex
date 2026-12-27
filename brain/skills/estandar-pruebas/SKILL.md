@@ -17,7 +17,7 @@ una meta.
 | Auditar pruebas que ya existen          | §5                        |
 | Revisar una entrega o cerrar un ítem    | §6, la revisión semántica |
 | Arreglar un bug que encontró el usuario | §2                        |
-| Cerrar un slice o una épica             | §8, la pasada de limpieza |
+| Cerrar un slice, una épica o un release | §8, la pasada de limpieza |
 
 ---
 
@@ -168,6 +168,9 @@ Además de Q1–Q5:
   - Las que son solo para pruebas no se llaman desde producción, y lo dicen en su encabezado, comentarios y
     documentación.
   - Las que usa producción se configuran todas, al compilar o al ejecutar; ninguna queda fija en el código.
+  - Un texto del producto que menciona su valor (ayuda, descripción, aviso) lee el que está vigente en ese
+    momento; no lo repite a mano. Un documento no puede leerlo: nombra la perilla y dice que ese es el valor de
+    fábrica.
 
 ---
 
@@ -230,6 +233,12 @@ Un arnés que calla en el original lo que le falta al producto hace que todas su
 **Si la prueba destapa una falla del código que defiende, se arregla en la misma tanda:** la prueba que falla,
 el arreglo, y la misma clase de falla en lo demás. Lo ajeno a esas pruebas y a su código va como pregunta
 abierta.
+- *Dentro:* al auditar las pruebas de un instalador se descubre que deja una pieza sin conectar. Esas pruebas
+  existen para defender ese código: se arregla ahí mismo, con la prueba que falla contra el código anterior.
+- *Fuera:* al auditar esas mismas pruebas se nota que el README de otro repo está desactualizado. Se anota como
+  pregunta abierta y se sigue con lo pedido.
+- Lo decide qué código defienden esas pruebas, no cuánto trabajo cuesta el arreglo. Que sea grande no lo pone
+  fuera.
 
 **Si audita un agente,** se detiene en sus primeras cinco pruebas para que veas cómo trabaja. El orden lo
 compruebas en su sesión, no en sus notas.
@@ -274,6 +283,11 @@ completa de quien entregó. Lo que afirma no es evidencia: contrástalo con lo q
    accionable, perillas en regla (E13).
 
 6. **Compara contra lo que el usuario ya decidió.** Puede funcionar y aun así contradecirlo.
+   - Si la entrega reescribe, mueve o resume algo ya aprobado (código, un texto, una pantalla, una
+     configuración), pon lo viejo completo junto a lo nuevo y recorre lo viejo punto por punto: sigue igual, se
+     movió (a dónde) o desaparece.
+   - Lo que desaparece sin que él lo haya pedido se repone. Si crees que debe salir, o cambiar de lugar, se le
+     pregunta nombrándolo, **antes** de pedirle el visto bueno del conjunto.
 
 7. **Audita sus pruebas** con §5, aserto por aserto, y corre tú las contrapruebas. Pregúntate en cada una: ¿esto
    lo decidimos nosotros? (R9).
@@ -340,6 +354,18 @@ fases, en orden, cada una con su doc y un veredicto por ítem.
 3. **Revisión semántica del código tocado,** pieza por pieza: su contrato y qué hace al fallar, variantes sin
    prueba, efecto en lo vecino, lo que solo funciona en un entorno, comentarios vigentes.
    - Cada falla con su severidad y su arreglo medido.
+
+**Al cerrar una épica y antes de un release: la lista de lo pedido.** Las tres fases revisan lo que se entregó;
+esta busca lo que falta.
+1. Saca de los mensajes originales del usuario, desde el release anterior o desde que empezó la épica, cada cosa
+   que pidió o corrigió, con su frase. No de un resumen ni de una lista de pendientes. Si cambió de opinión, vale
+   lo último que dijo.
+2. Junto a cada una, dónde quedó en la rama que se publica: archivo y línea. Ábrelo y comprueba que hace lo que
+   dice la frase; encontrar la palabra no basta.
+3. Lo pospuesto o retirado cuenta solo con la frase donde **él** lo decidió. Quien construye no saca nada de un
+   release por su cuenta.
+4. Busca también en las ramas sin integrar y en las notas sin atender: ahí se queda lo que se hizo y no entró.
+5. Si algo no tiene lugar, se construye. El release no se propone hasta que la lista esté completa.
 
 **Lo que salga se resuelve ahí mismo, antes de integrar.** Mandarlo a "un paso del plan" no es resolverlo.
 - Un problema de adentro sin causa conocida entra al plan como paso propio, con un cierre medible.
