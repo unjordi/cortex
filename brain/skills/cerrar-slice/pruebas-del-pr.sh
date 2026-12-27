@@ -33,7 +33,7 @@ pruebas_del_pr() {
 # Desde cuándo lo que se programa lleva su auditoría y su prueba en CUALQUIER repo, aunque no haya auditado lo anterior: el momento del
 # release que lo estrena, en segundos desde 1970 (date +%s). ESTE es su único lugar, y se pone al hacer el release. Vacía no hay corte: solo
 # cuenta como anterior lo que ya está en develop.
-CORTE_AUDITORIA=''
+CORTE_AUDITORIA='1798339373'
 
 # _antes_del_corte <commit> <rama>: con corte, el último commit de la rama escrito antes. Vacío si no hay.
 _antes_del_corte() { [ -z "$CORTE_AUDITORIA" ] || git log --topo-order --format='%H %at' "$1..$2" | awk -v c="$CORTE_AUDITORIA" '$2 < c { print $1; exit }'; }
