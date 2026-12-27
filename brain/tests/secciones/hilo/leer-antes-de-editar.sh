@@ -33,8 +33,8 @@ la_crea > "$LAE/t.jsonl"; r="$r $(la "$LAF")"; echo "de otra sesión" >> "$LAF";
 [ "$r" = "53 pasa frena pasa frena" ] && ok "lae: quien lo leyó o lo creó sigue editando después de agregarle renglones; si otra sesión le agrega uno, tiene que leerlo otra vez" || bad "lae: frenó a quien solo agregó lo suyo, o no notó lo que agregó otra sesión (renglones, propia, ajena, creado, ajena): $r"
 
 seq 50 > "$LAF"; la_read 1 20 > "$LAE/t.jsonl"; la_edita >> "$LAE/t.jsonl"; r="$(la "$LAF")"; la_read 25 29 >> "$LAE/t.jsonl"; r="$r $(la "$LAF")"; la_read 24 1 >> "$LAE/t.jsonl"; r="$r $(la "$LAF")"
-seq 50 > "$LAF"
-[ "$r" = "frena frena pasa" ] && ok "lae: con el archivo leído por tramos, una edición propia no da por leído lo que falta" || bad "lae: tras una edición propia perdió la cuenta de los tramos leídos (faltan 30, falta 1, completo): $r"
+seq 50 > "$LAF"; la_read 31 20 > "$LAE/t.jsonl"; la_edita >> "$LAE/t.jsonl"; la_read 1 32 >> "$LAE/t.jsonl"; r="$r $(la "$LAF")"; la_read 33 1 >> "$LAE/t.jsonl"; r="$r $(la "$LAF")"; seq 50 > "$LAF"   # lo de abajo, ya leído, bajó tres renglones
+[ "$r" = "frena frena pasa frena pasa" ] && ok "lae: con el archivo leído por tramos, una edición propia no da por leído lo que falta ni obliga a releer lo que se movió" || bad "lae: tras una edición propia perdió la cuenta de los tramos leídos (faltan 30, falta 1, completo; lo de abajo primero: falta 1, completo): $r"
 
 la_ruido > "$LAE/t.jsonl"; r="$(la "$LAE/otro.md") $(la "$LAE/como-trabajar-con-nuevo.md") $(LEER_ANTES_DE_EDITAR='otro.md' la "$LAE/otro.md")"
 [ "$r" = "pasa pasa frena" ] && ok "lae: los demás archivos se editan sin más y uno nuevo se crea; con LEER_ANTES_DE_EDITAR se cuidan otros" || bad "lae: frenó un archivo que no cuida, o la perilla no surte efecto (otro, nuevo, con perilla): $r"

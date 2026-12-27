@@ -6,7 +6,8 @@ DDF="$(mktemp -d "${TMPDIR:-/tmp}/brain-dd.XXXXXX")"; DDH="$DDF/home"; DDS="$DDF
 cp -R "$SCRIPT_DIR" "$DDS/brain"; rm -rf "$DDS/brain/tests"; echo 0.2.500 > "$DDS/brain/.version-completa"
 dd_env() { env -u CLAUDE_CONFIG_DIR HOME="$DDH" CLAUDE_BRAIN_DIR="$DDS" "$@"; }
 dd_env bash "$DDS/brain/install-brain.sh" >/dev/null 2>&1
-dd_todo() { dd_env bash -c '. "$1/brain/hooks/drift-cerebro-comun.sh"; drift_skills_global; drift_hooks_global; drift_norms_global' _ "$DDS"; }
+# lo que Claude lee al abrir una sesión, dicho por el hook instalado. Con 0 horas revisa siempre: si no, un resultado limpio vale por seis.
+mkdir -p "$DDF/repo"; dd_todo() { printf '{"hook_event_name":"SessionStart","source":"startup"}' | dd_env env AVISO_DRIFT_HORAS=0 CLAUDE_PROJECT_DIR="$DDF/repo" bash "$DDH/.claude/hooks/aviso-drift-cerebro.sh" | jq -r '.hookSpecificOutput.additionalContext // empty'; }
 DD0="$(dd_todo)"
 # la fuente vuelve a un release anterior, con otro contenido en un hook, una skill y las normas; nadie tocó lo instalado
 echo 0.2.400 > "$DDS/brain/.version-completa"
@@ -15,7 +16,7 @@ echo '# viejo' >> "$DDS/brain/hooks/proteger-arbol.sh"; echo viejo >> "$DDS/brai
 sed 's/^## Documentación/## Doc vieja/' "$DDF/normas" > "$DDS/brain/norms/global-claude-md.md"
 touch -t 202001010000 "$DDS/brain/hooks/proteger-arbol.sh" "$DDS/brain/skills/to-do/SKILL.md"
 DD1="$(dd_todo)"
-{ [ -s "$DDH/.claude/.brain-instalado" ] && [ -z "$DD0" ]; } && ok "drift: recién instalado no avisa nada" || bad "drift: avisa recién instalado: $(printf '%s' "$DD0" | head -c 200)"
+{ [ -s "$DDH/.claude/.brain-instalado" ] && [ -f "$DDH/.claude/hooks/aviso-drift-cerebro.sh" ] && [ -z "$DD0" ]; } && ok "drift: recién instalado no avisa nada" || bad "drift: avisa recién instalado: $(printf '%s' "$DD0" | head -c 200)"
 
 { [ "$(printf '%s\n' "$DD1" | grep -c 'va ATRÁS de lo instalado')" = 3 ] && ! printf '%s' "$DD1" | grep -qE 'EDITADOS|EDITÓ|Remedio: actualiza'; } \
   && ok "drift: con la fuente en una versión anterior dice que la atrasada es ella, en skills, hooks y normas, y no manda reinstalar" \
