@@ -312,7 +312,7 @@ permiso para "corregir lo demás".
   `--integrar`, completos los proyectos donde cambió algo; con `--completa`, todo.
   - Omite lo que ya pasó en esa máquina con la misma versión de la prueba y de lo que usa, y dice cuánto omitió y por qué. Los verdes viven
     fuera de git.
-  - Ante la duda, corre. Nunca omite lo que depende de algo externo ni la batería completa al cerrar una épica o antes de un release.
+  - Ante la duda, corre. Nunca omite lo que dijo SKIP, lo que depende de algo externo ni la batería completa al cerrar una épica o antes de un release.
 - **El adaptador** (`.claude/estandar-pruebas-adaptador.sh`) le dice a los dos qué pruebas hay, en qué proyecto, qué es lo más chico que corre
   solo y cómo mirar qué usa. En .NET se copia `adaptador-dotnet.sh`.
 - **Nada falla en silencio.** Lo que se descarta o degrada (filas, claves inválidas, reintentos) deja un

@@ -176,7 +176,7 @@ al pasar el pipeline. **El script consulta el CI SIEMPRE, con o sin banderas:**
 - queda una falla del código destapada por una auditoría sin resolver (renglón `HUECO`).
 
 Las pruebas de antes sin auditar se cuentan y no frenan; el código viejo sin prueba frena cuando un PR lo toca. En un repo sin adaptador, un PR
-que trae pruebas se detiene y dice cómo ponerlo; de uno que solo trae código, avisa que no puede saber si tiene quien lo defienda. Si entra un
+que trae código o pruebas se detiene y dice cómo ponerlo; la documentación y lo que no tiene nada que ejecutar entran. Si entra un
 commit mientras corre el CI, el foro no integra: solo entra lo que se comprobó.
 
 **El comando de merge lo arma el script `cerrar-slice.sh`** (junto a este SKILL.md) — es la fuente única de
