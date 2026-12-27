@@ -38,7 +38,7 @@ Estilo de la casa (mira `no-bypass-deploy.sh` / `entorno-maquina-guard.sh` como 
   `$HOOKS`…); nada de lo que deje otra sección. Para correr nada más esa: `bash brain/test-brain.sh <ruta>`.
 - `bash -n` de todos los hooks ya corre por glob (auto). Suma una prueba **funcional** del comportamiento
   (bloquea el caso malo / deja pasar el bueno / respeta el escape / ignora lo ajeno). Corre
-  `bash brain/test-brain.sh` → **0 FAIL**. La CI repite `bash -n` + `jq empty` + shellcheck.
+  `bash brain/test-brain.sh` → **0 FAIL**. La CI repite `bash -n` + `jq empty` + shellcheck, y corre las pruebas con `correr-pruebas.sh`.
 
 ## 4. Descríbelo — `brain/catalogo.json`, `README.md` y `MEMORY.md`
 - **`brain/catalogo.json`**: su pieza (`emoji`, `name`, `desc`, `event`, `detail`) en el nivel que toque: Forzosos si bloquea, Automático si

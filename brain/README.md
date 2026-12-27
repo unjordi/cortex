@@ -160,6 +160,7 @@ nada (la próxima vez vuelve a preguntar). Sin `jq` o sin snapshot fresco → se
 bash brain/test-brain.sh                    # todas; o: just test-brain
 bash brain/test-brain.sh barrido hilo       # las de esos proyectos (carpetas de brain/tests/secciones/)
 bash brain/test-brain.sh <ruta.sh>          # una sección
+bash brain/skills/estandar-pruebas/correr-pruebas.sh   # solo lo que cambió desde que pasó aquí; con --integrar, lo mismo que corre el CI
 bash brain/tests/suite-debian.sh            # todas en Debian (mawk, jq 1.6, stat de GNU): antes de cada release
 ```
 

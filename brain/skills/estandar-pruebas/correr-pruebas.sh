@@ -2,7 +2,8 @@
 # correr-pruebas.sh — corre las pruebas del repo sin repetir las que ya pasaron y no cambiaron. UN solo script, igual en local y en CI.
 #
 #   correr-pruebas.sh              al trabajar: solo las unidades (sección, clase) que cambiaron, o que usan algo que cambió
-#   correr-pruebas.sh --integrar   al integrar: completos los proyectos de pruebas donde haya alguna de esas
+#   correr-pruebas.sh --integrar   al integrar: completos los proyectos de pruebas donde haya alguna de esas; donde nada cambió, solo las que se
+#                                  corren siempre
 #   correr-pruebas.sh --completa   todo. Antes de un release y al cerrar una épica
 #   además: --adaptador <ruta> · --registro <ruta> · --cache-dir <ruta>
 #
@@ -60,7 +61,8 @@ SDK=""; command -v adaptador_sdk >/dev/null 2>&1 && SDK="$(adaptador_sdk 2>/dev/
 OS="$(uname -sm)"; REPO_ID="$(basename "$(cd "$(git rev-parse --git-common-dir 2>/dev/null || echo ./x)/.." 2>/dev/null && pwd || pwd)")"
 VERDES="$CACHE_DIR/$REPO_ID"
 
-# plan: un renglón por unidad, "<proyecto>\t<unidad>\t<llave>\t<por qué corre>". Sin por qué, se omite. Sin llave, su verde no se guarda.
+# plan: un renglón por unidad, "<proyecto>\t<unidad>\t<llave>\t<por qué corre>". Sin por qué, se omite. Sin llave, su verde no se guarda. Un verde
+# "siempre-<llave>" es el de una que no se vio completa: corre otra vez, pero se sabe que no ha cambiado.
 # Un proyecto sin unidades va como una sola, con unidad vacía.
 { git -c core.quotepath=off ls-files -co --exclude-standard 2>/dev/null || true; } > "$T/versionados"
 SDK="$SDK" OS="$OS" MODO="$MODO" perl - "$T" "$REGISTRO" "$ADAPTADOR" "$VERDES" > "$T/plan" <<'PERL' || { echo "[correr-pruebas] no pude decidir qué correr" >&2; exit 2; }
@@ -82,22 +84,22 @@ for (lee("$T/proyectos")) {
   my @n = @{$u{$p} || []}; my $con = @n; push @n, '' unless @n;
   @ent = grep { !$conocido{$_} } @ent if $con; my %ya; @ent = grep { !$ya{$_}++ } sort @ent;
   for my $n (@n) {
-    my ($porque, %f) = (''); $f{$_} = 1 for @ent;
+    my ($porque, $medias, %f) = ('', ''); $f{$_} = 1 for @ent;
     if ($con) {
       my $a = $usa{$n} // ''; $f{$_} = 1 for map { @{expande($_)} } grep { $_ ne '?' } split / /, $a;
-      $porque = 'no se sabe todo lo que usa' if $a eq '' || $a =~ /(?:^| )\?/ || grep { ($de{$_} // '') ne $n } @{$hue{$n}};
+      $porque = 'no se sabe todo lo que usa' if $a eq '' || grep { ($de{$_} // '') ne $n } @{$hue{$n}}; $medias = 'siempre-' if $a =~ /(?:^| )\?/;
     }
     elsif (!@ent) { $porque = 'no se sabe todo lo que usa' }
     $porque = 'MUERTA' if $muerta; $porque ||= 'toca el entorno' if $toca; $porque ||= 'no se conoce la versión de las herramientas' if $ENV{SDK} eq '';
     my $d = Digest::SHA->new(256); $d->add("$_\0", (/^lista:/ ? '' : sha($_)), "\n") for sort keys %f;
-    $d->add(join "\0", $p, $n, $cmd, sort(@{$hue{$n} || []}), sha($adap), $ENV{SDK}, $ENV{OS}); my $k = $porque ? '' : $d->hexdigest;
-    $porque ||= 'se pidió completa' if $ENV{MODO} eq 'completa'; $porque ||= 'cambió, o aquí no ha pasado' unless -f "$verdes/$k";
+    $d->add(join "\0", $p, $n, $cmd, sort(@{$hue{$n} || []}), sha($adap), $ENV{SDK}, $ENV{OS}); my $h = $d->hexdigest; my $k = $porque ? '' : $medias . $h;
+    $porque ||= 'se pidió completa' if $ENV{MODO} eq 'completa'; $porque ||= -f "$verdes/siempre-$h" ? 'SIEMPRE' : 'cambió, o aquí no ha pasado' if $medias || !-f "$verdes/$h";
     print join("\t", $p, $n, $k, $porque), "\n";
   }
 }
 PERL
 
-corridas=0 omitidas=0 fallidas=0 a_medias=0 det_fail=""
+corridas=0 omitidas=0 fallidas=0 a_medias=0 det_fail=""; SIEMPRE="no ha cambiado, pero aquí no se ve completa: omitió algo o usa la red"
 verde() { [ -z "$1" ] || { mkdir -p "$VERDES" && : > "$VERDES/$1"; }; }
 while IFS=$'\t' read -r nombre cmd _ _ <&4; do
   [ -n "${nombre:-}" ] || continue
@@ -106,7 +108,9 @@ while IFS=$'\t' read -r nombre cmd _ _ <&4; do
     fallidas=$((fallidas+n)); det_fail="$det_fail  · $nombre (entrada de huella sin archivos en disco: no se puede fingerprint ni cachear)"$'\n'; continue; fi
   if [ "$m" = 0 ]; then omitidas=$((omitidas+n)); continue; fi
   export FALLARON="$T/fallaron" SALTARON="$T/saltaron"; : > "$FALLARON"; : > "$SALTARON"
-  if [ "$MODO" != trabajar ] || [ "$m" = "$n" ]; then
+  igual=""; [ "$MODO" != integrar ] || [ -n "$(cut -f4 "$T/corre" | grep -vx SIEMPRE)" ] || igual=1
+  awk -F'\t' -v OFS='\t' -v s="$SIEMPRE" '$4 == "SIEMPRE" { $4 = s } 1' "$T/corre" > "$T/x"; mv "$T/x" "$T/corre"
+  if { [ "$MODO" != trabajar ] && [ -z "$igual" ]; } || [ "$m" = "$n" ]; then
     echo "[correr-pruebas] corriendo: $nombre completo ($(cut -f4 "$T/corre" | sort | uniq -c | sort -rn | awk '{ c = $1; $1 = ""; printf "%s%s:%s", (NR > 1 ? "; " : ""), c, $0 }'))" >&2
     cp "$T/suyas" "$T/corre"; m=$n; ( eval "$cmd" ) </dev/null; rc=$?
   else
@@ -117,7 +121,7 @@ while IFS=$'\t' read -r nombre cmd _ _ <&4; do
   corridas=$((corridas+m)); [ -z "$(cut -f2 "$T/corre" | grep -vxF -f - "$FALLARON")" ] || : > "$FALLARON"
   ninguna=""; [ -z "$(cut -f2 "$T/corre" | grep -vxF -f - "$SALTARON")" ] || ninguna=1     # omitió algo una que no se conoce: puede ser cualquiera
   while IFS=$'\037' read -r unidad llave; do      # no tabulador: read junta los vacíos
-    if [ -n "$ninguna" ] || grep -qxF -e "$unidad" "$SALTARON"; then llave=""; a_medias=$((a_medias+1)); fi
+    if [ -n "$ninguna" ] || grep -qxF -e "$unidad" "$SALTARON"; then llave="${llave:+siempre-${llave#siempre-}}"; a_medias=$((a_medias+1)); fi
     if [ "$rc" = 0 ]; then verde "$llave"
     elif [ -s "$FALLARON" ] && ! grep -qxF -e "$unidad" "$FALLARON"; then verde "$llave"
     else fallidas=$((fallidas+1)); det_fail="$det_fail  · $nombre${unidad:+: $unidad}"$'\n'; fi

@@ -46,8 +46,14 @@ printf 'a1\na9\n' > "$CR/fallan"; rm -rf "$CR/verde"; r="$r/$(corre --integrar)"
   && ok "correr: la que falla se dice por su nombre y se corre otra vez hasta que pase, sin repetir a las que sí pasaron; si el proyecto no dice cuál, o dice una que no se conoce, todas las suyas" || bad "correr: guardó como verde una que falló, o le quitó el suyo a una que pasó; got: $r / $o"
 
 rm -rf "$CR/verde"; printf 'a1\nb1\n' > "$CR/omiten"; r="$(corre)"; o="$(cat "$CR/dijo")"; r="$r|$(corre)|$(corre --integrar)"; : > "$CR/omiten"; r="$r|$(corre)|$(corre)"; rm -rf "$CR/verde"; echo a9 > "$CR/omiten"; corre >/dev/null; : > "$CR/omiten"; r="$r/$(corre)"
-[ "$r" = "A B |a1 B |A B |a1 B |/A " ] && printf '%s' "$o" | grep -q '2 dijeron SKIP' \
+[ "$r" = "A B |a1 B |a1 B |a1 B |/A " ] && printf '%s' "$o" | grep -q '2 dijeron SKIP' \
   && ok "correr: la que dijo SKIP no queda como ya pasada: vuelve a correr hasta que aquí se pueda; si no se sabe cuál fue, ninguna de su proyecto" || bad "correr: guardó como verde una que se omitió; got: $r / $o"
+
+# en A, a1 siempre se corre: primero porque dice SKIP, luego porque usa la red. Cambian: nada, lo que usa a2, lo que usa a1
+sin_mover() { rm -rf "$CR/verde"; corre --integrar >/dev/null; echo "$(corre --integrar)|$(tras src/dos.sh --integrar)|$(tras src/uno.sh --integrar)|$(corre --integrar)"; }
+echo a1 > "$CR/omiten"; r="$(sin_mover)"; : > "$CR/omiten"; r="$r|$(corre --integrar)|$(corre --integrar)"; perl -pi -e 's/^UNIDAD\ta1\t.*/$& ?/' "$CRR/docs/registro-pruebas.tsv"; r="$r/$(sin_mover)"; cr_reg; corre >/dev/null
+[ "$r" = "a1 |A B |A |a1 |a1 |/a1 |A B |A |a1 " ] \
+  && ok "correr --integrar: una prueba que siempre se corre no arrastra a su proyecto si ahí nada cambió; si algo cambió, corre completo" || bad "correr --integrar: repitió un proyecto donde nada cambió, o no corrió completo uno donde sí; got: $r"
 
 cr_reg "UNIDAD	b1	src/dos.sh ?
 "; r="$(corre)|$(corre)"; cr_reg ""; r="$r|$(corre)|$(corre)"
