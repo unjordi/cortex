@@ -19,7 +19,9 @@ func ve() -> String {
 }
 es("lo instalado sale activo; la skill retirada no se muestra; el hook ajeno va aparte", ve(), "freno:installed una:installed faltan=0 otros=mio")
 es("el texto lleva el valor configurado, y el de fábrica si no hay", lee().tiers[0].items[0].desc, "al 70% y 90%")
-try! fm.removeItem(at: c.appendingPathComponent("hooks/freno.sh")); es("un hook esperado que no está cuenta como faltante", ve(), "freno:absent una:installed faltan=1 otros=mio")
+let ajustes = c.appendingPathComponent("settings.json"), eran = try! Data(contentsOf: ajustes)
+try! #"{"env":{"AVISO":"70"}}"#.write(to: ajustes, atomically: true, encoding: .utf8); es("un hook que está pero nadie llama no sale activo, y cuenta como faltante", ve(), "freno:presentNotWired una:installed faltan=1 otros=")
+try! eran.write(to: ajustes); try! fm.removeItem(at: c.appendingPathComponent("hooks/freno.sh")); es("un hook esperado que no está cuenta como faltante", ve(), "freno:absent una:installed faltan=1 otros=mio")
 try! "{".write(to: c.appendingPathComponent("catalogo-cerebro.json"), atomically: true, encoding: .utf8); es("con el catálogo ilegible usa el que trae el app", ve(), "del-paquete:absent una:installed faltan=1 otros=freno,mio")
 try! fm.removeItem(at: c.appendingPathComponent("catalogo-cerebro.json")); try! fm.removeItem(at: t.appendingPathComponent("paquete/brain/catalogo.json")); es("sin catálogo dice que falta, no que está completo", ve(), " faltan=1 otros=freno,mio")
 print("PASS=\(pass) FAIL=\(fail)"); exit(fail == 0 ? 0 : 1)

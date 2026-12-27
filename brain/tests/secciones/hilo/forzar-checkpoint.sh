@@ -33,10 +33,6 @@ fck_tx 930; O1="$(fck_run fckA)"; O3="$(fck_run fckA)"
 { [ "$(fck_dec "$O1")" = block ] && [ "$(fck_dec "$O3")" = block ] && printf '%s' "$O3" | jq -r '.reason' | grep -q 'freno 2 de 3'; } \
   && ok "fck (3): al 93% frena, y sin la skill checkpoint frena otra vez (freno 2 de 3)" \
   || bad "fck (3): dejó pasar el cruce sin que se invocara la skill; got: $O1 | $O3"
-# (3a) frenado al 91% y sin checkpoint, la medición baja al 85% sin que nadie compactara: sigue siendo el freno del 90%, y así lo dice
-fck_tx 910; fck_run fckUm >/dev/null; fck_tx 850; O3a="$(fck_run fckUm)"
-printf '%s' "$O3a" | jq -r '.reason' 2>/dev/null | grep -q '85% .*(umbral 90%), freno 2 de 3' \
-  && ok "fck (3a): si la medición baja sin compact, el freno dice el umbral que se cruzó" || bad "fck (3a): dijo otro umbral, o abrió otro cruce; got: $O3a"
 # (2b) los umbrales van sobre el corte real: ventana 950K con override 95 → el CLI corta en 883K y el 80% es 706K (sin el
 # override serían 917K y 733K: por eso 715K distingue)
 printf '{"autoCompactWindow":950000,"model":"claude-opus-4-8","env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"95"}}\n' > "$FCKCFG/settings.json"
@@ -128,6 +124,12 @@ fck_hora() { : > "$FCKH/sound.log"; fck_tx 930   # hora · sesión → cuántos 
   sleep 0.5; grep -c 'contexto 90%' "$FCKH/sound.log"; }
 SD="$(fck_hora 12 fckDia)"; SN="$(fck_hora 23 fckNoche)"
 { [ "$SD" = 1 ] && [ "$SN" = 0 ]; } && ok "fck (5): de día suena una vez por cruce; de noche no suena" || bad "fck (5): sonaron $SD de día (debía 1) y $SN de noche (debía 0)"
+
+# (3a) frenado al 91% y sin checkpoint, la medición baja al 85% sin que nadie compactara: sigue siendo el freno del 90%, y así lo dice
+printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
+fck_tx 910; fck_run fckUm >/dev/null; fck_tx 850; O3a="$(fck_run fckUm)"
+printf '%s' "$O3a" | jq -r '.reason' 2>/dev/null | grep -q '85% .*(umbral 90%), freno 2 de 3' \
+  && ok "fck (3a): si la medición baja sin compact, el freno dice el umbral que se cruzó" || bad "fck (3a): dijo otro umbral, o abrió otro cruce; got: $O3a"
 
 # ── (fck2) trigger 2: se ENTREGA un /compact sin checkpoint reciente → frena (independiente del contexto) ──
 # Los transcripts NO llevan usage → el trigger 1 (contexto) fail-opea a none; cualquier block viene SOLO del

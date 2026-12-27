@@ -1,12 +1,10 @@
 # Procedencia de `src/term-broker/` — copia vendorizada desde axon, HOY CON UN PARCHE PROPIO
 
 > ## ✅ DIVERGENCIA SALDADA (2026-09-09) — el endurecimiento de auditoría ya vive en axon
-> El endurecimiento tras la tupla de 3 auditores adversariales se arregló **aquí** primero (decisión de
-> unjordi: "cortex es frontera compartida, arréglalo; merge sin squash para que axon lo vea completo"),
-> lo que hizo divergir esta copia de su fuente. **axon ya PORTÓ los 4 fixes a su fuente** (PR #151, en su
-> `develop`) y esta copia se **re-vendorizó** desde ahí: los cinco `.ts` vuelven a ser byte-a-byte de axon
-> y el pin de abajo apunta al commit de axon que los contiene. `#5` (superficie TCP loopback multi-usuario)
-> sigue sin tocarse — lo mejora unjordi aparte.
+> El endurecimiento que salió de la auditoría se arregló **aquí** primero, y eso hizo divergir esta copia de su
+> fuente. **axon ya PORTÓ los 4 fixes** (PR #151, en su `develop`) y esta copia se **re-vendorizó** desde ahí: los
+> cinco `.ts` vuelven a ser byte-a-byte de axon y el pin de abajo apunta al commit de axon que los contiene. `#5`
+> (superficie TCP loopback multi-usuario) sigue sin tocarse.
 
 Los cinco `.ts` de esta carpeta salieron como **copia byte-a-byte** de módulos del repo `axon`, y la
 regla sigue siendo *no se editan aquí*: lo normal es cambiarlos en

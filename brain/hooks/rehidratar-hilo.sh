@@ -280,7 +280,8 @@ if [ "$hay_hilo" -eq 1 ]; then
   fi
   # Trabajo asentado después del volcado: renglones de la bitácora con fecha posterior a la del hilo. Se compara lo escrito y no
   # el mtime, que un checkout cambia. Solo cuentan los renglones que ABREN con fecha: adentro puede haber vencimientos futuros.
-  _fh=$(grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' "$HILO" 2>/dev/null | head -n1)
+  # La fecha del hilo es la de su renglón "Última actualización"; las demás pueden ser de otra cosa.
+  _fh=$(grep -E '[ÚúUu]ltima actualizaci' "$HILO" 2>/dev/null | head -n1 | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n1)
   _fb=$(grep -oE '^[-*#>[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}' "$ROOT/.claude/memory/bitacora.md" 2>/dev/null | grep -oE '[0-9-]{10}$' | sort | tail -n1)
   if [ -n "$_fh" ] && [ -n "$_fb" ] && [ "$_fb" \> "$_fh" ]; then
     hdr="$hdr ⚠️ HILO ATRASADO: es del $_fh y bitacora.md tiene renglones hasta el $_fb. Lee el final de la bitácora y estado-proyecto.md antes de tomar pendientes del hilo; si no coinciden, mandan ellos."

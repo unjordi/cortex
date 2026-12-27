@@ -11,8 +11,8 @@ av_cuota() { jq -c --arg t "$AVH/t.jsonl" '.session_id="av" | .transcript_path=$
 AV="$(av_cuota) $(av_cuota) $(av_cuota)"
 [ "$AV" = "1 0 0" ] && ok "av: con la semana al 99% y sin uso en la ventana de 5h, avisa una vez" || bad "av: el aviso de cuota se repite en cada herramienta, o no sale; veces por llamada: $AV"
 
-# Hilo del 6 de agosto. Con trabajo de octubre en la bitácora se avisa; con una fecha futura dentro de un renglón, no.
-printf '# Hilo\n> Última actualización: 2026-08-06 · rama x\n\n## SIGUIENTE\nseguir\n' > "$AVM/hilo-mental-actual.md"
+# Hilo del 6 de agosto, de una épica que empezó en julio. Con trabajo de octubre en la bitácora se avisa; con una fecha futura dentro de un renglón, no.
+printf '# Hilo — épica del 2026-07-01\n> Última actualización: 2026-08-06 · rama x\n\n## SIGUIENTE\nseguir\n' > "$AVM/hilo-mental-actual.md"
 printf -- '- 2026-08-01 · algo\n- **2026-10-17** · se concilió\n' > "$AVM/bitacora.md"; AV1="$(av_rh compact)"
 printf -- '- 2026-08-06 · permiso, vence 2036-09-18\n' > "$AVM/bitacora.md"; AV2="$(av_rh compact)"
 printf '%s' "$AV1" | grep -q 'HILO ATRASADO: es del 2026-08-06 .* hasta el 2026-10-17' && printf '%s' "$AV2" | grep -q 'HILO MENTAL\|HILO POSIBLEMENTE' && ! printf '%s' "$AV2" | grep -q ATRASADO \

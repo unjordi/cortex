@@ -104,9 +104,8 @@ final class Updater: ObservableObject {
 
     /// Publica el `~/.claude/masters.json` LOCAL + los respaldos de sesiones al folder de sync configurado,
     /// invocando el script COMPARTIDO `brain/sesiones-master/publicar-roster.sh` del clon (una sola
-    /// implementación; los 3 widgets la llaman — Opción A, 2026-10-14). Se dispara en el ciclo de chequeo de
-    /// versión ("que en los ciclos de actualización del widget … copie el masters.json Y los respaldos … al
-    /// folder configurado" — Jordi). Fire-and-forget detached, FAIL-OPEN: sin clon/script → no hace nada.
+    /// implementación; los 3 widgets la llaman). Se dispara en el ciclo de chequeo de
+    /// versión. Fire-and-forget detached, FAIL-OPEN: sin clon/script → no hace nada.
     /// Resuelve su propio clon (NO reusa `resolveClonePath`, que exige `macos/install.sh`): aquí basta el
     /// script.
     static func publishRoster(clone: String) {
@@ -133,7 +132,7 @@ final class Updater: ObservableObject {
         loadLocal()
         if let lc = lastCheck, Date().timeIntervalSince(lc) < 900 { return }   // < 15 min → no re-consulta
         lastCheck = Date()
-        Self.publishRoster(clone: repoPath)   // en el MISMO ciclo de chequeo de versión (Opción A / Jordi)
+        Self.publishRoster(clone: repoPath)   // en el MISMO ciclo de chequeo de versión
         await check()
     }
 

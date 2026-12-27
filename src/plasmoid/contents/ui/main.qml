@@ -201,8 +201,8 @@ PlasmoidItem {
 
     // Publica el masters.json LOCAL + los respaldos de sesiones al folder de sync configurado, invocando el
     // script COMPARTIDO brain/sesiones-master/publicar-roster.sh del clon (una sola implementación; los 3
-    // widgets la llaman — Opción A, 2026-10-14). Lo dispara checkUpdateRemote() (el ciclo de chequeo de
-    // versión, como pidió Jordi). Fire-and-forget, FAIL-OPEN. Resuelve el clon en-shell (sin depender de
+    // widgets la llaman). Lo dispara checkUpdateRemote() (el ciclo de chequeo de
+    // versión). Fire-and-forget, FAIL-OPEN. Resuelve el clon en-shell (sin depender de
     // updRepoPath, que exige linux/install.sh; aquí basta el script).
     P5Support.DataSource {
         id: publishRosterRunner
@@ -680,8 +680,8 @@ PlasmoidItem {
                 root.lastResetRefresh = Date.now()
                 root.refrescarCuota()
             }
-            // Cambio de CUENTA: lee la cuenta activa (~/.claude.json) cada 30s (unjordi: "no hace falta
-            // que sea tan ansioso") y, si difiere de la del snapshot, fuerza un refetch — sin esto el
+            // Cambio de CUENTA: lee la cuenta activa (~/.claude.json) cada 30s (más seguido no hace
+            // falta) y, si difiere de la del snapshot, fuerza un refetch — sin esto el
             // widget mostraba la cuota de la cuenta anterior hasta 5.5 min. Espeja el chequeo de cuenta
             // de refresh() en AppDelegate.swift. accountCheckSource compara y dispara en onNewData.
             if ((Date.now() - root.lastAccountCheck) > 30000) {
@@ -1313,8 +1313,8 @@ PlasmoidItem {
     }
     function checkUpdateRemote() {
         if (root.updLocalShort === "?") return   // sin version.json (build viejo) → no molesta
-        // Opción A: en el MISMO ciclo de chequeo de versión, publica el roster + respaldos al folder de sync
-        // (Jordi 2026-10-14). Resuelve el clon en-shell y corre el script compartido; fail-open si no hay clon.
+        // En el MISMO ciclo de chequeo de versión, publica el roster + respaldos al folder de sync
+        // configurado. Resuelve el clon en-shell y corre el script compartido; fail-open si no hay clon.
         publishRosterRunner.connectSource("for d in \"$CLAUDE_BRAIN_DIR\" \"$HOME/.cortex\" \"$HOME/.claude-brain\"; do [ -n \"$d\" ] && [ -f \"$d/brain/sesiones-master/publicar-roster.sh\" ] && { bash \"$d/brain/sesiones-master/publicar-roster.sh\"; break; }; done")
         var url = "https://api.github.com/repos/" + root.updSlug + "/commits/main"
         updateCheckSource.connectSource("curl -fsSL -H 'User-Agent: cortex' '" + url + "'")

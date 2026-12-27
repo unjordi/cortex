@@ -170,6 +170,8 @@ else
     string Ve() { var b = BrainInspector.Inspect(casa, paquete); return string.Join(" ", b.Tiers.SelectMany(t => b.Live(t).Select(i => $"{i.Name}:{b.StatusOf(i.Name, t.Tipo)}"))) + $" faltan={b.Missing} otros={string.Join(",", b.Extras)}"; }
     Es("cerebro: lo instalado sale activo; la skill retirada no se muestra; el hook ajeno va aparte", Ve(), "freno:Installed una:Installed faltan=0 otros=mio");
     Es("cerebro: el texto lleva el valor configurado, y el de fábrica si no hay", BrainInspector.Inspect(casa, paquete).Tiers[0].Items[0].Desc, "al 70% y 90%");
+    string ajustes = Path.Combine(claude, "settings.json"), eran = File.ReadAllText(ajustes); File.WriteAllText(ajustes, "{\"env\":{\"AVISO\":\"70\"}}");
+    Es("cerebro: un hook que está pero nadie llama no sale activo, y cuenta como faltante", Ve(), "freno:PresentNotWired una:Installed faltan=1 otros="); File.WriteAllText(ajustes, eran);
     File.Delete(Path.Combine(claude, "hooks", "freno.sh")); Es("cerebro: un hook esperado que no está cuenta como faltante", Ve(), "freno:Absent una:Installed faltan=1 otros=mio");
     File.WriteAllText(cat, "{"); Es("cerebro: con el catálogo ilegible usa el que trae el widget", Ve(), "del-paquete:Absent una:Installed faltan=1 otros=freno,mio");
     File.Delete(cat); File.Delete(Path.Combine(paquete, "brain", "catalogo.json")); Es("cerebro: sin catálogo dice que falta, no que está completo", Ve(), " faltan=1 otros=freno,mio");

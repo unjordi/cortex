@@ -149,18 +149,18 @@ EOF_SUB
   return 1
 }
 # _ignorado_que_se_perderia WT → 0 si trae un archivo escrito a mano que git ignora (`git status` no lo muestra) y que
-# no está idéntico en la copia principal; cuál, en $IGN_POR. Los nombres que se cuidan y las carpetas regenerables que
-# no se miran son globs separados por espacio: CLAUDE_WT_IGNORADOS_CUIDAR y CLAUDE_WT_REGENERABLES. Si no se puede
+# no está idéntico en la copia principal; cuál, en $IGN_POR. Los nombres que se cuidan, y las carpetas y archivos regenerables
+# que no se miran, son globs separados por espacio: CLAUDE_WT_IGNORADOS_CUIDAR y CLAUDE_WT_REGENERABLES. Si no se puede
 # leer, conserva.
 IGN_POR=""
 _ignorado_que_se_perderia() {
   local wt="$1" p f lista n=0 primero="" cuidar regen
   IGN_POR=""
-  read -r -a cuidar <<< "${CLAUDE_WT_IGNORADOS_CUIDAR:-.env .env.* *.local.md}"
-  read -r -a regen <<< "${CLAUDE_WT_REGENERABLES:-node_modules bin obj}"
+  read -r -a cuidar <<< "${CLAUDE_WT_IGNORADOS_CUIDAR:-.env .env.* *.local.md hilo-mental-*.md}"
+  read -r -a regen <<< "${CLAUDE_WT_REGENERABLES:-node_modules bin obj *.andamio.md}"
   set --
   for p in "${cuidar[@]}"; do set -- "$@" ":(glob)**/$p"; done
-  for p in "${regen[@]}"; do set -- "$@" ":(exclude,glob)**/$p/**"; done
+  for p in "${regen[@]}"; do set -- "$@" ":(exclude,glob)**/$p/**" ":(exclude,glob)**/$p"; done
   lista="$(mktemp)" || { IGN_POR="no pude revisar lo que git ignora"; return 0; }
   if ! git -C "$wt" ls-files -z -o -i --exclude-standard -- "$@" > "$lista" 2>/dev/null; then
     rm -f "$lista"; IGN_POR="no pude revisar lo que git ignora"; return 0

@@ -420,7 +420,7 @@ if [[ -n "$CCUSAGE" ]]; then
   jq -e . <<<"$WEEKLY_DAILY_JSON" >/dev/null 2>&1 || WEEKLY_DAILY_JSON=""
 fi
 
-# --- DECISIÓN DE ESCRITURA (contrato Jordi 2026-10-21) ------------------------
+# --- DECISIÓN DE ESCRITURA ----------------------------------------------------
 # oauth FRESCO → snapshot oauth (abajo). oauth FALLA + hay lectura oauth previa →
 # PRESERVAR la previa marcada stale (el estimado por costo NUNCA pisa una lectura
 # real). oauth FALLA + sin previa → "no hay dato" con el estado de auth (NO inventa).
