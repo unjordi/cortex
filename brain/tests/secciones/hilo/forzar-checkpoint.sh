@@ -239,7 +239,7 @@ rm -rf "$FCKH"
 mkdir -p "$FCKCFG" "$FCKREPO/.claude/memory"; printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
 F3="$FCKREPO/tx3.jsonl"; F3BIN="$FCKH/bin3"; F3LOG="$FCKH/leido"; mkdir -p "$F3BIN" "$F3LOG"
 for _x in jq grep awk sed cat wc head; do
-  _r="$(PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" command -v "$_x")"
+  _r="$(PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" type -P "$_x")"
   cat > "$F3BIN/$_x" <<EOF
 #!/bin/bash
 for a in "\$@"; do [ "\$a" = "$F3" ] && /usr/bin/head -c 200 "\$a" > "$F3LOG/\$\$.arg"; done

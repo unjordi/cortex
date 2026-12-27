@@ -24,10 +24,29 @@ ok()   { printf '  PASS: %s\n' "$1"; printf 'OK\n'  >> "$CALLLOG"; }
 bad()  { printf '  FAIL: %s\n' "$1"; printf 'BAD\n' >> "$CALLLOG"; }
 
 command -v jq >/dev/null 2>&1 || { echo "ERROR: se requiere jq para las pruebas"; exit 1; }
+# Con jq 1.6, "jq -e" sin entrada sale en 0: un hook que no contestó pasaría por uno que contestó lo que debía. Aquí sale en 4, como en las versiones nuevas.
+jq() {
+  local a e="" o r
+  for a; do case "$a" in --exit-status) e=1 ;; --*) ;; -*e*) e=1 ;; esac; done
+  [ -n "$e" ] || { command jq "$@"; return; }
+  o="$(command jq "$@")"; r=$?; [ -z "$o" ] || printf '%s\n' "$o"
+  if [ "$r" -eq 0 ] && [ -z "$o" ]; then return 4; fi; return "$r"
+}
 
 FAKEHOME="$(mktemp -d "${TMPDIR:-/tmp}/brain-test.XXXXXX")"
 ERRLOG="$(mktemp "${TMPDIR:-/tmp}/brain-test-err.XXXXXX")"; exec 3>&2 2>"$ERRLOG"
-cleanup() { exec 2>&3; cat "$ERRLOG" >&2; rm -rf "$FAKEHOME" "$CALLLOG" "$ERRLOG"; }
+# Claude Code decide con lo que contesta un hook Y con su código de salida: si no es 0, tira la respuesta. Cada bash que corre un hook del MANIFEST
+# anota aquí con cuál terminó (BASH_ENV se lee al arrancar; bash 3.2 todavía no sabe ahí qué script corre, y por eso el nombre se mira al salir).
+SALIDAS="$FAKEHOME.salidas"; : > "$SALIDAS"
+_hooks="$(awk '$2=="global" && $3=="hook" {printf "%s%s.sh", (n++ ? "|" : ""), $1}' "$HOOKS/MANIFEST")"; [ -n "$_hooks" ] || { echo "ERROR: el MANIFEST no trae hooks" >&2; exit 1; }
+cat > "$FAKEHOME.env" <<EOF
+case "\${0##*/}" in $_hooks) ;; *) [ "\${BASH_VERSINFO[0]}" -lt 4 ] && [ -z "\${BASH_EXECUTION_STRING:-}" ] || return 0 ;; esac
+_sale() { local r=\$?; [ "\$r" -eq 0 ] || [ "\$BASH_SUBSHELL" -ne 0 ] || case "\${0##*/}" in $_hooks) echo "\${0##*/} salió con \$r" >> "$SALIDAS" ;; esac; return "\$r"; }
+trap() { if [ "\${2:-}" = EXIT ] && [ "\$1" != - ]; then builtin trap "_sale; \$1" EXIT; else builtin trap "\$@"; fi; }
+builtin trap _sale EXIT
+EOF
+export BASH_ENV="$FAKEHOME.env"
+cleanup() { exec 2>&3; cat "$ERRLOG" >&2; rm -rf "$FAKEHOME" "$CALLLOG" "$ERRLOG" "$SALIDAS" "$BASH_ENV"; }
 trap cleanup EXIT
 
 # PATH="$SBIN" en lugar de /usr/bin:/bin: donde glab y gh viven en /usr/bin, un caso alcanzaba el foro real y se colgaba. Es un
@@ -104,6 +123,8 @@ payload() { # payload <session> <subagent_type> <model> [tool_name=Task] [tool_u
 # pasaría sin haber probado nada.
 _vacio="$(grep -F -e "$SECCION: " -e "$0: " "$ERRLOG" | grep -E "command not found|no se encontró la orden|orden no encontrada|unbound variable|variable sin asignar" | sort -u)"
 [ -z "$_vacio" ] || bad "la sección usa algo que no existe, y sus asertos prueban el vacío: $_vacio"
+_salidas="$(sort -u "$SALIDAS" | paste -sd, -)"
+[ -z "$_salidas" ] || bad "un hook no terminó en 0, y Claude Code tira lo que contestó: $_salidas"
 PASS=$(grep -c '^OK$' "$CALLLOG"); FAIL=$(grep -c '^BAD$' "$CALLLOG")
 echo "==> sección: $PASS PASS · $FAIL FAIL"
 [ "$FAIL" -eq 0 ]

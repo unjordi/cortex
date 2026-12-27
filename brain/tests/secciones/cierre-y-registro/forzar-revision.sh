@@ -146,7 +146,7 @@ r="[$(cat "$FRH/a")] $(fr_freno <(fr_hook stop))"; [ "$r" = "[] freno 1 de 3 " ]
 
 # Si otro no suelta el candado, o no hay con qué tomarlo, no frena y dice cuál de las tres cosas pasó. (El plazo de espera se acorta a un segundo.)
 mkdir -p "$FRH/corto" "$FRH/roto" "$FRH/sinperl"; printf '#!/bin/bash\nexec "%s" "${@:1:$#-1}" 1\n' "$(command -v perl)" > "$FRH/corto/perl"; printf '#!/bin/bash\nexit 2\n' > "$FRH/roto/perl"; chmod +x "$FRH"/*/perl
-for _t in bash jq cat tr stat find mkdir basename; do ln -s "$(command -v $_t)" "$FRH/sinperl/$_t"; done
+for _t in bash jq cat tr stat find mkdir basename; do ln -s "$(type -P $_t)" "$FRH/sinperl/$_t"; done
 fr_nueva; fr_llega master-turno; fr_hook stop >/dev/null; _k="$FRH/cfg/state/forzar-revision/$FRS.json.candado"
 r="$( { exec 9>"$_k"; perl -MFcntl=:flock -e 'open(my $f, ">&=", 9); flock($f, LOCK_EX)'; PATH="$FRH/corto:$PATH" fr_hook stop 9>&-; } | jq -r .systemMessage)|$(PATH="$FRH/roto:$PATH" fr_hook stop | jq -r .systemMessage)|$(jq -c --arg t "$FRT" '.transcript_path=$t' "$EVENTOS/stop.json" | PATH="$FRH/sinperl" CLAUDE_CONFIG_DIR="$FRH/cfg" "$BASH" "$HOOKS/forzar-revision.sh" | jq -r .systemMessage)"
 case "$r" in *"otro evento"*"no freno"*"|"*"no pude tomar"*"no freno"*"|"*"falta perl"*"no freno"*) ok "fr: con el candado ocupado, sin poder tomarlo o sin perl, no frena y dice cuál de las tres fue" ;; *) bad "fr: sin candado frenó a ciegas o no dijo por qué; got: $r" ;; esac
