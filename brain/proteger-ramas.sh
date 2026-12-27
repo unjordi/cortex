@@ -31,7 +31,7 @@ fi
 # está protegida → POST directo (sin ventana de desprotección); si YA está protegida → se re-aplica
 # (DELETE+POST, única vía en GitLab para fijar niveles) PERO se VERIFICA el POST; si el POST falla, el mensaje
 # lo dice y el script sale con rc≠0 (nuevo-repo.sh:71 ya avisa por su `warn`). FAIL si alguna rama no quedó.
-# BAJO (auditoría 2026-10-23, claudio): el re-aplicar (DELETE+POST, única vía en GitLab para fijar niveles)
+# BAJO (auditoría 2026-10-23): el re-aplicar (DELETE+POST, única vía en GitLab para fijar niveles)
 # abre una VENTANA — si el POST falla, la rama queda desprotegida (A3 ya AVISA con rc 1, no silencioso). Para
 # EVITAR la ventana en el caso común (re-run sobre una rama YA protegida con NUESTRA config), se consulta la
 # protección actual y, si ya casa exacto (push=0, merge=40, force=false), se DEJA INTACTA (sin DELETE). Solo

@@ -166,7 +166,8 @@ The value is either an **explicit path** to the shared folder, or the literal
 `auto` to autodetect Google Drive on Windows. `auto` probes, in order:
 `%USERPROFILE%\My Drive`, `%USERPROFILE%\Google Drive`, `%USERPROFILE%\Mi unidad`,
 `G:\My Drive`, `G:\Mi unidad`, `G:\` — and uses the first that exists, under a
-`cortex-sync` subfolder. An explicit path is used **verbatim** (no subfolder
+`cortex-sync` subfolder (or the one your machines already share from an older name:
+`claude-brain-sync`, `claude-quota-sync`). An explicit path is used **verbatim** (no subfolder
 appended), so several machines must point at the *same* folder. Empty/unset = off.
 
 How it works (mirrors the mac/linux `cortex-fetch` bash+jq exactly, so the

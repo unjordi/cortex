@@ -162,7 +162,6 @@ PRs #1–#3, se usaba `main` como base directa — ya NO). Nunca push directo a 
   api repos/unjordi/cortex/git/refs -f ref=refs/heads/develop -f sha="$MAIN_SHA"`
   (NO pushear a develop localmente — la norma lo prohíbe).
 - **Release `develop → main`:** decisión DELIBERADA que unjordi pide explícito; va **SIN squash**
-  y **lo mergea unjordi** (PR con `--base main`; el hook `merge-squash-guard` bloquea el merge si
-  lo intenta Claude por CLI, pero NO cuando lo corre unjordi directo). No lo hagas tú por chore/docs.
+  (PR con `--base main`). Nunca por un chore o docs.
 - Si la rama activa tiene WIP sin commitear, usa **git worktree**. `upstream` (fuziontech) solo
   para jalar mejoras o PR de vuelta al original.

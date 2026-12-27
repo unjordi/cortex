@@ -41,7 +41,7 @@ ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 cat >/dev/null 2>&1 || true   # drenar stdin (contrato SessionStart)
 
 # ── B8 MIGRACIÓN: cablea el @import de identidad (reemplazo de la re-inyección retirada en B8) ─────────
-# Medido en plantilladotnet (claudio-master) y axon (axon-master): tenían conocimiento-propio PERO NINGÚN
+# Medido en dos repos: tenían conocimiento-propio PERO NINGÚN
 # @import → sin esto, tras B8 arrancarían SIN identidad. Idempotente, al CLAUDE.local.md (gitignored → en un
 # repo COMPARTIDO NO mete un @import per-usuario al CLAUDE.md del equipo). Solo actúa si HAY identidad y NO
 # hay ya un @import de ella en ningún CLAUDE*.md. (El @import toma efecto la PRÓXIMA sesión del repo.)
@@ -52,7 +52,7 @@ if [ -f "$_self_md" ]; then
     [ -f "$_f" ] && grep -qE '^@.*conocimiento-propio' "$_f" && { _ya_import=1; break; }
   done
   if [ "$_ya_import" = 0 ]; then
-    # Hueco (medido por claudio en axon): si CLAUDE.local.md NO está gitignoreado, crearlo lo deja untracked
+    # Hueco: si CLAUDE.local.md NO está gitignoreado, crearlo lo deja untracked
     # → un `git add -A` lo colaría al commit. Antes de escribir, si git NO lo ignora ya, lo agrega a
     # .git/info/exclude (per-CLON, local — NO toca el .gitignore versionado del equipo). git-common-dir para
     # que un worktree escriba en el exclude COMPARTIDO del repo.
@@ -69,7 +69,7 @@ if [ -f "$_self_md" ]; then
   fi
 fi
 
-# ── IDENTIDAD (conocimiento-propio) — YA NO la re-inyecta este hook (B8, decisión unjordi 2026-10-14) ──
+# ── IDENTIDAD (conocimiento-propio) — YA NO la re-inyecta este hook ──
 # El `@import` NATIVO de `conocimiento-propio.local.md` en el CLAUDE.md del repo (cableado en ef754d6) la
 # carga en CADA SessionStart (fresh/resume/compact) y tolera su ausencia — reemplaza la re-inyección que
 # este hook hacía, que con el @import presente la DUPLICABA en contexto. Este hook ya solo surface el drift

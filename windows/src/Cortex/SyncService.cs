@@ -15,8 +15,6 @@ namespace Cortex;
 /// </summary>
 public static class SyncService
 {
-    private const string SyncSubfolder = "cortex-sync";
-
     /// <summary>
     /// Produce el sync: escribe el snapshot propio y fusiona los de la misma cuenta.
     /// Devuelve la vista global recién fusionada (o null si el sync está apagado o algo falló).
@@ -65,7 +63,7 @@ public static class SyncService
     /// <summary>
     /// env CLAUDE_BRAIN_SYNC_DIR gana; si no, el archivo de config `sync-dir` (texto plano) en cacheDir.
     /// Vacío/ausente = off (null). Valor "auto" autodetecta Google Drive en Windows; cualquier otro valor
-    /// se usa TAL CUAL (sin subcarpeta, igual que el bash). En "auto" se agrega la subcarpeta cortex-sync.
+    /// se usa TAL CUAL (sin subcarpeta, igual que el bash). En "auto" es la subcarpeta de ConfigHeredada.CarpetaCompartida.
     /// </summary>
     public static string? ResolveSyncDir(string cacheDir)
     {
@@ -97,7 +95,7 @@ public static class SyncService
         };
         foreach (var d in candidates)
         {
-            try { if (Directory.Exists(d)) return Path.Combine(d, SyncSubfolder); }
+            try { if (Directory.Exists(d)) return ConfigHeredada.CarpetaCompartida(d); }
             catch { }
         }
         return null;   // "auto" pero no se halló Google Drive -> off

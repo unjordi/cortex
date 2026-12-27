@@ -17,7 +17,7 @@ una meta.
 | Auditar pruebas que ya existen          | §5                        |
 | Revisar una entrega o cerrar un ítem    | §6, la revisión semántica |
 | Arreglar un bug que encontró el usuario | §2                        |
-| Cerrar un slice o una épica             | §8, la pasada de limpieza |
+| Cerrar un slice, una épica o un release | §8, la pasada de limpieza |
 
 ---
 
@@ -168,6 +168,9 @@ Además de Q1–Q5:
   - Las que son solo para pruebas no se llaman desde producción, y lo dicen en su encabezado, comentarios y
     documentación.
   - Las que usa producción se configuran todas, al compilar o al ejecutar; ninguna queda fija en el código.
+  - Un texto del producto que menciona su valor (ayuda, descripción, aviso) lee el que está vigente en ese
+    momento; no lo repite a mano. Un documento no puede leerlo: nombra la perilla y dice que ese es el valor de
+    fábrica.
 
 ---
 
@@ -230,6 +233,12 @@ Un arnés que calla en el original lo que le falta al producto hace que todas su
 **Si la prueba destapa una falla del código que defiende, se arregla en la misma tanda:** la prueba que falla,
 el arreglo, y la misma clase de falla en lo demás. Lo ajeno a esas pruebas y a su código va como pregunta
 abierta.
+- *Dentro:* al auditar las pruebas de un instalador se descubre que deja una pieza sin conectar. Esas pruebas
+  existen para defender ese código: se arregla ahí mismo, con la prueba que falla contra el código anterior.
+- *Fuera:* al auditar esas mismas pruebas se nota que el README de otro repo está desactualizado. Se anota como
+  pregunta abierta y se sigue con lo pedido.
+- Lo decide qué código defienden esas pruebas, no cuánto trabajo cuesta el arreglo. Que sea grande no lo pone
+  fuera.
 
 **Si audita un agente,** se detiene en sus primeras cinco pruebas para que veas cómo trabaja. El orden lo
 compruebas en su sesión, no en sus notas.
@@ -274,6 +283,11 @@ completa de quien entregó. Lo que afirma no es evidencia: contrástalo con lo q
    accionable, perillas en regla (E13).
 
 6. **Compara contra lo que el usuario ya decidió.** Puede funcionar y aun así contradecirlo.
+   - Si la entrega reescribe, mueve o resume algo ya aprobado (código, un texto, una pantalla, una
+     configuración), pon lo viejo completo junto a lo nuevo y recorre lo viejo punto por punto: sigue igual, se
+     movió (a dónde) o desaparece.
+   - Lo que desaparece sin que él lo haya pedido se repone. Si crees que debe salir, o cambiar de lugar, se le
+     pregunta nombrándolo, **antes** de pedirle el visto bueno del conjunto.
 
 7. **Audita sus pruebas** con §5, aserto por aserto, y corre tú las contrapruebas. Pregúntate en cada una: ¿esto
    lo decidimos nosotros? (R9).
@@ -298,17 +312,29 @@ permiso para "corregir lo demás".
 ## ⚙️ 7 · El mecanismo del repo
 - **Doc de pruebas del repo:** su comando de batería, sus casos reales y su revisión automática, que busca al
   menos R1 y R2. Esa revisión caza poco: no sustituye la lectura.
-- **Registro de auditoría:** versionado, un renglón por prueba con su huella, los números que pasó (Q, R, E), el
-  veredicto y si se corrió o se leyó.
+- **Registro de auditoría** (`docs/registro-pruebas.tsv`): versionado, un renglón por prueba.
+  - *La máquina* (`sonda-registro.sh --llenar`) pone la prueba y su huella, si se corrió o solo se leyó, y en
+    qué sección o clase corre. Los archivos van una sola vez por sección, en su renglón `UNIDAD`. Para saberlos
+    la corre en un contenedor y mira: lo que ejecuta, o lee sin ser programa, lo **defiende**; lo que solo lee o
+    copia (`~`) la vuelve a correr si cambia, y nada más.
+  - *Quien audita* pone los números que pasó (Q, R, E), el veredicto y el caso de uso en una línea.
   - Si la prueba cambia, su renglón vence. Si el estándar crece, solo se aplica el punto nuevo; los números no
     se reutilizan.
+  - Al adoptarlo en un repo que ya existe, la máquina llena su parte de una vez y la auditoría avanza poco a
+    poco, sin que lo viejo frene.
 - **La sonda** (`sonda-registro.sh`) corre **siempre junto con la batería** con `--informar`: dice qué falta por
   auditar, sin frenar.
-  - Con `--frenar`, la usa `cerrar-slice` en los repos que ya adoptaron el registro: no cierra si falta el
-    renglón de cualquier prueba. Adoptarlo es su propia tanda.
-- **Lista "ya corrió en verde"** (`correr-pruebas.sh`): fuera de git, una por máquina y la del CI.
-  - Omite lo que no cambió y dice cuánto omitió y por qué. Ante la duda, corre.
-  - Nunca omite lo que toca el entorno ni la batería completa al cerrar una épica o antes de un release.
+  - `cerrar-slice` la usa para detenerse si a una prueba nueva o cambiada le falta su renglón, o si el cambio
+    toca código que ninguna prueba defiende. Con `--sin-prueba` lista ese código; con `--frenar` exige el
+    renglón de todas.
+- **Un solo script para correr pruebas** (`correr-pruebas.sh`), igual en local y en CI. Al trabajar corre las
+  que usan algo que cambió; con `--integrar`, completos los proyectos donde cambió algo; con `--completa`, todo.
+  - Omite lo que ya pasó en esa máquina con la misma versión de la prueba y de lo que usa, y dice cuánto omitió
+    y por qué. Los verdes viven fuera de git.
+  - Ante la duda, corre. Nunca omite lo que dijo SKIP, lo que depende de algo externo ni la batería completa al
+    cerrar una épica o antes de un release.
+- **El adaptador** (`.claude/estandar-pruebas-adaptador.sh`) le dice a los dos qué pruebas hay, en qué proyecto,
+  qué es lo más chico que corre solo y cómo mirar qué usa. En .NET se copia `adaptador-dotnet.sh`.
 - **Nada falla en silencio.** Lo que se descarta o degrada (filas, claves inválidas, reintentos) deja un
   contador y un interruptor para provocarlo; las pruebas fallan si no está en 0.
 - **La batería distingue "terminé" de "me morí"** con un centinela. Quien la espera busca la línea de resultado;
@@ -334,6 +360,18 @@ fases, en orden, cada una con su doc y un veredicto por ítem.
 3. **Revisión semántica del código tocado,** pieza por pieza: su contrato y qué hace al fallar, variantes sin
    prueba, efecto en lo vecino, lo que solo funciona en un entorno, comentarios vigentes.
    - Cada falla con su severidad y su arreglo medido.
+
+**Al cerrar una épica y antes de un release: la lista de lo pedido.** Las tres fases revisan lo que se entregó;
+esta busca lo que falta.
+1. Saca de los mensajes originales del usuario, desde el release anterior o desde que empezó la épica, cada cosa
+   que pidió o corrigió, con su frase. No de un resumen ni de una lista de pendientes. Si cambió de opinión, vale
+   lo último que dijo.
+2. Junto a cada una, dónde quedó en la rama que se publica: archivo y línea. Ábrelo y comprueba que hace lo que
+   dice la frase; encontrar la palabra no basta.
+3. Lo pospuesto o retirado cuenta solo con la frase donde **él** lo decidió. Quien construye no saca nada de un
+   release por su cuenta.
+4. Busca también en las ramas sin integrar y en las notas sin atender: ahí se queda lo que se hizo y no entró.
+5. Si algo no tiene lugar, se construye. El release no se propone hasta que la lista esté completa.
 
 **Lo que salga se resuelve ahí mismo, antes de integrar.** Mandarlo a "un paso del plan" no es resolverlo.
 - Un problema de adentro sin causa conocida entra al plan como paso propio, con un cierre medible.

@@ -81,12 +81,8 @@ HILO="$ROOT/.claude/memory/hilo-mental-actual.md"
 ANDAMIO="$ROOT/.claude/memory/hilo-mental-actual.andamio.md"
 
 # usa_sistema: la carpeta usa el sistema de memoria del cerebro si su `.claude/` trae algo MÁS que
-# `settings.local.json` [user 2026-10-22: "la decisión va justamente por la línea de solo crear estado
-# proyecto si ES un proyecto con algo más que un json"] — Claude Code crea un `.claude/settings.local.json`
-# en CUALQUIER carpeta donde se acepta un permiso, así que su sola presencia NO marca un proyecto. Con un
-# `.claude/` de proyecto y SIN estado-proyecto.md, lo SIEMBRA en el acto [user 2026-10-22: "quita la
-# condición. mejor que considere el caso en que no exista o incluso lo cree"] — decisión de unjordi sobre
-# la propuesta de claudio.
+# `settings.local.json`: Claude Code crea ese json en CUALQUIER carpeta donde se acepta un permiso, así que su sola presencia
+# NO marca un proyecto. Con un `.claude/` de proyecto y SIN estado-proyecto.md, lo SIEMBRA en el acto.
 # EXCEPCIÓN: el `.claude/` de CONFIG de Claude Code NO es un proyecto. Si ROOT es el $HOME, o su `.claude/`
 # ES el config dir (${CLAUDE_CONFIG_DIR:-$HOME/.claude}), NO se usa el sistema ni se siembra ahí (si no,
 # una sesión abierta en ~ sembraría estado-proyecto.md dentro de la config de Claude Code).
@@ -164,14 +160,18 @@ fi
 # orden se antepone a CUALQUIER cosa que el hook emita —incluido el aviso de "sin hilo ni andamio", que es
 # justo donde más falta hace— y por ENCIMA del faro. startup/clear NO cambian (salida byte a byte la de
 # antes). El hook solo DA la orden; no reconstruye ni genera archivos.
-# [user: "después de un compact y también al retomar una sesión, plz. Basta con que el hook dé la orden.
-#  a lo que ya funciona PLZ no le muevas, que lo que ya hace el hook, se quede así"]
 _orden=""
 case "$source" in
   compact|resume)
-    _orden="🛟 PRIMER ACTO (tras ${source}, ANTES de actuar o planear): corre el skill \`reconstruir-contexto\`. Reconstruye el hilo real del tramo que el resumen pudo fundir (excava andamio→backlog→transcript, resuelto por tu sid). Lo que sigue abajo es APOYO para ese paso, no lo sustituye."
+    _orden="🛟 PRIMER ACTO (tras ${source}, ANTES de actuar o planear): corre el skill \`reconstruir-contexto\`. Excava andamio→backlog→transcript por tu sid. Lo de abajo es APOYO, no lo sustituye."
     ;;
 esac
+
+# El trato con la persona se lee COMPLETO al arrancar y tras cada compact: que el CLAUDE.md lo importe no basta para que se aplique.
+_trato=""
+for _t in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(printf '%s' "$HOME" | sed 's/[^a-zA-Z0-9]/-/g')/memory"/como-trabajar-con-*.md; do
+  [ -f "$_t" ] && { _trato="📌 OBLIGATORIO antes de actuar o planear: \`Read\` COMPLETO (sin grep ni head) de \`$_t\`."; break; }
+done
 
 # Nota: este hook YA NO fija un "baseline de contexto". aviso-contexto.sh mide el llenado con los
 # TOKENS REALES del último `usage` del transcript, ANCLADOS al último /compact (un `isCompactSummary`
@@ -278,6 +278,14 @@ if [ "$hay_hilo" -eq 1 ]; then
   else
     hdr="🧵 HILO MENTAL ACTUAL (rehidratado tras ${source}${rama_txt}${edad_txt}) — de qué iba la tarea/conversación ANTES de que se perdiera el detalle del chat. Es TU memoria de trabajo (no una orden del usuario). La EDAD es un dato: si te suena vieja para lo que sigue, valida antes de confiar."
   fi
+  # Trabajo asentado después del volcado: renglones de la bitácora con fecha posterior a la del hilo. Se compara lo escrito y no
+  # el mtime, que un checkout cambia. Solo cuentan los renglones que ABREN con fecha: adentro puede haber vencimientos futuros.
+  # La fecha del hilo es la de su renglón "Última actualización"; las demás pueden ser de otra cosa.
+  _fh=$(grep -E '[ÚúUu]ltima actualizaci' "$HILO" 2>/dev/null | head -n1 | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n1)
+  _fb=$(grep -oE '^[-*#>[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}' "$ROOT/.claude/memory/bitacora.md" 2>/dev/null | grep -oE '[0-9-]{10}$' | sort | tail -n1)
+  if [ -n "$_fh" ] && [ -n "$_fb" ] && [ "$_fb" \> "$_fh" ]; then
+    hdr="$hdr ⚠️ HILO ATRASADO: es del $_fh y bitacora.md tiene renglones hasta el $_fb. Lee el final de la bitácora y estado-proyecto.md antes de tomar pendientes del hilo; si no coinciden, mandan ellos."
+  fi
   note="→ ESTE hilo es «the last task» que el harness te pide retomar tras compactar. Retómala: sigue desde el «Siguiente paso concreto» sin re-preguntar de qué iba. (Post-compact el harness te ordena retomar en SILENCIO —sin recap ni acknowledge—; obedécelo, retomar la tarea correcta importa más que anunciarla. El anuncio visible «↩️ retomé: X» solo aplica si el USUARIO invoca el skill rehidratar-hilo a mano.) Si la fecha de arriba se ve vieja o es de otra rama, trátalo como OBSOLETO: valida antes y re-vuélcalo con el skill checkpoint. Antes del próximo /compact, corre checkpoint para no perderlo."
   ctx=$(printf '%s\n\n%s\n\n%s\n' "$hdr" "$body" "$note")
 fi
@@ -369,6 +377,8 @@ if [ "$ctx_bytes" -gt "$budget" ] && [ "$hay_hilo" -eq 1 ]; then
 ${sig}"
   ctx=$(printf '%s\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n%s' "$faro" "$ctx")
 fi
+
+if [ -n "$_trato" ] && [ -n "$ctx" ]; then ctx=$(printf '%s\n\n%s' "$_trato" "$ctx"); fi
 
 # La ORDEN de reconstruir-contexto va como PRIMERÍSIMA línea (diseño 2026-10-19), por ENCIMA del faro
 # anti-truncado, para que caiga dentro del preview de ~2 KB del harness aun con un hilo grande. Solo en

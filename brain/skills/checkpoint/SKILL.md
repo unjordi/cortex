@@ -92,7 +92,7 @@ del repo. El hilo los REFERENCIA; jamás los re-resume, porque re-resumir es jus
    línea del hilo:
    ```bash
    # Resuelve el binario SIN `ls` (un `ls` aliaseado a eza/con color devuelve una línea con escapes ANSI en vez
-   # de la ruta → node recibe basura → MODULE_NOT_FOUND; medido en la cachy bajo zsh). for + [ -f ] es robusto.
+   # de la ruta → node recibe basura → MODULE_NOT_FOUND; medido bajo zsh). for + [ -f ] es robusto.
    for _ck in ~/.local/bin/checkpoint-mecanico.js ~/.cortex/bin/checkpoint-mecanico.js; do
      [ -f "$_ck" ] && { node "$_ck" --self --ensure; break; }   # regenera SOLO si quedó atrás del transcript; si no, "no-op"
    done
@@ -240,13 +240,13 @@ del repo. El hilo los REFERENCIA; jamás los re-resume, porque re-resumir es jus
    si hay una decisión de diseño a medio cocinar, basta una línea del diagnóstico + qué-NO-es bajo
    "Decisión abierta" — la versión completa (contrato + invariante) es de COMPLETO.
 
-   **⚠️ Regla de OVERFLOW (>~200 líneas) `[SIN CONFIRMAR — dato de docs, validar el límite exacto]`.** El
-   import/autostart del hilo al arrancar sesión **trunca pasando las ~200 líneas**. Si `hilo-mental-actual.md`
-   supera ~200 líneas, corta el excedente a `hilo-mental-actual-overflow.md` (mismo dir) y **MENCIÓNALO en las
-   primeras líneas del hilo principal** ("…continúa en overflow"), para que el rehidratado sepa que hay más y
-   lo lea. En el principal deja lo VIVO (🗂️ árbol de memorias/tooling, en qué estamos, decisión abierta,
-   siguiente paso, **y el DISEÑO** — es corto y es el modelo que todo lo demás necesita para tener sentido);
-   al overflow van PLAN/RESUELTO/COSECHA extensos.
+   **⚠️ Regla de OVERFLOW.** Al rehidratar, el harness corta la salida del hook cuando pasa de ~9 KB y solo muestra
+   los primeros ~2 KB: ahí caben la orden de reconstruir, la de leer el trato, el aviso de hilo truncado y el §SIGUIENTE
+   (≤ 900 bytes, lo exige `verificar_hilo … fresco`). Lo demás solo se ve si se abre el archivo con `Read`, así que nada
+   urgente va más abajo. Si el hilo pasa de ~200 líneas, corta el excedente a `hilo-mental-actual-overflow.md` (mismo dir)
+   y **MENCIÓNALO en las primeras líneas del hilo principal** ("…continúa en overflow"). En el principal deja lo VIVO
+   (🗂️ árbol de memorias/tooling, en qué estamos, decisión abierta, siguiente paso, **y el DISEÑO** — es corto y es el
+   modelo que todo lo demás necesita para tener sentido); al overflow van PLAN/RESUELTO/COSECHA extensos.
 
    **⭐ Estándar de calidad — 9 ejes (canónicos; corpus de pedidos reales en `corpus-checkpoint-frases.local.md`).**
    Un buen checkpoint es: **COMPLETO** (nada del hilo fuera — incluye el DISEÑO de lo construido, no solo
@@ -307,11 +307,12 @@ Una sola línea, en este orden:
 2. **En curso:** lo que está corriendo o a medias, con sus identificadores (id de la tarea en background,
    ramas, hashes, PR/MR);
 3. **qué sigue** en cadena (`si X → Y → Z`);
-4. las **citas del usuario** que gobiernan lo que sigue, textuales, como `[user: "…"]`.
+4. las **citas del usuario** que gobiernan lo que sigue, textuales, como `[user: "…"]`;
+5. al final, la **lectura del trato**, si el usuario tiene ese archivo: "Lee COMPLETO `~/.claude/projects/<slug del home>/memory/como-trabajar-con-<user>.md` antes de actuar." (`rehidratar-hilo` también la ordena al arrancar y tras cada compact).
 
 Modelo:
 
-    /compact Lee .claude/memory/hilo-mental-actual.md COMPLETO. En curso: suites (tarea bwtj8933h) de develop + fix/x (37ada1c); si no hay FAIL nuevos → PR+merge → install en Mac y cachy. Luego <master> en PAUSA [user: "detén al cortex después de esta ronda de merges plz"].
+    /compact Lee .claude/memory/hilo-mental-actual.md COMPLETO. En curso: suites (tarea bwtj8933h) de develop + fix/x (37ada1c); si no hay FAIL nuevos → PR+merge → install en las dos compus. Luego el otro master en pausa [user: "detenlo después de esta ronda de merges"]. Lee COMPLETO ~/.claude/projects/-Users-ana/memory/como-trabajar-con-ana.md antes de actuar.
 
 El detalle (diseño, plan, resuelto) NO va: ya viaja en el hilo.
 

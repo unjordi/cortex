@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # hay pruebas que comparan contra versiones anteriores
 
       - name: Instalar dependencias (jq + shellcheck)
         run: |
@@ -46,64 +48,27 @@ jobs:
           fail=0
           while IFS= read -r f; do
             printf 'shellcheck %s\n' "$f"
-            shellcheck --severity=error "$f" || fail=1
-          # brain/test-brain.sh EXCLUIDO: shellcheck sobre sus ~11.8k líneas usa ~17 GB de RAM y el runner
-          # ubuntu-24.04 (16 GB) hace OOM → "The operation was canceled" (NO es un error de lint; el archivo
-          # pasa limpio con RAM suficiente). Igual se EJECUTA como suite en el paso siguiente (es código de
-          # prueba, no se cablea a ningún evento). TODO (hito repo-público): partir test-brain.sh en módulos y
-          # volver a lintearlo. Mantener esta MISMA exclusión en el loop local de shellcheck.
-          done < <({ find brain -name '*.sh' -type f -not -path 'brain/test-brain.sh'; find . -maxdepth 1 -name '*.sh' -type f; } | sort)
+            # No traen shebang las secciones de la suite, que carga brain/tests/arranque.sh, ni el repo de juguete del rastreo.
+            case "$f" in brain/tests/secciones/*|brain/tests/fixtures/uso/repo/*) s=bash;; *) s="";; esac
+            shellcheck ${s:+-s "$s"} --severity=error "$f" || fail=1
+          done < <({ find brain -name '*.sh' -type f; find . -maxdepth 1 -name '*.sh' -type f; } | sort)
           exit "$fail"
 
-      # Suite versionada del cerebro: gate de delegación, idempotencia, refresh de normas y el guard
-      # (d) de .ps1-ASCII (que usa perl, presente en ubuntu). Corre contra un $HOME falso aislado.
-      - name: test-brain.sh (suite del cerebro)
-        run: bash brain/test-brain.sh
-
-  # Solo a mano (lo lanza cerrar-slice.sh, una vez por integración): si el PR de esta rama toca algo más que .md, trae
-  # su revisión escrita sobre el último commit, y las pruebas agregadas o cambiadas caen contra el código anterior.
-  # develop exige el estado `revision-escrita` del commit, publicado por Actions, y no este job: GitHub no cuenta en un PR las corridas lanzadas a mano.
-  revision-de-pruebas:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    # La batería completa tarda unos 5 minutos en este runner. Contra el código anterior una prueba se puede quedar esperando algo que ahí no existe.
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      pull-requests: read
-      statuses: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    steps:
-      # Va primero: si esta corrida se corta, en el commit no queda el verde de una anterior.
-      - name: Estado revision-escrita, en espera
-        run: |
-          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f context=revision-escrita -f target_url="$CORRIDA" \
-            -f state=pending -f description="Comprobando la revisión escrita y la contraprueba."
-
-      - uses: actions/checkout@v4
+      # Lo que ya pasó en el CI con la misma versión de la prueba y de todo lo que usa no se repite. En main se corren todas. Si la lista de lo
+      # que ya pasó no llega, también. Un caché no se puede cambiar: cada corrida guarda el suyo y toma el más reciente.
+      - name: Traer la lista de lo que ya pasó
+        uses: actions/cache/restore@v4
         with:
-          fetch-depth: 0
+          path: ~/.cache/cortex/verde
+          key: verdes-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: verdes-
 
-      - name: Instalar dependencias (jq)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y jq
+      - name: Pruebas del cerebro
+        run: bash brain/skills/estandar-pruebas/correr-pruebas.sh "$([ "$GITHUB_REF" = refs/heads/main ] && echo --completa || echo --integrar)"
 
-      - name: revision-ci.sh (revisión escrita y contraprueba)
-        id: revision
-        run: bash brain/skills/cerrar-slice/revision-ci.sh
-
-      - name: Estado revision-escrita, con el resultado
-        if: always()
-        env:
-          RESULTADO: ${{ steps.revision.outcome }}
-        run: |
-          case "$RESULTADO" in
-            success) estado=success; dice="Revisión escrita sobre este commit y contraprueba en orden." ;;
-            failure) estado=failure; dice="No pasó. El motivo está en la corrida, en el paso revision-ci.sh." ;;
-            *)       estado=error;   dice="La corrida no llegó a comprobarlo. Lánzala otra vez." ;;
-          esac
-          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f context=revision-escrita -f target_url="$CORRIDA" \
-            -f state="$estado" -f description="$dice"
+      - name: Guardar la lista de lo que ya pasó
+        if: ${{ !cancelled() }}   # también si algo falló: lo demás sí pasó
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/cortex/verde
+          key: verdes-${{ github.run_id }}-${{ github.run_attempt }}

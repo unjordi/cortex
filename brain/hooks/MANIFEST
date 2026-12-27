@@ -5,7 +5,7 @@
 #
 # Formato:  <nombre-sin-.sh>   <tier>   <kind>   [fecha-retiro]   [motivo…]
 #   tier:  global    → solo ~/.claude/hooks (lo instala el bootstrap). Es el ÚNICO tier vivo: el cerebro
-#                      vive SOLO en global por máquina (decisión unjordi 2026-11-01 "solo cerebro global").
+#                      vive SOLO en global por máquina.
 #                      Ya NO hay copias del cerebro por-repo, así que ya NO existen los tiers `both`
 #                      (viajaba por-repo EN GIT + global) ni `repo` (solo por-repo): todo hook/lib/skill
 #                      del cerebro es `global`. Sin copias por-repo, tampoco hay cláusula de dedupe.
@@ -48,6 +48,7 @@ analizar-comando-git     global  lib
 
 proteger-arbol           global  hook
 proteger-fuente-cerebro  global  hook
+leer-antes-de-editar     global  hook
 limite-gasto             global  hook
 rehidratar-hilo          global  hook
 aviso-contexto           global  hook
@@ -92,11 +93,11 @@ recordar-unificar-cerebro retirado hook  2026-09-18 puramente advisory; su regla
 recordar-dashboard       retirado  hook  2026-09-18 puramente advisory; doc=realidad + dashboard ya son norma dura en global-claude-md.md, sin mecanismo por-push
 precompact-volcar-estado retirado  hook  2026-07-04 PreCompact no puede inyectar contexto ni pedir acción; el hilo lo vuelcan el skill checkpoint y rehidratar-hilo
 hud-stale                retirado  hook  2026-09-18 puramente advisory; su regla ya vive en la norma "Tu lista de TODOs es TU HUD" de global-claude-md.md
-secret-scan              retirado  hook  2026-10-19  reemplazado por gitleaks; unjordi autorizo retirar el control
+secret-scan              retirado  hook  2026-10-19  reemplazado por gitleaks
 detectar-secretos        retirado  lib   2026-10-19  lib de secret-scan, retirada junto con el
-proteger-autorizaciones  retirado  hook  2026-10-28  unjordi lo retiró: Claude escribe el grant cuando él se lo pide; el control que queda es la cita en un mensaje humano real (merge-develop-guard)
+proteger-autorizaciones  retirado  hook  2026-10-28  Claude escribe el grant cuando el usuario se lo pide
 git-branch-guard         retirado  hook  2026-10-21  CONSOLIDADO en merge-develop-guard (chequeo de push a base + merge-local que nombra la base; misma lib analizar-comando-git, paridad 0-diffs medida)
-dod-verificar            retirado  hook  2026-11-01  unjordi lo retiró (>230 FP del corpus, 30 FP propios): la norma «Definición de LISTO» se queda como NORMA, su mecanismo es el trato/contrato, no un hook
-merge-develop-guard      retirado  hook  2026-12-23  unjordi lo retiró (50 commits/35 arreglos, corpus de FP creciente, frenó una orden expresa suya): la regla «flujo de git» se queda como NORMA DURA; su mecanismo real = ramas protegidas en el servidor + clasificador auto-mode (PowerScripts #505/#506) + receta cerrar-slice.sh
+dod-verificar            retirado  hook  2026-11-01  retirado por falsos positivos (>230 en el corpus): la norma «Definición de LISTO» se queda como NORMA, su mecanismo es el trato/contrato, no un hook
+merge-develop-guard      retirado  hook  2026-12-23  retirado por falsos positivos: frenaba órdenes expresas del usuario: la regla «flujo de git» se queda como NORMA DURA; su mecanismo real = ramas protegidas en el servidor + clasificador de auto mode + receta cerrar-slice.sh
 juez-comun               retirado  lib   2026-12-23  lib del juez de autorización de merge, huérfana al retirar merge-develop-guard (dod-verificar, su otro usuario, se retiró 2026-11-01)
-limpiar-impl-flotilla    retirado  script 2026-11-01 muere con el cerebro por-repo (unjordi: "solo cerebro global"): barría/sincronizaba las copias por-repo del cerebro en la flotilla; sin copias por-repo no hay nada que barrer (su subcomando limpiar.sh flotilla también se retiró)
+limpiar-impl-flotilla    retirado  script 2026-11-01 muere con el cerebro por-repo: barría/sincronizaba las copias por-repo del cerebro en la flotilla; sin copias por-repo no hay nada que barrer (su subcomando limpiar.sh flotilla también se retiró)

@@ -5,7 +5,7 @@ description: Producir un diagrama/flowchart eligiendo el flujo correcto según s
 
 # Diagramar — el flujo correcto según el DESTINO del diagrama
 
-**draw.io es el estándar de diagramado** (decisión de unjordi, 2026-10-28). Cada destino tiene SU flujo y
+**draw.io es el estándar de diagramado**. Cada destino tiene SU flujo y
 elegir mal cuesta: un `.drawio` o un `.graphml` no se ven al navegar el repo, y un Mermaid no se acomoda a mano.
 **Pregúntate primero: ¿este diagrama es para que un humano lo EDITE / lo use como documento, o para que se VEA
 en el repo?**

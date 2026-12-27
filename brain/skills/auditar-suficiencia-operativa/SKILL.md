@@ -66,7 +66,7 @@ punto de entrada y de ahí lo que haga falta. Para cada tarea: **✅** (lo encue
 > **Qué ES el "punto de entrada" (contra qué caminas).** La firma es la misión/capacidades de Claude aquí:
 > `CLAUDE.md` (thin, TOC) → el **detalle operativo** (router de skills + conocimiento) → la memoria/skill →
 > **realidad (código)**. **Para AUDITAR, lee el entry-point operativo REAL, sea cual sea su nombre** — hoy varía
-> (games-master usa `AGENTS.md` como su "LEE ESTO ANTES DE HACER NADA"); auditar el archivo equivocado te hace
+> (un repo que usa `AGENTS.md` como su "LEE ESTO ANTES DE HACER NADA"); auditar el archivo equivocado te hace
 > caminar en falso (pasó en el propio gold standard). La **CONVENCIÓN destino es `CLAUDE.md`(firma) +
 > `MEMORY.md`(detalle)** — `canonizar-cerebro` (modo consolidar) migra hacia ella; `AGENTS.md` queda reservado para arquitectura
 > real. **Reconocer la realidad al auditar ≠ el destino uniforme al consolidar.**

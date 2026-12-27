@@ -83,7 +83,7 @@ ciegas.** Para el cerebro son:
 > **Cuando el target es el cerebro de un PROYECTO** (no el `cortex` meta), los "zapatos" se traducen:
 > audita contra la **FIRMA** = `CLAUDE.md` (thin, TOC) → el **detalle operativo** → la memoria/skill →
 > **realidad (código)**. **Para AUDITAR, lee el entry-point operativo REAL, sea cual sea su nombre** (hoy varía:
-> `AGENTS.md` en games-master, `MEMORY.md`-índice en cps). La **CONVENCIÓN destino es `CLAUDE.md`+`MEMORY.md`**
+> `AGENTS.md` en unos repos, `MEMORY.md`-índice en otros). La **CONVENCIÓN destino es `CLAUDE.md`+`MEMORY.md`**
 > (`canonizar-cerebro` (modo consolidar) migra hacia ella); `AGENTS.md` queda para **arquitectura real** (p. ej. capas/dominio, verificado vs el `.cs`). La coherencia verifica que **ninguno mienta respecto al código real** y que
 > no se confunda el ROL de cada doc (auditar lee la realidad; consolidar la lleva a la convención).
 

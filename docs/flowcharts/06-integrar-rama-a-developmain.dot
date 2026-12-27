@@ -19,6 +19,7 @@ digraph flujos {
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">💸 delegacion-gate</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">delegar al llegar al 90% de tu ventana 5h → pide tu OK</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🛑 limite-gasto</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">sin ventana 5h Y sin overage (ambos agotados) → freno duro</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧵 forzar-checkpoint</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 80%, 90% y 97% de GOV y, desde el 92%, en cada turno, o al entregar un /compact sin checkpoint reciente; con un loop activo pide checkpoint y seguir (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)</font></td></tr>
+        <tr><td bgcolor="#1b1712"><font color="#f2ede6">📖 leer-antes-de-editar</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">editar como-trabajar-con-&lt;user&gt;.md sin haberlo leído completo desde el último compact → bloquea hasta leerlo (LEER_ANTES_DE_EDITAR; GLOBAL)</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔎 forzar-revision</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">Stop: llega la entrega de un agente o de otra sesión y no se invocó la skill estandar-pruebas → frena el cierre del turno hasta que se invoque (tope de 3 por turno); al llegar se lo avisa a Claude (GLOBAL)</font></td></tr>
         <tr><td colspan="2" bgcolor="#2b2622"><font color="#d97757"><b>🔔 Automático</b></font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">⏳ fondo-por-tiempo</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">comando Bash en primer plano que tarda más de 15 s (CLAUDE_FONDO_MS) → pasa solo al fondo y avisa al terminar (GLOBAL)</font></td></tr>
@@ -62,6 +63,8 @@ digraph flujos {
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔍 zoom-screenshot</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">recorta y amplía regiones de una captura (ffmpeg) para leer texto fino ilegible</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔩 ingenieria-inversa-gui-db-navegador</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">ingeniería inversa de app legacy GUI+BD: driving la UI vía navegador + diff de la BD antes/después = doc con evidencia real</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">📕 markdown-a-pdf</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">convierte .md a PDF pulido y distribuible vía md-to-pdf (npx, sin instalar) con el gotcha de --css y QA visual real</font></td></tr>
+        <tr><td bgcolor="#1b1712"><font color="#f2ede6">📗 md-a-tex-pdf</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">convierte .md a LaTeX (.tex) + PDF de imprenta con pandoc + tectonic: formato en un .sty, diagramas mermaid/dot, recuadros; conserva el .tex</font></td></tr>
+        <tr><td bgcolor="#1b1712"><font color="#f2ede6">🧩 reverse-engineer-anything</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">ingeniería inversa de binarios, apps y bundles con el servidor MCP REA (de morluto/rea, MIT)</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🕹️ control-gui-remota-por-ssh</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">ver/operar una GUI remota por SSH sin VNC/RDP — screenshot/click/teclado DPI-aware; Windows·Linux·Mac completos (multi-monitor + captura por-ventana)</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🔁 mandato-loop</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">el MOLDE para redactar un mandato de `/loop` de épica/lote (cómo se redacta + el bloque text con todas sus secciones)</font></td></tr>
         <tr><td bgcolor="#1b1712"><font color="#f2ede6">🌙 turno-nocturno</font></td><td bgcolor="#1b1712"><font color="#cfc8c0">protocolo del turno de noche: eco del contrato, decide-dentro-de-la-cerca, grants durables a disco</font></td></tr>
@@ -103,7 +106,7 @@ digraph flujos {
 
     // ── la receta del merge ──
     REC [shape=diamond, fillcolor="#2b2622", color="#d97757",
-         label="📦 cerrar-slice.sh — la receta del merge a develop\n¿base = develop, gitleaks limpio, revisión escrita de su último commit (salvo si solo toca .md) y CI en verde?\n(publica la revisión en el PR y corre el pipeline una vez)\n(--auto-merge: entra solo al pasar el CI)"];
+         label="📦 cerrar-slice.sh — la receta del merge a develop\n¿base = develop, gitleaks limpio, cada prueba nueva o cambiada con su renglón de auditoría,\nel código que toca con prueba que lo defienda, y CI en verde?\n(corre el pipeline una vez, después de lo demás)\n(--auto-merge: entra solo al pasar el CI)"];
     REC_D [color="#c0392b", penwidth=2,
            label="🔴 la receta ABORTA y dice qué falta"];
     ARMA [color="#7fb069",

@@ -83,6 +83,11 @@
 - **Al cerrar un turno con trabajo sustantivo, revisa TÚ (sin que nadie te lo recuerde)** (el hook `recordar-cosechar` solo refleja el HUD a la durable, en silencio): ¿aprendiste algo DURABLE que no cosechaste (`cerrar-slice` §5)? ¿el backlog durable (`estado-proyecto.md` fuera del bloque espejo, o `bitacora.md`) refleja lo que avanzaste/decidiste? Si no, ciérralo antes de terminar el turno. Recuerda el ruteo: el TRATO personal (cómo tratar a la PERSONA, no el trabajo) NO va al inbox `aprendizajes.md` ni a un `feedback-*.md` per-repo — va al archivo GLOBAL `como-trabajar-con-<user>.md`.
 - **El ESPEJO del TaskList es SYNC BIDIRECCIONAL** (lib `sincronizar-tasklist.sh`): el bloque `<!-- espejo-tasklist -->` de `estado-proyecto.md` es la serialización DURABLE del HUD que viaja por git. Quién-gana: **durante la sesión manda el TaskList vivo** (el Stop lo refleja al durable, robusto a la rotación de session_id, sin pisar con vacío); **en los bordes (SessionStart / `/to-do`) manda la durable** — el modelo re-siembra el HUD con las tools (`TaskCreate/TaskUpdate`), única vía que refresca el HUD vivo porque el harness NO re-renderiza si un proceso externo escribe los json.
 
+## Lo que el usuario debe leer va en el mensaje final del turno (norma dura)
+- La terminal cambia por un resumen corto el texto que escribes antes de llamar una herramienta; completo solo se ve el último mensaje del turno. Tú no lo notas, porque en tu contexto sí está entero.
+- Respuestas, resultados, avisos y comandos para copiar van en ese último mensaje, después de todas las herramientas (`AskUserQuestion` incluida). Lo dicho antes que siga haciendo falta se repite ahí.
+- Mecanismo: el `/compact` lo cuidan el skill `checkpoint` y los avisos de contexto (se entrega al final); lo demás es disciplina tuya.
+
 ## No re-midas lo del contexto vivo; y cuando SÍ midas, el comando mínimo (norma dura)
 - **No re-medir lo del contexto vivo, y cuando sí mida, el comando mínimo, sin teatro de echos ni subcomandos apilados.**
 - EXCAVA/mide solo cuando la respuesta NO está en tu contexto vivo — post-compact, sesión anterior, estado externo del harness, algo genuinamente desconocido (incluye barrer qué ya existe ANTES de construir: skills, memorias, scripts, código previo, para construir SOBRE ello y no desde cero).
@@ -145,7 +150,7 @@ git push -u origin feat/<tema>       # push SOLO a la ramita (idéntico en ambos
 ## Detección de secretos: gitleaks en CI + local antes de cada push (norma dura)
 - **Todo repo que operemos lleva `gitleaks`**, en dos puntos: (1) en su **CI** — GitLab: el template `Secret-Detection` (`include: template: Jobs/Secret-Detection.gitlab-ci.yml`); GitHub: el binario de gitleaks sobre el rango NUEVO (`--log-opts=<antes>..<sha>` en un push; `origin/develop..HEAD` a mano), nunca toda la historia en cada corrida — y (2) **local ANTES de cada push** (lo corre `cerrar-slice.sh`: `gitleaks git --log-opts=<base>..HEAD`, o equivalente sobre el rango que sube; si encuentra algo, PARA y no pushea).
 - **Las excepciones son EXPLÍCITAS y por-huella, nunca por palabras:** van en `.gitleaksignore` (fingerprint exacto) o `.gitleaks.toml` (`allowlist` con regex/paths acotados) DEL REPO, versionadas y revisables. ❌ marcar "seguro" por una subcadena tipo `PRUEBA`/`dummy` (así se coló un secreto real en el hook casero que gitleaks reemplaza — H6 2026-10-19).
-- **Reemplaza al hook casero `secret-scan`/`detectar-secretos`** (retirado del cerebro el 2026-10-19, con OK explícito de unjordi): un escáner mantenido por la comunidad, con reglas amplias y server-side, en vez de una lib de patrones propia. El cerebro ya NO instala ese hook; el instalador lo DESINSTALA de las máquinas que lo tenían.
+- **Reemplaza al hook casero `secret-scan`/`detectar-secretos`** (retirado del cerebro el 2026-10-19): un escáner mantenido por la comunidad, con reglas amplias y server-side, en vez de una lib de patrones propia. El cerebro ya NO instala ese hook; el instalador lo DESINSTALA de las máquinas que lo tenían.
 
 ## Modelo MINI-DEVELOP (iterar sin fricción — INSTITUCIONAL en repos compartidos)
 - El día a día vive en tu rama personal de integración ("mini-develop"), convención `Develop<Usuario>` (p. ej. `DevelopAna`), sacada de `develop`. Ahí iteras horas/días sin permiso: ramitas → tu mini con `git merge` LOCAL o MR con auto-merge (ninguno pasa por candado).
@@ -158,7 +163,7 @@ git push -u origin feat/<tema>       # push SOLO a la ramita (idéntico en ambos
 ## El cerebro vive SOLO en global por máquina (norma dura)
 - Los guards/hooks/libs/skills del cerebro se instalan UNA vez por máquina (`bootstrap`/`install-brain`, en `~/.claude/`) y aplican a TODA sesión de esa máquina. **NO viajan por-repo:** un repo NO lleva copias de los hooks del cerebro ni su cableado en `.claude/settings.json`.
 - Lo que SÍ vive en el `.claude/` de cada repo es el PROYECTO: su memoria (`MEMORY.md`, `estado-proyecto.md`, `bitacora.md`, hilo), sus skills propias y su identidad (`conocimiento-propio.local.md`). Eso viaja por git; los guards del cerebro, no.
-- Motivo (unjordi 2026-11-01, "solo cerebro global"): todo el equipo tiene cortex instalado; mantener copias del cerebro por-repo solo DRIFTABA. Un clon en una máquina sin cortex simplemente no trae los guards — se instala cortex y listo.
+- Motivo: todo el equipo tiene cortex instalado; mantener copias del cerebro por-repo solo DRIFTABA. Un clon en una máquina sin cortex simplemente no trae los guards — se instala cortex y listo.
 - Drift de la copia GLOBAL: `aviso-drift-cerebro` (SessionStart) avisa —warn-only— cuando `~/.claude/hooks|skills` o el bloque de normas de `~/.claude/CLAUDE.md` quedaron atrás de la fuente única o se editaron en vivo (se perderían en el próximo `install-brain`). Remedio: editar la FUENTE + re-correr `install-brain`.
 
 ### La marca `.claude/repo-compartido` = repo COORDINADO (solo para el merge a develop)

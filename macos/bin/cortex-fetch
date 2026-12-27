@@ -451,7 +451,7 @@ fi
 [[ -n "$PREV_WEEK_RESET" && "$PREV_WEEK_RESET" > "$NOW_ISO" ]] || PREV_WEEK_RESET=""
 [[ -n "$PREV_FIVE_RESET" && "$PREV_FIVE_RESET" > "$NOW_ISO" ]] || PREV_FIVE_RESET=""
 
-# --- DECISIÓN DE ESCRITURA (contrato Jordi 2026-10-21) ------------------------
+# --- DECISIÓN DE ESCRITURA ----------------------------------------------------
 # oauth FRESCO → snapshot oauth (abajo). oauth FALLA + hay lectura oauth previa →
 # PRESERVAR la previa marcada stale (el estimado por costo NUNCA pisa una lectura
 # real). oauth FALLA + sin previa → "no hay dato" con el estado de auth (NO inventa).
@@ -766,11 +766,14 @@ resolve_sync_dir() {
   local v="${CLAUDE_BRAIN_SYNC_DIR:-${SYNC_DIR:-}}"
   [[ -z "$v" ]] && return                         # no configurado -> off
   if [[ "$v" != "auto" ]]; then printf '%s' "$v"; return; fi
-  local d                                          # auto: Google Drive por OS (mac CloudStorage, o clásico)
+  local n d                                         # auto: Google Drive por OS (mac CloudStorage, o clásico)
   for d in "$HOME/Library/CloudStorage/GoogleDrive-"*/"Mi unidad" \
            "$HOME/Library/CloudStorage/GoogleDrive-"*/"My Drive" \
            "$HOME/Google Drive" "$HOME/Mi unidad" "$HOME/GoogleDrive"; do
-    [[ -d "$d" ]] && { printf '%s/cortex-sync' "$d"; return; }
+    [[ -d "$d" ]] || continue
+    # La carpeta que ya comparten tus compus manda, aunque se haya creado con un nombre anterior del widget.
+    for n in cortex-sync claude-brain-sync claude-quota-sync; do [[ -d "$d/$n" ]] && { printf '%s/%s' "$d" "$n"; return; }; done
+    printf '%s/cortex-sync' "$d"; return
   done
 }
 SYNC_DIR_RESOLVED="$(resolve_sync_dir || true)"

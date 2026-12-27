@@ -1,7 +1,8 @@
 # Recorrido completo del widget en un Windows real: instalar, usar un hook, jq que bash no ejecuta, venir de un
 # widget anterior y desinstalar. Usa un perfil falso en C:\cortex-pruebas y al final repone lo que toco del usuario
 # (autoarranque, variables de entorno, acceso directo) y lo compara con la foto del principio.
-# Preparar: C:\cortex-pruebas\ con Cortex.exe (dotnet publish -c Release), bootstrap.ps1 y este archivo.
+# Preparar: C:\cortex-pruebas\ con Cortex.exe (dotnet publish -c Release), bootstrap.ps1 y este archivo, y nada mas: lo que deja una
+# corrida anterior (claude-brain-repo) hace fallar "no clona nada".
 # Correr:   powershell -NoProfile -ExecutionPolicy Bypass -File C:\cortex-pruebas\recorrido.ps1
 # Requiere Git for Windows y Node. Sale 1 si algo no quedo como debe. Al terminar se borra C:\cortex-pruebas.
 $ErrorActionPreference='Continue'; New-Item -ItemType Directory -Force C:\cortex-pruebas\cwd | Out-Null; Set-Location C:\cortex-pruebas\cwd; $ProgressPreference='SilentlyContinue'

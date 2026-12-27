@@ -7,6 +7,15 @@
 # Correr tras clonar:  pwsh -File brain\install-brain.ps1
 $ErrorActionPreference = 'Continue'
 
+# No lleva opciones. Con cualquier argumento explica y sale antes de tocar nada.
+if ($args.Count -gt 0) {
+  Write-Host "install-brain.ps1 - instala o actualiza el cerebro global de cortex en ~\.claude. No lleva opciones."
+  Write-Host "  Las de limpiar un repo estan en el .sh:  bash brain/install-brain.sh --help"
+  if ($args.Count -eq 1 -and $args[0] -in @('-h', '--help', '-help', '-?', '/?')) { exit 0 }
+  Write-Host "ERROR: no entiendo '$args'. No instale nada."
+  exit 2
+}
+
 # -- Dependencia dura: GIT BASH (NO el bash de WSL) --
 # OJO: `Get-Command bash` en una maquina con WSL devuelve C:\Windows\System32\bash.exe (el lanzador
 # de WSL), que NO entiende rutas Windows (C:/... no existe en WSL, seria /mnt/c/...) ni trae las

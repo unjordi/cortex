@@ -268,12 +268,12 @@ export function build(ctx) {
     if (banner)
         box.add_child(banner);
 
-    const cat = C.catalog(ctx.extPath);
+    box.add_child(healthBox(ctx));
+    const cat = C.catalog(ctx);
     if (!cat.ok) {
-        box.add_child(lbl(`No pude leer el catálogo del cerebro: ${cat.error}`, `color: ${F.DANGER}; ${SMALL}`));
+        box.add_child(lbl(cat.error, `color: ${ctx.state.brain ? F.DANGER : "inherit"}; ${SMALL}`));
         return box;
     }
-    box.add_child(healthBox(ctx));
 
     const openRef = {cur: null};
     cat.tiers.forEach((t, i) => box.add_child(tierBox(ctx, cat, t, i, openRef)));

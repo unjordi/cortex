@@ -106,7 +106,8 @@ internal static class Instalador
             run.DeleteValue(n, false);
             Borrar(Path.Combine(Local, "Programs", n));
         }
-        foreach (string c in new[] { "claude-quota", "claude-brain" }) Borrar(Path.Combine(Local, c));
+        string[] datos = [Path.Combine(Local, "claude-brain"), Path.Combine(Local, "claude-quota")];
+        if (ConfigHeredada.Heredar(Path.Combine(Local, "cortex"), datos)) foreach (string d in datos) Borrar(d);
         static void Borrar(string d) { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { } }
     }
 

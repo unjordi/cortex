@@ -52,11 +52,8 @@ En Wayland Claude no puede mirar la pantalla ⇒ cada fase queda **verificada t�
 errores en `journalctl --user`, datos correctos) y el **QA visual lo da Carlos** antes del PR.
 
 ## Catálogo del árbol (doc = realidad)
-La pestaña Cerebro necesita el `brainTiers` + la lógica de estado que casa NOMBRES. Hoy el catálogo vive en 5
-lugares (README, MEMORY.md, macOS, Linux, Windows — ver `.claude/memory/arbol-cerebro-sync.md`).
-**Decisión F4: GNOME no es una 6.ª copia.** `src/gnome-extension/lib/catalogo-cerebro.js` LEE el `brainTiers`
-(y los conjuntos de hooks/normas) del `main.qml` del plasmoide, que `install.sh` copia a la extensión como
-`plasmoid-main.qml`. `verificar-arbol-sync.sh` (check 5) pone rojo el repo si el parser deja de entender el QML.
+GNOME no lleva catálogo propio: `brain-scan.sh` le entrega el de `~/.claude/catalogo-cerebro.json` y `lib/catalogo-cerebro.js` lo
+interpreta, igual que KDE. Ver `.claude/memory/arbol-cerebro-sync.md`.
 
 ## F4 — Cerebro: diferencias con el plasmoide
 - **Update ⬆:** re-corre `install.sh --gnome --no-reload-shell` desde el clon (mismo fetch + `checkout -B main

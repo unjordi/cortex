@@ -82,7 +82,7 @@ acg_segmentos_ejecutables() {   # $1=cmd → texto con heredocs resueltos + comi
   # zsh/dash/ksh, con ruta o env delante) con `-c` en CUALQUIER bundle de flags que termine en c (`-lc`,`-ec`,
   # `-l -c`…). R4 #1 (auditoría 2026-10-23): antes solo casaba el token EXACTO `-c` → `bash -lc 'git push …'`,
   # `sh -lc …`, `bash -ec …`, `env bash -lc …` EVADÍAN. Anclar a un SHELL (no un `grep -c` cualquiera) evita el
-  # FP de un `-c` de conteo. R5-3 (auditoría 2026-10-23, claudio): el flag-skip `([[:space:]]+-[A-Za-z]+)*` solo
+  # FP de un `-c` de conteo. R5-3 (auditoría 2026-10-23): el flag-skip `([[:space:]]+-[A-Za-z]+)*` solo
   # casaba bundles de flags CORTOS → `bash --noprofile -c`, `--norc`, `-o pipefail -c`, `-O extglob -c`, `-c --`
   # EVADÍAN. Ahora el flag-skip reconoce: value-eaters cortos `-o/-O VALUE`, value-eaters largos
   # `--rcfile/--init-file VALUE`, flags largos `--xxx`, bundles cortos `-xxx`, y un `--` opcional TRAS el `-c`
@@ -236,7 +236,7 @@ acg_target_dir() {   # $1=cmd  $2=payload_cwd → imprime el dir objetivo
   # dir inexistente que daría DIR-IRRESOLUBLE y frenaría en falso. FP real (corpus 2026-10-08, axon #442): un
   # `-C $M` de un comando LATERAL del compound —`gh pr merge … --repo org/x … ; git -C $M pull`— contaminaba el
   # dir del merge, aunque el merge trae --repo LITERAL. (El SCOPING no se afloja: un comando SIN --repo literal
-  # cuyo cwd es opaco por un `cd $X &&` lo detecta acg_dir_opaco y GATEA — ver merge-develop-guard PASO 3b.)
+  # cuyo cwd es opaco por un `cd $X &&` lo detecta acg_dir_opaco.)
   case "$d" in *'$'*|*'`'*) d="" ;; esac
   # `-C .` / `-C ./` = "el directorio ACTUAL" (equivale a sin -C) → NO es un dir distinto: se cae a la
   # precedencia del cwd real (cd previo > payload_cwd > PROJECT_DIR), que es lo que el shell usaría. Sin esto,
@@ -330,10 +330,8 @@ acg_clon_local_de_slug() {   # $1=slug  $2=dir-pista → toplevel del clon | vac
 }
 
 # ¿el comando EJECUTA una integración REAL de MR/PR (server-side), no ayuda/inspección? Reconoce el
-# subcomando REAL `glab mr (merge|accept)` / `gh pr merge`. Antídoto a H3: el viejo escape de
-# merge-develop-guard casaba `status|list|view` como TOKEN SUELTO en CUALQUIER parte del comando,
-# así que `glab mr merge 5 --yes && git status` evadía el gate (el `status` del OTRO comando encadenado
-# disparaba el escape). Aquí solo `--help`/`-h`/`--dry-run` (inspección genuina) NO cuentan como merge;
+# subcomando REAL `glab mr (merge|accept)` / `gh pr merge`. Aunque venga
+# encadenado con otro (`glab mr merge 5 --yes && git status`). Solo `--help`/`-h`/`--dry-run` (inspección genuina) NO cuentan como merge;
 # `glab mr list|view`/`gh pr view` tampoco disparan porque no matchean merge|accept. Sobre cmd sin
 # comillas ni --repo (H11/H13). Un `git merge` LOCAL no matchea → sigue libre.
 acg_es_merge_mr() {

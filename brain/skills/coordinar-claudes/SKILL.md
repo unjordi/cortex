@@ -50,7 +50,7 @@ $S/despertar-master.sh --cerrar <nombre>              # cierra su proceso claude
   screen -S <nombre> -p 0 -X stuff "$MSG"; sleep 1; screen -S <nombre> -p 0 -X stuff $'\r'
   grep -c '<frase única del mensaje>' <transcript>     # confirma que llegó
   ```
-  Los comandos de barra (`/compact`, `/remote-control`) solo se envían así, y solo con el master ocioso.
+  Los comandos de barra (`/compact`, `/remote-control`) solo se envían así, y solo con el master ocioso. Un `/compact` con instrucciones largas se teclea en trozos de 200 caracteres (`for ((i=0;i<${#MSG};i+=200)); do screen -S <nombre> -p 0 -X stuff "${MSG:i:200}"; sleep 0.2; done`, con `LC_ALL` en UTF-8) y al final `stuff $'\r'`: de un golpe, o con `readbuf` y `paste`, la TUI lo toma como texto pegado y lo manda como mensaje, sin compactar.
 - **Confirma SIEMPRE la llegada** con el `grep -c` en su transcript. Sin eso, el mensaje no llegó.
 - **Si ninguno de los dos canales entrega** (visto el 2026-10-19: la TUI dejó de aceptar `stuff`/`paste` de screen y el texto no aparecía ni en pantalla ni en el transcript): `despertar-master.sh --cerrar <nombre>` y luego `despertar-master.sh <nombre> --mensaje <archivo>`. El mensaje entra como prompt inicial del resume, sin teclear en la TUI. Solo con el master ocioso: cerrarlo corta lo que esté haciendo.
 - **Encarga la cola completa,** no solo lo nuevo.
@@ -60,10 +60,10 @@ $S/despertar-master.sh --cerrar <nombre>              # cierra su proceso claude
 - **Barre también sus buzones en las otras máquinas:** lo que está sin commitear no viaja por git.
 
 ## 3. Vigilar — el TRANSCRIPT y el MENSAJE del master, no un vigilante
-> Decisión de unjordi 2026-10-21 [user: "no tardan nada en compactar. no dejes vigilantes para eso!"; "qué carajos mide el vigilante? no tiene sentido."]. Medido: el vigilante (a) NO veía commits hechos en un **worktree** (miraba el toplevel equivocado), (b) avisaba commits ya revisados minutos después, y (c) duplicaba lo que el master ya manda por `SendMessage`.
+> Compactar tarda poco y no necesita vigilante. Medido: el vigilante (a) NO veía commits hechos en un **worktree** (miraba el toplevel equivocado), (b) avisaba commits ya revisados minutos después, y (c) duplicaba lo que el master ya manda por `SendMessage`.
 
 - **La señal PRINCIPAL es el TRANSCRIPT del master** (`~/.claude/projects/*/<sid>*.jsonl`): el timestamp de la ÚLTIMA línea dice si avanza o se colgó, y el último texto de rol `assistant` dice en qué va. La segunda señal es **lo que REPORTA por mensaje** (`SendMessage` / su buzón `feedbackUsuarios`). El `screen -S <nombre> -p 0 -X hardcopy` queda como COMPLEMENTO: puede salir EN BLANCO (medido 2026-10-22 bajo `--remote-control`), así que no es la señal en que te apoyas. NO armes un Monitor ni un loop de espera para commits o fin de turno — un master que coordina sabe reportar; si no reporta, lees su transcript.
-- **Tras mandarle `/compact`:** un timer SIMPLE (~2 min, `sleep 120` con `run_in_background`) te despierta a MIRAR su pantalla y decirle que siga. No un vigilante (compactar no tarda nada) [user: "pon un vil timer que te despierte en 2 minutos o algo así cuando lo mandes a compactar!"].
+- **Tras mandarle `/compact`:** un timer SIMPLE (~2 min, `sleep 120` con `run_in_background`) te despierta a MIRAR su pantalla y decirle que siga. No un vigilante (compactar no tarda nada).
 - **Sus diálogos de permiso los apruebas TÚ por su screen** (entrar a su worktree, operar en su repo/rama, lo que el harness pregunte de más) — no le preguntas al usuario si les das permiso de trabajar.
 
 ## 4. Destrabar
@@ -94,7 +94,7 @@ date -u -r "$H" '+%FT%TZ hilo escrito'
 Si falta cualquiera de los dos (la lista termina en `compactó`, o el hilo es anterior al checkpoint), no se compacta: se le pide el checkpoint con el skill y se vuelve a comprobar.
 
 ## 5. Verificar
-- **ALTO.** Lo que te acaban de entregar NO está revisado, por más que traiga pruebas en verde, un comando para reproducirlo o la palabra "verificado". Invoca AHORA el skill estandar-pruebas (herramienta Skill, no de memoria) y sigue, paso por paso y en su orden: §6 "Cómo se revisa una entrega", completa; §5 "Auditar las pruebas, una por una", cada prueba de la entrega, aserto por aserto. La revisión existe cuando queda ESCRITA junto al ítem que cierra, como pide §6. Sin ese texto no hay revisión, y no se integra ni se le cuenta nada al usuario. Ver caer sus pruebas contra el código anterior es un paso de §5, no la revisión.
+- **ALTO.** Lo que te acaban de entregar NO está revisado, por más que traiga pruebas en verde, un comando para reproducirlo o la palabra "verificado". Invoca AHORA el skill estandar-pruebas (herramienta Skill, no de memoria) y sigue, paso por paso y en su orden: §6 "Revisión semántica de CADA ítem", completa; §5 "Auditar las pruebas, una por una", cada prueba de la entrega, aserto por aserto. El resultado se anota junto al ítem que cierra, como pide §6. Mientras no esté, no se integra ni se le cuenta nada al usuario. Ver caer sus pruebas contra el código anterior es un paso de §5, no la revisión.
 - **El avance se mide por commits en su repo**, no por lo que reporta.
 - **Hazle preguntas precisas sobre lo que no cuadra.** Por ejemplo: "¿tus pruebas prueban el caso de uso o el texto?".
 - **Antes de pedir el OK de merge, pruébalo en uso real:** instala local sin commitear y ejerce sus casos en un sandbox. Las señales que dependen del foro (un PR mergeado) se prueban en un clon real desechable.

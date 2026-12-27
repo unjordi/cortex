@@ -18,6 +18,9 @@ entrada de aquí en vez de escribirla a mano.
 - **`pre-tool-use-agente.json`:** el lanzamiento de un agente (`Agent`, `general-purpose`) sin modelo en la llamada, en una sesión de
   Haiku. Se capturó con un hook que guarda su stdin y responde `permissionDecision: deny`: el agente nunca corre. El modelo que
   hereda viene en `model`, fuera de `tool_input`.
+- **`pre-tool-use-edicion.json` y `pre-tool-use-edicion-agente.json`:** el `Edit` de la sesión y el de un agente que ella lanzó, con un hook que
+  guarda su stdin. El del agente trae `agent_id` y `agent_type`; su `transcript_path` es el de la sesión, y su registro propio está en
+  `<sesión sin .jsonl>/subagents/agent-<agent_id>.jsonl`.
 - **El fin de un agente** (`PostToolUse`) no se capturó, porque cuesta. Las pruebas ponen sobre `post-tool-use.json` el `tool_name` y el
   `tool_input` del lanzamiento.
 - **Al subir de versión de Claude Code:** vuelve a capturar y compara los campos; si cambiaron, actualiza estos archivos.

@@ -76,7 +76,7 @@ internal sealed class Updater
         if (LocalShort == "?") return;   // sin version.json (build viejo) → no molesta
         if (_lastCheck is DateTime lc && (DateTime.UtcNow - lc).TotalSeconds < 900) return;
         _lastCheck = DateTime.UtcNow;
-        PublishRoster();   // en el MISMO ciclo de chequeo de versión (Opción A / Jordi)
+        PublishRoster();   // en el MISMO ciclo de chequeo de versión
         _ = Task.Run(async () =>
         {
             bool before = UpdateAvailable;

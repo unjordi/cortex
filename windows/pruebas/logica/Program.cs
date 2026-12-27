@@ -59,6 +59,20 @@ try { lista = string.Join(",", Transcripts.De(P("proy")).Select(f => Path.GetFil
 catch (Exception e) { lista = e.GetType().Name; }
 Es("transcripts con carpetas enlazadas y negadas", lista, "a.jsonl,b.jsonl");
 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(P("proy", "negada"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+// Quien usaba el widget con sus nombres anteriores conserva lo que configuró; lo que ya tiene en el nuevo manda, y los cachés no pasan
+void Pon(string archivo, string texto) { Directory.CreateDirectory(Path.GetDirectoryName(archivo)!); File.WriteAllText(archivo, texto); }
+Pon(P("brain", "machine-id"), "esta"); Pon(P("brain", "sync-dir"), "auto"); Pon(P("brain", "account"), "vieja"); Pon(P("brain", "state.json"), "{}");
+Pon(P("quota", "machine-id"), "mas-vieja"); Pon(P("nuevo", "account"), "ana");
+bool paso = ConfigHeredada.Heredar(P("nuevo"), P("brain"), P("quota"), P("no-existe"));
+Es("lo configurado pasa al nombre nuevo", paso + " " + string.Join(" ", Directory.GetFiles(P("nuevo")).Order().Select(f => Path.GetFileName(f) + "=" + File.ReadAllText(f))), "True account=ana machine-id=esta sync-dir=auto");
+Pon(P("ocupado"), "un archivo donde iría la carpeta");
+Es("si no se pudo copiar, lo dice y el original sigue", ConfigHeredada.Heredar(P("ocupado"), P("brain")) + " " + File.ReadAllText(P("brain", "machine-id")), "False esta");
+
+// La carpeta que ya comparten sus compus manda aunque tenga un nombre anterior; en un Drive sin ninguna, la de ahora
+string Comparte(string drive) => Path.GetFileName(ConfigHeredada.CarpetaCompartida(P(drive)));
+Directory.CreateDirectory(P("drive", "claude-brain-sync")); Directory.CreateDirectory(P("vacio")); string conLaDeAntes = Comparte("drive");
+Directory.CreateDirectory(P("drive", "cortex-sync"));
+Es("carpeta compartida", $"{conLaDeAntes} {Comparte("drive")} {Comparte("vacio")}", "claude-brain-sync cortex-sync cortex-sync");
 Directory.Delete(raiz, true);
 
 // Una persona entra con otra cuenta y la primera consulta falla: los números siguen a nombre de la anterior
@@ -144,6 +158,23 @@ else
     Es("actualizar: cambia el exe, cierra SOLO este widget y abre el nuevo", Pulsa("bueno"), "2 cierra Cortex.exe True|abre");
     Es("descarga incompleta: el widget sigue como estaba", Pulsa("cortado"), "1");
     http.Stop();
+}
+// Pestaña Cerebro: el catálogo instalado en la máquina manda, y sus textos llevan la configuración vigente
+{
+    string casa = P("casa-cerebro"), claude = Path.Combine(casa, ".claude"), paquete = P("paquete-cerebro"), cat = Path.Combine(claude, "catalogo-cerebro.json");
+    Directory.CreateDirectory(Path.Combine(claude, "hooks")); Directory.CreateDirectory(Path.Combine(claude, "skills", "una")); Directory.CreateDirectory(Path.Combine(paquete, "brain"));
+    string Cat(string hook) => """{"niveles":[{"tipo":"hook","emoji":"🔒","title":"Hooks","color":"#cf5a49","subtitle":"s","items":[{"emoji":"a","name":"HOOK","desc":"al {AVISO:80}% y {OTRO:90}%","event":"Stop","detail":"d"}]},{"tipo":"skill","emoji":"b","title":"Skills","color":"#3aa76d","subtitle":"s","items":[{"emoji":"a","name":"una","desc":"x","event":"e","detail":"d"},{"emoji":"a","name":"retirada","desc":"x","event":"e","detail":"d"}]},{"tipo":"agente","emoji":"b","title":"Agentes","color":"#9d7bd8","subtitle":"s","items":[]}]}""".Replace("HOOK", hook);
+    File.WriteAllText(Path.Combine(paquete, "brain", "catalogo.json"), Cat("del-paquete")); File.WriteAllText(cat, Cat("freno"));
+    File.WriteAllText(Path.Combine(claude, "hooks", "freno.sh"), ""); File.WriteAllText(Path.Combine(claude, "skills", "una", "SKILL.md"), "x");
+    File.WriteAllText(Path.Combine(claude, "settings.json"), """{"env":{"AVISO":"70"},"hooks":{"Stop":[{"hooks":[{"command":"bash ~/.claude/hooks/freno.sh"},{"command":"bash ~/.claude/hooks/mio.sh"}]}]}}""");
+    string Ve() { var b = BrainInspector.Inspect(casa, paquete); return string.Join(" ", b.Tiers.SelectMany(t => b.Live(t).Select(i => $"{i.Name}:{b.StatusOf(i.Name, t.Tipo)}"))) + $" faltan={b.Missing} otros={string.Join(",", b.Extras)}"; }
+    Es("cerebro: lo instalado sale activo; la skill retirada no se muestra; el hook ajeno va aparte", Ve(), "freno:Installed una:Installed faltan=0 otros=mio");
+    Es("cerebro: el texto lleva el valor configurado, y el de fábrica si no hay", BrainInspector.Inspect(casa, paquete).Tiers[0].Items[0].Desc, "al 70% y 90%");
+    string ajustes = Path.Combine(claude, "settings.json"), eran = File.ReadAllText(ajustes); File.WriteAllText(ajustes, "{\"env\":{\"AVISO\":\"70\"}}");
+    Es("cerebro: un hook que está pero nadie llama no sale activo, y cuenta como faltante", Ve(), "freno:PresentNotWired una:Installed faltan=1 otros="); File.WriteAllText(ajustes, eran);
+    File.Delete(Path.Combine(claude, "hooks", "freno.sh")); Es("cerebro: un hook esperado que no está cuenta como faltante", Ve(), "freno:Absent una:Installed faltan=1 otros=mio");
+    File.WriteAllText(cat, "{"); Es("cerebro: con el catálogo ilegible usa el que trae el widget", Ve(), "del-paquete:Absent una:Installed faltan=1 otros=freno,mio");
+    File.Delete(cat); File.Delete(Path.Combine(paquete, "brain", "catalogo.json")); Es("cerebro: sin catálogo dice que falta, no que está completo", Ve(), " faltan=1 otros=freno,mio");
 }
 Directory.Delete(raiz, true);
 

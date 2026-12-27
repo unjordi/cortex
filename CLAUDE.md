@@ -47,7 +47,7 @@ Lo que necesitas saber para trabajar aquí:
 📁 .claude/feedbackUsuarios/ ─ buzón de reportes de los claudes (`AAAA-MM-DD-<slug>.md`) — 📬 REVISA si tiene archivos nuevos en cada session start
 📁 brain/ ─ el PRODUCTO que viaja a los clones (hooks · skills · scripts · test-brain.sh) — 🛑 NO mutar desde una pasada de cerebro
 📁 docs/ ─ flowcharts + checks (verificar-arbol-sync.sh · gen-leyenda-arbol.sh) · investigaciones · …
-📁 src/ · macos/ · windows/ ─ los 3 widgets de cuota (los brainTiers espejan el árbol del README)
+📁 src/ · macos/ · windows/ ─ los 3 widgets de cuota (la pestaña Cerebro lee brain/catalogo.json)
 📁 src/term-broker/ ─ broker de terminal (OPT-IN, Linux): 5 `.ts` VENDORIZADOS de axon + sus 2 probes
    └─ 🛑 copia byte-a-byte: NO se editan aquí — se cambian en axon y se re-vendorizan → `PROCEDENCIA.md`
    └─ 🛑 `SHA256SUMS` es el anti-drift que SÍ corre (lo verifica `probe-instalador.sh`)
@@ -60,7 +60,7 @@ Lo que necesitas saber para trabajar aquí:
 - 🧬 **Dualidad `.claude/` vs `brain/`.** `.claude/` es el cerebro operativo de ESTE repo; `brain/` es el producto que viaja a los clones. Consolidar/positivar/desinflar/reestructurar toca SOLO `.claude/` + la raíz (`CLAUDE.md`, `README.md`, `docs/`). 🛑 Leer `brain/` es lícito; **mutarlo desde una pasada de cerebro NO** — un cambio ahí viaja a todas las máquinas. Detalle → `MEMORY.md`.
 - 🌿 **Flujo de git.** Nunca `git push` a `develop`/`main`; ramita → MR → develop con `--squash`; `main` es **release-only** (promoción deliberada, con OK súper-explícito). La regla es NORMA DURA; la respaldan las ramas protegidas del servidor + el clasificador de auto mode (lee la marca `.claude/repo-compartido` + los grants) + la receta `cerrar-slice.sh`.
 - 🔒 **Integridad de los guardarraíles.** No aflojes tus propios candados de supervisión para desatorarte; los cambios permitidos son de **PRECISIÓN**, con OK explícito para ESE control. Detalle → `MEMORY.md`.
-- 🪞 **Doc = realidad.** Cambió algo → su doc en la MISMA tanda. El árbol vive en varios catálogos (README fuente ↔ `MEMORY.md` ↔ 3 brainTiers de los widgets) + `verificar-arbol-sync.sh`; sincronízalos juntos.
+- 🪞 **Doc = realidad.** Cambió algo → su doc en la MISMA tanda. El árbol del cerebro está en `brain/catalogo.json` (lo que muestran los widgets), el README y `MEMORY.md`; van juntos.
 
 ---
 

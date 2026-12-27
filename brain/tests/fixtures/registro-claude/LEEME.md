@@ -12,4 +12,8 @@ campos y su orden, y cambia todo texto que no esté en su lista de campos inofen
 - **`ficha-general-purpose`, `ficha-web-fetch`:** `<registro sin .jsonl>/subagents/agent-<id>.meta.json`, de donde sale su tipo.
 - **`skill-estandar`:** la invocación de la skill `estandar-pruebas`. **`compactacion`:** el resumen que abre la conversación compactada.
 
+- **`leido-completo`, `leido-tramo`, `edicion-propia`, `archivo-creado`:** lo que dejan `Read` entero, `Read` con `offset` y `limit`, `Edit` y
+  `Write` de un archivo nuevo, en una sesión de Haiku con un archivo de 50 renglones. `numLines` y `totalLines` cuentan uno más cuando el
+  archivo acaba en salto de línea. **`lectura-que-no-cupo`:** un `Read` rechazado por tamaño (de la 2.1.311).
+
 Los eventos con los que Claude Code llama a los hooks están en `../eventos-claude/`.

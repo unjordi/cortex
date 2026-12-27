@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .appendingPathComponent(".local/bin/cortex-fetch").path
 
     // Comparar la cuenta ACTIVA (~/.claude.json) contra la del snapshot cada 30s (no en cada tick de
-    // 10s — unjordi: "no hace falta que sea tan ansioso"): un cambio de cuenta no es ni "stale" ni
+    // 10s: más seguido no hace falta): un cambio de cuenta no es ni "stale" ni
     // "reset pasado", así que sin esto el widget mostraba la cuota de la cuenta anterior hasta 5.5 min.
     private let accountCheckInterval: Double = 30
     private var lastAccountCheck = Date.distantPast

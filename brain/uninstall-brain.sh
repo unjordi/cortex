@@ -4,13 +4,8 @@
 # (si algo ya no está, lo salta sin quejarse).
 #
 # Quita GLOBAL (de ~/.claude):
-#   (a) los HOOKS de tier global que copió el instalador → merge-develop-guard
-#       (consolida los antiguos merge-squash-guard + confirmar-merge-develop + git-branch-guard, ahora lápidas),
-#       proteger-arbol,
-#       limite-gasto, rehidratar-hilo, delegacion-gate/registrar, libs (delegacion-comun,
-#       analizar-comando-git, detectar-secretos), limpiar-worktrees (script) + ~/.claude/agentes-costo.json.
-#       La lista EXACTA se deriva de brain/hooks/MANIFEST (misma fuente que install-brain), e INCLUYE
-#       tier `retirado` (lápidas, p. ej. rama-vieja): un uninstall COMPLETO también las limpia de
+#   (a) los HOOKS, libs y scripts que copió el instalador + ~/.claude/agentes-costo.json. La lista se deriva de
+#       brain/hooks/MANIFEST (misma fuente que install-brain) e INCLUYE el tier `retirado`: también limpia
 #       máquinas viejas, sin depender de que antes haya corrido un install-brain que las podara.
 #   (b) DES-CABLEA de ~/.claude/settings.json SOLO las entradas que apuntan a esos hooks (deja
 #       intactas las demás — usa jq); poda los arrays de evento que queden vacíos.
@@ -85,7 +80,7 @@ fi
 for h in $GLOBAL_HOOKS; do
   [ -e "$HOOKS_DIR/$h" ] && _run rm -f "$HOOKS_DIR/$h"
 done
-for f in agentes-costo.json .brain-version; do
+for f in agentes-costo.json .brain-version .brain-instalado catalogo-cerebro.json .permisos-locales-aplicados.json; do
   [ -e "$CLAUDE_DIR/$f" ] && _run rm -f "$CLAUDE_DIR/$f"
 done
 echo "ok: hooks globales + lib + config de costo ${_dmark}eliminados de $HOOKS_DIR"

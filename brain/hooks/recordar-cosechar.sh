@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # recordar-cosechar.sh — Stop hook (tier BOTH). ESPEJO automático, silencioso e idempotente del TaskList
 # vivo → el bloque `<!-- espejo-tasklist -->` DENTRO de .claude/memory/estado-proyecto.md, para que el
-# backlog durable (que viaja por git y ven los otros claudios/colegas) refleje la vista de tareas sin
+# backlog durable (que viaja por git y ven las otras sesiones y colegas) refleje la vista de tareas sin
 # fricción del modelo. Determinista, SIN LLM. Solo toca ESE bloque; jamás la prosa curada. Solo si
 # estado-proyecto.md YA existe (no lo crea). NUNCA bloquea.
 #

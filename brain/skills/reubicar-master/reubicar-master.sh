@@ -594,7 +594,7 @@ fi
 NOMBRE_FINAL="${MASTER_NAME_NUEVO:-$MASTER_NAME}"
 # El hook exportar-sesion-master.sh decide si una sesión es master leyendo el customTitle del transcript
 # y EXIGE `-master` en el nombre. Un nombre final que no case APAGA el auto-export del master.
-# Mismo patrón que el hook: `<x>-master` o `<x>-master-<sufijo alfanumérico>` (claudio-master-3000).
+# Mismo patrón que el hook: `<x>-master` o `<x>-master-<sufijo alfanumérico>` (app-master-3000).
 _es_nombre_master(){ case "$1" in *-master) return 0 ;; *-master-*) case "${1##*-master-}" in ''|*[!A-Za-z0-9]*) return 1 ;; esac ;; *) return 1 ;; esac; }
 _es_nombre_master "$NOMBRE_FINAL" \
   || _abort "PREFLIGHT: el nombre final '$NOMBRE_FINAL' NO es '<x>-master' ni '<x>-master-<sufijo alfanumérico>'." \
