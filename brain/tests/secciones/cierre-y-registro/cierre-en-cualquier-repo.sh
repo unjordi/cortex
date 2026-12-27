@@ -12,10 +12,12 @@ ln_audita() { (cd "$LN/repo"; mkdir -p docs; . .claude/estandar-pruebas-adaptado
 ln_cierra() { ( cd "$LN/repo"; PATH="$LN/bin:$PATH" bash "$LN/skills/cerrar-slice/cerrar-slice.sh" --id 1 --forge gh --branch "$(git rev-parse --abbrev-ref HEAD)" --dry-run --message x > ../log 2>&1 ) && printf 'entra ' || printf 'no '; sed -n '/^FRENO/,$s/^  · \([^ ]*\).*/\1/p' "$LN/log" | tr '\n' ' '; }     # si entra, y qué lo frena
 ln_git init -b develop; ln_git config user.email t@t; ln_git config user.name t; for _t in a b c; do ln_pon tests/$_t.sh 60; done
 
-# Sin adaptador nadie sabe qué pruebas hay: si el PR trae una, se detiene y dice cómo ponerlo; si no trae, no estorba.
-ln_git checkout -b feat/codigo; ln_pon lib.sh; o1="$(ln_cierra)"; ln_git checkout -b feat/sinadap develop; ln_pon tests/d.sh; o2="$(ln_cierra)"
-{ [ "$o1" = "entra " ] && [ "$o2" = "no " ] && grep -q "cp .*/adaptador-dotnet.sh .claude/estandar-pruebas-adaptador.sh" "$LN/log" && [ -f "$(sed -n 's/.*: cp \(.*adaptador-dotnet.sh\) .*/\1/p' "$LN/log")" ]; } \
-  && ok "ln: repo sin adaptador → un PR con pruebas se detiene y dice cómo ponerlo; uno sin pruebas entra" || bad "ln: sin adaptador dejó pasar pruebas, no dijo cómo ponerlo o frenó código; got: $o1/ $o2/ $(tail -2 "$LN/log")"
+# Sin adaptador nadie sabe qué pruebas hay ni qué defienden: si el PR trae código o una prueba, se detiene y dice cómo ponerlo; con documentación o
+# algo sin nada que ejecutar, no estorba. Tampoco con código escrito antes del corte.
+ln_git checkout -b feat/codigo; ln_pon lib.sh; o1="$(ln_cierra)$(sed -n 's/^  · código: //p' "$LN/log")"; ln_git checkout -b feat/guia develop; ln_pon guia.md; ln_pon icono.svg; trae() { git -C "$LN/repo" diff --name-only develop | tr '\n' ' '; }; o1="$o1|$(ln_cierra)$(trae)"
+ln_corte "$(( $(date +%s) - 10 * 86400 ))"; ln_git checkout -b feat/de-antes develop; ln_pon vieja.sh 20; o1="$o1|$(ln_cierra)$(trae)"; ln_corte ''; ln_git checkout -b feat/sinadap develop; ln_pon tests/d.sh; o2="$(ln_cierra)"
+{ [ "$o1" = "no lib.sh|entra guia.md icono.svg |entra vieja.sh " ] && [ "$o2" = "no " ] && grep -q "cp .*/adaptador-dotnet.sh .claude/estandar-pruebas-adaptador.sh" "$LN/log" && [ -f "$(sed -n 's/.*: cp \(.*adaptador-dotnet.sh\) .*/\1/p' "$LN/log")" ]; } \
+  && ok "ln: repo sin adaptador → un PR con código o con pruebas se detiene y dice cómo ponerlo; la documentación y lo de antes del corte entran" || bad "ln: sin adaptador dejó pasar código o pruebas, no dijo cómo ponerlo o frenó lo que no debía; got: $o1/ $o2/ $(tail -2 "$LN/log")"
 
 # En ese mismo repo, un PR que cambia una prueba vieja y borra otra: tampoco entra, y dice cuáles tocó.
 ln_git checkout -b feat/cambia-sinadap develop; ln_git rm tests/b.sh; ln_pon tests/a.sh; echo '# más' >> "$LN/repo/tests/a.sh"; ln_git commit -am mas
