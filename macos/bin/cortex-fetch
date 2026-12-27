@@ -151,7 +151,7 @@ transcript_stats() {
           ismsg=(line ~ /"type":"(assistant|user)"/)
           if (ismsg) msg++
           haveTs=0
-          if (match(line, /"timestamp":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}/)) {
+          if (match(line, /"timestamp":"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]/)) {   # sin {n}: el mawk de Debian/Ubuntu no lo entiende
             tss=substr(line,RSTART+13,13); utcd=substr(tss,1,10); utch=substr(tss,12,2); haveTs=1
           }
           if (haveTs) AH[utch]++
@@ -451,7 +451,7 @@ fi
 [[ -n "$PREV_WEEK_RESET" && "$PREV_WEEK_RESET" > "$NOW_ISO" ]] || PREV_WEEK_RESET=""
 [[ -n "$PREV_FIVE_RESET" && "$PREV_FIVE_RESET" > "$NOW_ISO" ]] || PREV_FIVE_RESET=""
 
-# --- DECISIÓN DE ESCRITURA (contrato Jordi 2026-10-21) ------------------------
+# --- DECISIÓN DE ESCRITURA ----------------------------------------------------
 # oauth FRESCO → snapshot oauth (abajo). oauth FALLA + hay lectura oauth previa →
 # PRESERVAR la previa marcada stale (el estimado por costo NUNCA pisa una lectura
 # real). oauth FALLA + sin previa → "no hay dato" con el estado de auth (NO inventa).
@@ -501,6 +501,7 @@ jq -n \
   | (if ($usage != null and $usage.seven_day.resets_at != null) then ($usage.seven_day.resets_at | isoz)
      elif $prev_week_reset != "" then $prev_week_reset
      else $next_monday end) as $week_reset
+  | (if $usage != null then ($usage.limits // []) else [] end) as $limits
   | {
       updated_at: $ts,
       fetched_at: $ts,
@@ -532,7 +533,14 @@ jq -n \
         cost_cap: $week_cap,
         weekly_tokens_used: (if $weekly_daily != null then (($weekly_daily.daily // []) | map(.totalTokens // 0) | add // 0) else null end),
         resets_at: $week_reset,
-        week_start: (try ($week_reset | fromdateiso8601 - 604800 | todateiso8601) catch null)
+        week_start: (try ($week_reset | fromdateiso8601 - 604800 | todateiso8601) catch null),
+        severity: (($limits | map(select(.kind == "weekly_all")) | first // {}).severity // null),
+        by_model: ($limits | map(select(.kind == "weekly_scoped")) | map({
+          model: (.scope.model.display_name // null),
+          percent: .percent,
+          resets_at: (if .resets_at != null then (.resets_at | isoz) else null end),
+          severity: .severity
+        }))
       } else null end),
       # --- Solo en modo oauth: la API expone más de lo que la GUI mostraba -----
       # limites por-modelo acotados en el tiempo (weekly_scoped con scope.model),
@@ -758,11 +766,14 @@ resolve_sync_dir() {
   local v="${CLAUDE_BRAIN_SYNC_DIR:-${SYNC_DIR:-}}"
   [[ -z "$v" ]] && return                         # no configurado -> off
   if [[ "$v" != "auto" ]]; then printf '%s' "$v"; return; fi
-  local d                                          # auto: Google Drive por OS (mac CloudStorage, o clásico)
+  local n d                                         # auto: Google Drive por OS (mac CloudStorage, o clásico)
   for d in "$HOME/Library/CloudStorage/GoogleDrive-"*/"Mi unidad" \
            "$HOME/Library/CloudStorage/GoogleDrive-"*/"My Drive" \
            "$HOME/Google Drive" "$HOME/Mi unidad" "$HOME/GoogleDrive"; do
-    [[ -d "$d" ]] && { printf '%s/cortex-sync' "$d"; return; }
+    [[ -d "$d" ]] || continue
+    # La carpeta que ya comparten tus compus manda, aunque se haya creado con un nombre anterior del widget.
+    for n in cortex-sync claude-brain-sync claude-quota-sync; do [[ -d "$d/$n" ]] && { printf '%s/%s' "$d" "$n"; return; }; done
+    printf '%s/cortex-sync' "$d"; return
   done
 }
 SYNC_DIR_RESOLVED="$(resolve_sync_dir || true)"

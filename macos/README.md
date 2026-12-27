@@ -217,7 +217,7 @@ binary, `make-app.sh` wraps it in a `.app` bundle with an `LSUIElement` Info.pli
 ## Uninstall
 
 ```sh
-just uninstall   # remove app, agent, fetch script (keeps limits.env)
+just uninstall   # remove app, agents, fetch script and its node helpers (keeps limits.env)
 just purge       # also remove ~/.config/cortex and the cache
 ```
 

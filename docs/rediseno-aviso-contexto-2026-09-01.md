@@ -26,6 +26,8 @@ FANTASMA — si el env dice 70% pero el CLI no compacta a ese %, reportarlo MIEN
 El código (`brain/hooks/aviso-contexto.sh`, bloque `NOTA`) documenta esta razón inline. El código manda;
 este doc queda corregido para no prometer un dato que el hook ya no emite.
 
+**Superado (2026-12-24):** el override SÍ gobierna el corte; medido en dos máquinas, con 95 corta en ~883K y con 100 en ~917K. `medir-contexto.sh` ya lo usa [user vía claudio: "si el instalador pone 70% y lo modifiqué a 95% debería respetarse ese 95%"].
+
 **Conserva:** fail-open, debounce (no disparar cada tool-call), medición por TOKENS del usage.
 **Descartado:** consultar `api/oauth/usage` por-tool (undocumented/inestable + costo de red por cada tool).
 - **Corolario (unjordi): el

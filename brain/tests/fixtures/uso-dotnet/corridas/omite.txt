@@ -1,0 +1,3 @@
+  Passed App.Tests.OmiteTests.Bien [0 ms]
+  Skipped App.Tests.OmiteTests.Falta [0 ms]
+Test Run Successful.

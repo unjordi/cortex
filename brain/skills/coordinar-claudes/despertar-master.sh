@@ -4,7 +4,7 @@
 #
 # Fuente de verdad cada transcript ~/.claude/projects/<slug>/<id>.jsonl trae el
 # NOMBRE en su último `"customTitle"` (el CLI le agrega " (N)" al duplicar un nombre), el folder de
-# resume en su último `"cwd"`, y la vida en el mtime del archivo. Por NOMBRE gana el transcript MÁS
+# resume en su CASA (el repo donde vive el transcript, ver _casa), y la vida en el mtime del archivo. Por NOMBRE gana el transcript MÁS
 # RECIENTE — así "<x>-master (2)" (vivo) le gana a "<x>-master" (viejo), sin preguntarle a nadie.
 #
 # Modos:
@@ -46,8 +46,32 @@ _edad_min() {
 }
 # último customTitle del transcript, SIN el sufijo " (N)" que el CLI agrega al duplicar nombres.
 _titulo() { grep -ao '"customTitle":"[^"]*"' "$1" 2>/dev/null | tail -1 | cut -d'"' -f4 | sed 's/ ([0-9]\{1,\})$//'; }
-# último cwd del transcript (dónde resumir la sesión).
-_cwd() { grep -ao '"cwd":"[^"]*"' "$1" 2>/dev/null | tail -1 | cut -d'"' -f4; }
+# CASA del master: la carpeta donde se retoma. Es la del repo donde VIVE su transcript, o sea el cwd registrado
+# cuyo slug es el del directorio que lo contiene (`claude --resume` lo busca ahí). El último cwd NO decide: puede ser
+# un worktree de trabajo o una carpeta de otra tarea. Vale también el de otra sesión del mismo directorio (hay
+# transcripts sin ningún cwd). Sin uno que case y exista, la del roster local; y si tampoco,
+# el último cwd o, si ya se borró, su ancestro vivo que esté en un repo git.
+_casa() {
+  local f="$1" slug cwds c t id
+  slug="$(basename "$(dirname "$f")")"; id="$(basename "$f" .jsonl)"
+  cwds="$(grep -ao '"cwd":"[^"]*"' "$f" 2>/dev/null | cut -d'"' -f4 | awk '{ if ($0 != p) print; p=$0 }')"
+  while IFS= read -r c; do
+    [ -n "$c" ] && [ "$(printf '%s' "$c" | LC_ALL=C.UTF-8 sed 's/[^a-zA-Z0-9]/-/g')" = "$slug" ] && [ -d "$c" ] \
+      && { _resolver_cwd "$c"; return; }
+  done <<< "$(printf '%s\n' "$cwds" | sort -u; for t in "$(dirname "$f")"/*.jsonl; do grep -m1 -ao '"cwd":"[^"]*"' "$t" 2>/dev/null | head -1; done | cut -d'"' -f4 | sort -u)"
+  if command -v jq >/dev/null 2>&1; then
+    t="$(jq -r --arg id "$id" '.masters[]? | select(.id==$id) | .target // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/masters.json" 2>/dev/null | head -1)"
+    case "$t" in '') : ;; /*) c="$t" ;; *) c="$HOME/$t" ;; esac
+    [ -n "$t" ] && [ -d "$c" ] && { _resolver_cwd "$c"; return; }
+  fi
+  c="$(printf '%s\n' "$cwds" | tail -1)"
+  if [ -n "$c" ] && [ ! -d "$c" ]; then
+    t="$c"; while [ -n "$t" ] && [ "$t" != / ] && [ "$t" != . ] && [ ! -d "$t" ]; do t="$(dirname "$t")"; done
+    git -C "$t" rev-parse --show-toplevel >/dev/null 2>&1 && c="$(git -C "$t" rev-parse --show-toplevel)"
+  fi
+  [ -n "$c" ] || c='(sin cwd)'   # nunca vacío: un campo vacío correría las columnas y se tomaría el transcript por carpeta
+  _resolver_cwd "$c"
+}
 # resume-safe cwd: si el último cwd cae en un worktree ENLAZADO (git-dir != git-common-dir), ese folder
 # puede MORIR al borrarse el worktree tras un merge → resuelve al toplevel del worktree PRINCIPAL (1ª
 # entrada de `git worktree list`). Un cwd que es el árbol principal o un SUBFOLDER del repo (git-dir ==
@@ -59,7 +83,7 @@ _resolver_cwd() {
   gd=$(git -C "$c" rev-parse --git-dir 2>/dev/null) || { printf '%s' "$c"; return; }
   gcd=$(git -C "$c" rev-parse --git-common-dir 2>/dev/null)
   if [ -n "$gcd" ] && [ "$gd" != "$gcd" ]; then
-    main=$(git -C "$c" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print $2; exit}')
+    main=$(git -C "$c" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | head -1)
     [ -n "$main" ] && [ -d "$main" ] && { printf '%s' "$main"; return; }
   fi
   printf '%s' "$c"
@@ -112,7 +136,7 @@ _enumerar() {
     case "$t" in *-master*) ;; *) continue ;; esac
     id="$(basename "$f" .jsonl)"
     edad="$(_edad_min "$f")"
-    cwd="$(_resolver_cwd "$(_cwd "$f")")"
+    cwd="$(_casa "$f")"
     printf '%s\t%s\t%s\t%s\t%s\n' "$edad" "$t" "$id" "$cwd" "$f"
   done < <(ls -t "$PROJECTS"/*/*.jsonl 2>/dev/null)
 }
@@ -129,7 +153,7 @@ _fila() {
       f="$(ls -t "$PROJECTS"/*/"$q".jsonl 2>/dev/null | head -1)"
       [ -n "$f" ] || return 0
       t="$(_titulo "$f")"; [ -n "$t" ] || t="$q"
-      printf '%s\t%s\t%s\t%s\t%s\n' "$(_edad_min "$f")" "$t" "$q" "$(_resolver_cwd "$(_cwd "$f")")" "$f" ;;
+      printf '%s\t%s\t%s\t%s\t%s\n' "$(_edad_min "$f")" "$t" "$q" "$(_casa "$f")" "$f" ;;
     *) _tabla | awk -F'\t' -v n="$q" '$2==n {print; exit}' ;;
   esac
 }

@@ -137,7 +137,7 @@ just refresh  # fuerza un fetch ya e imprime el resultado
 ## Desarrollo
 
 ```sh
-just test-brain           # las 45 pruebas del cerebro (contra un $HOME falso)
+just test-brain           # las pruebas del cerebro (contra un $HOME falso)
 just upgrade-plasmoid      # reconstruye + reinstala el plasmoide tras editar main.qml
 just reload-plasmashell    # reinicia plasmashell para tomar cambios
 just lint                  # shellcheck a los scripts bash

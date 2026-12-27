@@ -27,11 +27,16 @@ clasificar_delegacion() {
   # al llegar a ese % de la ventana de 5h, el gate PREGUNTA (seguir ya sería overage).
   if [ -f "$REG_FILE" ]; then
     DG_UMBRAL=$(jq -r '.umbral_ventana_pct // 90' "$REG_FILE" 2>/dev/null)
-    local cf
-    cf=$(jq -r --arg t "$DG_TARGET" '
-      ([ (.reglas // [])[] | select(.match as $m | ($t | test($m; "i"))) ][0]) as $h
-      | if $h then "\($h.clase) \($h.firma)" else "\(.default // "token") desconocido" end
+    local cf heredado
+    # Sin modelo en la llamada, el agente hereda el de la sesión (`model` del evento). Cuenta solo si el nombre del agente no
+    # casa con ninguna regla: uno local sigue siendo local.
+    heredado=$(printf '%s' "$input" | jq -r 'if (.tool_input.model // "") == "" then .model // "" else "" end | ascii_downcase' 2>/dev/null)
+    cf=$(jq -r --arg t "$DG_TARGET" --arg h "$heredado" '
+      def regla($x): [ (.reglas // [])[] | select(.match as $m | ($x | test($m; "i"))) ][0];
+      (regla($t) // (if $h == "" then null else regla($h) end)) as $r
+      | if $r then "\($r.clase) \($r.firma)" else "\(.default // "token") desconocido" end
     ' "$REG_FILE" 2>/dev/null)
+    case "$cf" in local\ *) ;; *) [ -n "$heredado" ] && DG_TARGET="${DG_TARGET% } $heredado" ;; esac   # la pregunta nombra el modelo que va a correr
     [ -n "$cf" ] && { DG_CLASE="${cf%% *}"; DG_FIRMA="${cf#* }"; }
   fi
 
@@ -82,6 +87,16 @@ deleg_lock_age_s() {  # $1=lockpath → edad en segundos (vacío/return 1 si no 
   m=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null) || return 1   # GNU (Linux/GitBash) primero; BSD (macOS) de respaldo — en Linux 'stat -f' es *filesystem* y da edad basura
   now=$(date +%s 2>/dev/null) || return 1
   printf '%s' "$((now - m))"
+}
+
+# ── Qué se preguntó — lo escribe el gate al preguntar y lo lee el registrar cuando el agente ya corrió. El nivel de costo
+# se mueve con la ventana de 5 h: si el registrar volviera a clasificar, guardaría un permiso distinto del que se dio.
+# Un "no" deja su archivo (el registrar no corre); el gate barre los de más de un día. Sin tool_use_id no hay cómo saber de qué
+# agente es la respuesta: no hay ruta, no se guarda permiso y se pregunta cada vez. ──
+deleg_pregunta_path() {  # $1=payload → ruta para ESTE agente; vacío si el evento no trae tool_use_id
+  local h; h=$(printf '%s' "$1" | jq -r 'select(.tool_use_id // "" != "") | [.session_id // "sin-sesion", .tool_use_id] | join("|")' 2>/dev/null | tr -cs 'A-Za-z0-9' '_')
+  [ -n "$h" ] || return 0
+  printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.delegacion-pregunta/$h"
 }
 
 # fmt_tokens <entero> → "3.7M" / "864.8M" / "12.3K" (humaniza el conteo de tokens)

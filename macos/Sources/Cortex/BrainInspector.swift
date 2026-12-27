@@ -5,17 +5,14 @@ enum BrainStatus {
     case installed        // global: script presente + cableado, o norma/skill presente
     case presentNotWired  // global: el script existe pero NO está cableado en settings.json
     case absent           // global: se esperaba y no está
-    case repoScoped       // viaja por repo (no verificable desde el ~/.claude global)
 
-    // NOTA: mantenemos los 4 casos para la PRECISIÓN interna (el detalle al tocar los distingue por
-    // `label`), pero de cara al usuario el color/símbolo COLAPSAN a binario: verde=bien, rojo=faltante
-    // (sin cablear y ausente se ven igual → "algo falta, cúralo"), azul discreto=por-repo (no cuenta).
+    // El detalle al tocar distingue los 3 casos por `label`; el color y el símbolo son binarios: verde = bien,
+    // rojo = falta algo (sin cablear y ausente se ven igual: se cura).
     var symbol: String {
         switch self {
         case .installed:       return "checkmark.circle.fill"
         case .presentNotWired: return "exclamationmark.circle.fill"
         case .absent:          return "exclamationmark.circle.fill"
-        case .repoScoped:      return "circle.dashed"
         }
     }
     var color: Color {
@@ -23,7 +20,6 @@ enum BrainStatus {
         case .installed:       return Color(hex: "#3aa76d")
         case .presentNotWired: return Color(hex: "#dc3545")
         case .absent:          return Color(hex: "#dc3545")
-        case .repoScoped:      return Color(hex: "#4a90d9").opacity(0.6)
         }
     }
     /// Texto de ayuda al expandir la pieza.
@@ -32,8 +28,70 @@ enum BrainStatus {
         case .installed:       return "instalado + cableado en tu ~/.claude"
         case .presentNotWired: return "el script existe pero NO está cableado en settings.json"
         case .absent:          return "no instalado en tu ~/.claude"
-        case .repoScoped:      return "viaja por repo: se copia al .claude/ de cada proyecto"
         }
+    }
+}
+
+/// Una pieza del árbol del cerebro.
+struct BrainItem {
+    let emoji: String
+    let name: String
+    let desc: String
+    let event: String   // evento que lo dispara (chip al expandir)
+    let detail: String
+}
+
+/// Un nivel del árbol con sus piezas. `tipo` dice cómo se sabe si están: "hook", "norma" o "skill".
+struct BrainTier {
+    let tipo: String
+    let emoji: String
+    let title: String
+    let color: Color
+    let subtitle: String
+    let items: [BrainItem]
+}
+
+/// Qué piezas hay y sus textos: el catálogo que install-brain dejó en esta máquina o, si no hay, el del cerebro
+/// empaquetado en el app. Los {CLAVE:valor} de los textos se cambian por la configuración vigente (env de settings.json).
+enum BrainCatalog {
+    static func load(claude: URL, paquete: URL?, env: [String: Any]) -> [BrainTier] {
+        let rutas = [claude.appendingPathComponent("catalogo-cerebro.json"),
+                     paquete?.appendingPathComponent("brain/catalogo.json")]
+        for u in rutas.compactMap({ $0 }) {
+            guard let txt = try? String(contentsOf: u, encoding: .utf8) else { continue }
+            let tiers = parse(txt, env: env)
+            if !tiers.isEmpty { return tiers }
+        }
+        return []
+    }
+
+    static func parse(_ txt: String, env: [String: Any]) -> [BrainTier] {
+        guard let data = txt.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let niveles = root["niveles"] as? [[String: Any]] else { return [] }
+        return niveles.compactMap { n in
+            let s = { (k: String) in fill(n[k] as? String ?? "", env) }
+            let tipo = s("tipo")
+            guard tipo != "agente" else { return nil }   // los agentes integrados solo se muestran en Linux
+            let items = (n["items"] as? [[String: Any]] ?? []).map { i -> BrainItem in
+                let f = { (k: String) in fill(i[k] as? String ?? "", env) }
+                return BrainItem(emoji: f("emoji"), name: f("name"), desc: f("desc"), event: f("event"), detail: f("detail"))
+            }
+            return BrainTier(tipo: tipo, emoji: s("emoji"), title: s("title"), color: Color(hex: s("color")),
+                             subtitle: s("subtitle"), items: items)
+        }
+    }
+
+    private static let rx = try! NSRegularExpression(pattern: #"\{([A-Z0-9_]+):([^{}]*)\}"#)
+
+    static func fill(_ txt: String, _ env: [String: Any]) -> String {
+        var out = txt
+        for m in rx.matches(in: txt, range: NSRange(txt.startIndex..., in: txt)).reversed() {
+            guard let todo = Range(m.range, in: out), let k = Range(m.range(at: 1), in: txt), let d = Range(m.range(at: 2), in: txt) else { continue }
+            let v = env[String(txt[k])].map { "\($0)" } ?? ""
+            out.replaceSubrange(todo, with: v.isEmpty ? String(txt[d]) : v)
+        }
+        return out
     }
 }
 
@@ -48,43 +106,40 @@ struct BrainState {
     var versionDate: String? = nil        // fecha de instalación (línea 2 del sello); nil en sellos viejos de 1 línea
     var scannedAt: Date = Date()
 
-    /// Hooks de tier {global, both} (kind=hook) que install-brain.sh cablea en el ~/.claude global.
-    /// DEBE coincidir con brain/hooks/MANIFEST {global,both}; lo verifica el drift-check del widget
-    /// (test-brain.sh, chequeo e-widget). Al agregar/mover un hook en el MANIFEST, refleja aquí.
-    static let knownGlobalHooks: Set<String> = [
-        "merge-develop-guard",
-        "proteger-arbol",
-        "proteger-fuente-cerebro",
-        "forzar-checkpoint",
-        "fondo-por-tiempo",
-        "limite-gasto", "delegacion-gate", "delegacion-registrar",
-        "rehidratar-hilo", "aviso-contexto", "aviso-drift-cerebro", "exportar-sesion-master", "checkpoint-mecanico", "barrer-ramas",
-        "entorno-maquina-guard", "no-bypass-deploy",
-        "sesion-inicio", "recordar-cosechar",   // tier global
-    ]
-    /// Ya no hay hooks tier `repo` (el cerebro por-repo se retiró): conjunto vacío.
-    /// DEBE coincidir con brain/hooks/MANIFEST (sin tier repo) — lo verifica test-brain.sh.
-    static let knownRepoHooks: Set<String> = []
+    var tiers: [BrainTier] = []           // el catálogo, con los textos ya rellenados
 
-    /// # de piezas GLOBALES esperadas que FALTAN: hooks no (presentes+cableados) + normas + la skill.
-    /// Espeja el criterio del recuadro de salud; alimenta el 🩹 del riel y de la píldora de la barra.
-    var globalMissing: Int {
-        var n = 0
-        for h in Self.knownGlobalHooks where !(presentHooks.contains(h) && wiredHooks.contains(h)) { n += 1 }
-        if !hasNorms { n += 1 }
-        if !skills.contains("cerrar-slice") { n += 1 }
-        return n
+    /// Estado de una pieza contra la evidencia leída.
+    func status(_ name: String, _ tipo: String) -> BrainStatus {
+        switch tipo {
+        case "hook":
+            let p = presentHooks.contains(name), w = wiredHooks.contains(name)
+            return p && w ? .installed : (p ? .presentNotWired : .absent)
+        case "norma": return hasNorms ? .installed : .absent
+        default: return skills.contains(name) ? .installed : .absent
+        }
     }
+
+    /// Las piezas de un nivel que se muestran y cuentan: una skill, solo si está instalada (una retirada no lo está).
+    func live(_ tier: BrainTier) -> [BrainItem] {
+        tier.tipo == "skill" ? tier.items.filter { skills.contains($0.name) } : tier.items
+    }
+
+    /// Cuántas piezas hay y cuántas están activas. Lo usan el recuadro de salud, el 🩹 del riel y la barra.
+    var health: (active: Int, total: Int) {
+        let all = tiers.flatMap { t in live(t).map { status($0.name, t.tipo) } }
+        return (all.filter { $0 == .installed }.count, all.count)
+    }
+    var globalMissing: Int { tiers.isEmpty ? 1 : health.total - health.active }
     var isComplete: Bool { globalMissing == 0 }
 }
 
 /// Lee `~/.claude` y arma un `BrainState`. Todo el I/O es de LECTURA y fail-safe (si algo falta,
 /// esa pieza queda como ausente en vez de romper). Así la pestaña Cerebro refleja la realidad.
 enum BrainInspector {
-    static func inspect() -> BrainState {
+    static func inspect(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                        paquete: URL? = Bundle.main.resourceURL) -> BrainState {
         var st = BrainState()
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
         let claude = home.appendingPathComponent(".claude")
 
         // (1) Hooks presentes: *.sh en ~/.claude/hooks
@@ -97,9 +152,8 @@ enum BrainInspector {
 
         // (2) Hooks cableados: basenames referenciados en los comandos de settings.json
         let settings = claude.appendingPathComponent("settings.json")
-        if let data = try? Data(contentsOf: settings),
-           let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let hooks = root["hooks"] as? [String: Any] {
+        let root = (try? Data(contentsOf: settings)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        if let hooks = root?["hooks"] as? [String: Any] {
             var commands: [String] = []
             for (_, entriesAny) in hooks {
                 guard let entries = entriesAny as? [[String: Any]] else { continue }
@@ -150,8 +204,9 @@ enum BrainInspector {
             if lines.count >= 2, !lines[1].isEmpty { st.versionDate = lines[1] }
         }
 
-        // (6) Extras: hooks cableados que no reconocemos (ni global ni repo-scoped del catálogo)
-        let known = BrainState.knownGlobalHooks.union(BrainState.knownRepoHooks)
+        // (6) Catálogo, y los hooks cableados que no están en él
+        st.tiers = BrainCatalog.load(claude: claude, paquete: paquete, env: root?["env"] as? [String: Any] ?? [:])
+        let known = Set(st.tiers.filter { $0.tipo == "hook" }.flatMap { $0.items.map(\.name) })
         st.extras = st.wiredHooks.subtracting(known).sorted()
 
         st.scannedAt = Date()

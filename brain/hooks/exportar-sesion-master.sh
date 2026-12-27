@@ -23,7 +23,7 @@
 #   - PreCompact  Bonus: justo antes de compactar (sin debounce). NO crítico (Stop ya cubre frescura).
 #
 # El export corre DETACHED (nohup … &) con lock por-sid: un transcript grande excede el timeout del hook
-# ("Hook cancelled", caso real cps-master 456 MB) → el hook retorna al instante y el gzip+copy termina en
+# ("Hook cancelled", caso real: 456 MB) → el hook retorna al instante y el gzip+copy termina en
 # segundo plano. El MOTOR (session-export.js) es genérico y lo aporta cortex.
 #
 # CONTRATO: SILENCIOSO y FAIL-OPEN. Si la sesión no es master, falta el motor/node, o el debounce aún no
@@ -69,8 +69,8 @@ meta="$DRIVE/$sid.meta.json"   # fuente per-sid SIN contención (la escribe sess
 title=""
 is_master=0
 # ¿título de master? Acepta "<x>-master", su duplicado "<x>-master (N)" que pone el CLI al CONTINUAR una
-# sesión, Y "<x>-master-<sufijo>" con un sufijo ALFANUMÉRICO propio (p. ej. "claudio-master-3000") — sin
-# esto, un master con sufijo (incluida la sesión PRINCIPAL de unjordi) dejaba de exportarse EN SILENCIO
+# sesión, Y "<x>-master-<sufijo>" con un sufijo ALFANUMÉRICO propio (p. ej. "app-master-3000") — sin
+# esto, un master con sufijo dejaba de exportarse EN SILENCIO
 # (B-20). El sufijo exige ser alfanumérico para no tragarse un nombre de archivo tipo "mi-master-plan.md".
 # Devuelve el NAME BASE canónico (sin el " (N)"); el archivo de export ya es por-sid, no por-name.
 _master_base() {  # $1=title → echo base canónica si es master; nada si no
@@ -153,7 +153,7 @@ command -v node >/dev/null 2>&1 || exit 0
 
 # ── EXPORTAR en SEGUNDO PLANO (detached) ─────────────────────────────────────────────────────────
 # Un transcript grande (cientos de MB) tarda en gzipearse y EXCEDE el timeout del hook → "Hook
-# cancelled" (caso REAL: cps-master, 456 MB, el auto-export se quedó congelado). Solución: lanzar el
+# cancelled" (caso real: 456 MB, el auto-export se quedó congelado). Solución: lanzar el
 # export con nohup … & → el hook RETORNA al instante y el gzip+copy termina en segundo plano, sin que
 # el CLI lo mate. Un lock por-sid evita que dos triggers seguidos (Stop/SessionEnd/PreCompact) lancen
 # exports SOLAPADOS de la misma sesión; el lock se ignora si quedó viejo (>30 min = export colgado).
@@ -183,7 +183,7 @@ nohup bash -c '
   rm -f "$lock" 2>/dev/null
 ' _ "$EXP" "$sid" "$title" "$DRIVE" "$lock" >/dev/null 2>&1 &
 
-# ── Opción A (Jordi, 2026-10-14): el hook YA NO escribe un masters.json compartido. ───────────────
+# ── Opción A (2026-10-14): el hook YA NO escribe un masters.json compartido. ───────────────
 # Antes aquí un read-modify-write registraba/actualizaba {id,name,target} en $DRIVE/masters.json (el
 # archivo COMPARTIDO en Drive). Varios masters concurrentes escribiéndolo generaban conflictos de sync de
 # Drive (masters.json.conflict1-4) y drift (ids viejos, targets que eran worktrees, nombres repetidos).

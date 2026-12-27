@@ -301,10 +301,7 @@ struct PopoverView: View {
     /// true si a alguna pieza GLOBAL del cerebro le falta estar instalada (según el ~/.claude real).
     /// Alimenta el 🩹 del riel — el mismo criterio que el recuadro de salud de la pestaña Cerebro.
     private var brainIncomplete: Bool {
-        guard let st = brainState else { return false }
-        return brainTiers.flatMap { liveItems($0).map(\.name) }
-            .map { status($0, st) }
-            .contains { $0 != .installed && $0 != .repoScoped }
+        !(brainState?.isComplete ?? true)
     }
 
     // MARK: - Content
@@ -717,6 +714,7 @@ struct PopoverView: View {
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         proc.arguments = ["-e", osa]
         try? proc.run()
+        QuotaModel.reloginPedido = Date()
     }
     private func isPlausibleEmail(_ s: String) -> Bool {
         s.range(of: "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", options: .regularExpression) != nil
@@ -1106,12 +1104,8 @@ struct PopoverView: View {
     @ViewBuilder
     private var brainHealth: some View {
         if let st = brainState {
-            let globals = brainTiers.flatMap { liveItems($0).map(\.name) }
-                .map { status($0, st) }
-                .filter { $0 != .repoScoped }
-            let active = globals.filter { $0 == .installed }.count
-            let total = globals.count
-            let allGood = active == total
+            let (active, total) = st.health
+            let allGood = st.isComplete
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Image(systemName: allGood ? "checkmark.seal.fill" : "bandage.fill")
@@ -1264,7 +1258,7 @@ struct PopoverView: View {
                 // vacío (todos filtrados) simplemente no pinta hojas.
                 let items = liveItems(tier)
                 ForEach(items.indices, id: \.self) { j in
-                    brainLeaf(items[j], tier: tierIndex, idx: j,
+                    brainLeaf(items[j], tipo: tier.tipo, tier: tierIndex, idx: j,
                               last: j == items.count - 1, color: tier.color)
                 }
             }
@@ -1274,10 +1268,10 @@ struct PopoverView: View {
     /// Una hoja del árbol: conector + emoji + nombre (mono) — descripción, con chevron.
     /// Al tocarla se expande su evento (chip) + un ejemplo de cuándo actúa.
     @ViewBuilder
-    private func brainLeaf(_ item: BrainItem, tier: Int, idx: Int, last: Bool, color: Color) -> some View {
+    private func brainLeaf(_ item: BrainItem, tipo: String, tier: Int, idx: Int, last: Bool, color: Color) -> some View {
         let key = "\(tier)-\(idx)"
         let isOpen = expandedKey == key
-        let st = statusFor(item.name)
+        let st = brainState?.status(item.name, tipo)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 6) {
                 Text(last ? "└─" : "├─")
@@ -1331,212 +1325,10 @@ struct PopoverView: View {
         }
     }
 
-    /// Estado real de una pieza (por nombre) contra la evidencia leída de ~/.claude; nil si aún no se leyó.
-    private func statusFor(_ name: String) -> BrainStatus? {
-        guard let st = brainState else { return nil }
-        return status(name, st)
-    }
+    /// El catálogo que se leyó de esta máquina; vacío hasta la primera lectura.
+    private var brainTiers: [BrainTier] { brainState?.tiers ?? [] }
 
-    /// Los 4 rótulos de NORMA (pseudo-piezas de la pestaña, gobernadas por hasNorms). NO viven en el
-    /// MANIFEST ni se retiran como skills/hooks → enumerarlos es legítimo (no es la lista drift-prone).
-    private static let normNames: Set<String> = [
-        "Definition of Done", "Doc <= realidad", "Flujo de git", "Costo de delegación",
-    ]
-
-    private func status(_ name: String, _ st: BrainState) -> BrainStatus {
-        if BrainState.knownGlobalHooks.contains(name) {
-            let p = st.presentHooks.contains(name), w = st.wiredHooks.contains(name)
-            return p && w ? .installed : (p ? .presentNotWired : .absent)
-        }
-        if BrainState.knownRepoHooks.contains(name) { return .repoScoped }
-        if Self.normNames.contains(name) { return st.hasNorms ? .installed : .absent }
-        // Cualquier OTRO nombre es una SKILL y su estado se DERIVA de la fuente VIVA: los skills
-        // realmente instalados en ~/.claude/skills (= los VIVOS del MANIFEST tras la poda de
-        // install-brain). NO hay lista de nombres tecleada: un skill RETIRADO no está en st.skills →
-        // jamás cuenta como instalado (y el roster lo filtra por lo mismo). Antídoto al drift por el
-        // que un retirado quedaba enumerado aquí y salía rojo, subiendo el conteo "incompleto (N)".
-        return st.skills.contains(name) ? .installed : .absent
-    }
-
-    /// ¿el ítem debe MOSTRARSE / contar, según la fuente VIVA? Un hook, por pertenecer al set conocido
-    /// (== MANIFEST {global,both}/{repo}·hook, lo verifica test-brain e3); una norma, por su rótulo fijo;
-    /// una skill, por estar INSTALADA (st.skills). Un RETIRADO no es hook conocido ni está en st.skills
-    /// → NO es vivo → ESTRUCTURALMENTE ni se muestra ni cuenta como faltante.
-    private func isLive(_ name: String, _ st: BrainState) -> Bool {
-        if BrainState.knownGlobalHooks.contains(name) || BrainState.knownRepoHooks.contains(name) { return true }
-        if Self.normNames.contains(name) { return true }
-        return st.skills.contains(name)
-    }
-
-    /// La LISTA de ítems de un tier a mostrar SALE de la fuente viva (los retirados se filtran); la
-    /// metadata (emoji/desc/detalle) sigue siendo el lookup curado. Antes de leer ~/.claude (st nil) se
-    /// muestra el catálogo curado tal cual y se re-filtra al escanear.
-    private func liveItems(_ tier: BrainTier) -> [BrainItem] {
-        guard let st = brainState else { return tier.items }
-        return tier.items.filter { isLive($0.name, st) }
-    }
-
-    /// Datos del cerebro. La ESTRUCTURA (qué piezas hay y su explicación) es curada; el ESTADO de
-    /// instalación de cada una se LEE de la realidad (`~/.claude`) vía `statusFor`.
-    private var brainTiers: [BrainTier] {
-        [
-            BrainTier(
-                emoji: "🔒", title: "Hooks Forzosos", color: Color(hex: "#cf5a49"),
-                subtitle: "hooks que bloquean (deny) — no negociables",
-                items: [
-                    BrainItem("🔗", "merge-develop-guard", "push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito",
-                              "PreToolUse · Bash",
-                              "Candado ÚNICO de git. Como PASO 0 deniega el `git push`/merge directo a develop/main y te redirige a ramita→MR (absorbió a git-branch-guard, 2026-10-21). Un `gh pr merge`/`glab mr merge` a develop sin --squash se deniega, para que la ramita colapse a un commit curado; además busca tu OK explícito en el chat reciente antes de integrar. A main exige lenguaje de release ('hasta main', 'libera') y va SIN squash (conserva historia). Un 'sigue/avanza' NO cuenta como autorización."),
-                    BrainItem("💸", "delegacion-gate", "reclutar agente con costo → pide tu consentimiento (puede negar)",
-                              "PreToolUse · Task",
-                              "Al reclutar un agente calcula su nivel de costo (gratis/incluido/con costo, según tu ventana de 5h) y pide consentimiento mostrando tu cuota real. Puedes negar y el agente no corre."),
-                    BrainItem("🛑", "limite-gasto", "reclutar agente con el gasto pasado del techo → denegado",
-                              "PreToolUse · Task",
-                              "Freno DURO (distinto del gate que pregunta): si el gasto real ya rebasó un techo configurable (sobreuso o ventana 5h), bloquea reclutar más agentes para que un workflow desbocado no siga quemando dinero. Techo por env (LIMITE_GASTO_OVERAGE_PCT / LIMITE_GASTO_5H_PCT)."),
-                    BrainItem("🧵", "forzar-checkpoint", "al 92% de contexto, o al entregar un /compact sin checkpoint reciente → frena el cierre del turno hasta invocar la skill checkpoint",
-                              "Stop",
-                              "Al cruzar el 92% del punto real de compact, el Stop frena el cierre del turno y ordena invocar la skill checkpoint (con aviso visible y sonoro en la Mac). Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta), con tope de 3 frenos (FORZAR_CHECKPOINT_MAX_FRENOS). Re-arma tras compactar."),
-                ]),
-            BrainTier(
-                emoji: "🔔", title: "Automático", color: accent,
-                subtitle: "hooks que inyectan / recuerdan — no bloquean",
-                items: [
-                    BrainItem("⏳", "fondo-por-tiempo", "comando Bash que tarda más de 15 s → pasa solo al fondo",
-                              "PreToolUse · Bash",
-                              "Baja el timeout de cada llamada Bash en primer plano a CLAUDE_FONDO_MS (15000 ms). Lo que no termina en ese tiempo lo pasa Claude Code al fondo y avisa al terminar, así la sesión no se queda bloqueada esperando un comando largo. No toca las llamadas que ya van al fondo ni las que piden menos tiempo."),
-                    BrainItem("🧭", "sesion-inicio", "al abrir/retomar reinyecta rama + norma de git + orden de leer memoria",
-                              "SessionStart",
-                              "Al abrir/retomar sesión o tras compactar, reinyecta la rama actual, la norma de git y la orden de leer MEMORY/estado. Antídoto a 'se me va la onda al cambiar de sesión o compu'."),
-                    BrainItem("🖥️", "entorno-maquina-guard", "commit de algo machine-specific al .claude/memory/ del repo → aviso",
-                              "PreToolUse · Bash",
-                              "Mecanismo de la norma 'el entorno de MÁQUINA vive GLOBAL, jamás en un repo': si un `git commit` mete al .claude/memory/ del repo algo específico-de-esta-máquina (un entorno-maquina.md, aliases personales, rutas de tu $HOME, 'Rosetta' sin condicional) avisa —no bloquea—, porque viaja por git y miente al clonar en otra compu/OS. Eso vive SOLO en el entorno GLOBAL per-máquina (~/.claude/entorno-maquina.md); el repo deja lo portable/condicional."),
-                    BrainItem("📝", "delegacion-registrar", "registra el consentimiento (materializa el “pregunta 1×”)",
-                              "PostToolUse · Task",
-                              "Tras un consentimiento aprobado lo registra para no volver a preguntar (1× por máquina o por workflow, según el nivel de costo). Materializa el 'pregunta una sola vez'."),
-                    BrainItem("🧵", "rehidratar-hilo", "al retomar/tras compactar reinyecta el hilo mental de la tarea",
-                              "SessionStart",
-                              "Al abrir/retomar sesión o tras compactar, relee .claude/memory/hilo-mental-actual.md y lo reinyecta por additionalContext (canal fiable de SessionStart). Es la mitad 'leer' del par con el skill checkpoint (la mitad 'escribir'). Silencioso si el archivo no existe."),
-                    BrainItem("♻️", "aviso-drift-cerebro", "la copia GLOBAL del cerebro quedó atrás de la fuente → aviso",
-                              "SessionStart",
-                              "Al iniciar sesión compara la copia GLOBAL instalada (~/.claude/hooks, skills y el bloque de normas de ~/.claude/CLAUDE.md) contra la fuente única y, si quedó atrás o se editó en vivo, avisa (warn-only) para portarlo a la fuente y re-correr install-brain. Throttle propio por frente, 6h si salió limpio. El cerebro ya no viaja por-repo (solo global)."),
-                    BrainItem("💾", "exportar-sesion-master", "auto-export de las sesiones *-master a ~/.claude-sessions (o Drive vía CLAUDE_SESSIONS_DRIVE); detached, sobrevive el cleanup de 30 días",
-                              "Stop · SessionEnd · PreCompact",
-                              "Re-exporta el .gz de las sesiones *-master a ~/.claude-sessions (o el Drive vía CLAUDE_SESSIONS_DRIVE) para que la MISMA conversación se resuma en cualquier compu. 3 gatillos: Stop (backbone, con debounce ~20 min/sesión → mantiene la master fresca aunque nunca cierre limpio), SessionEnd (estado final + detecta/registra un master nuevo) y PreCompact (bonus, justo antes de compactar). Corre detached: sobrevive el cleanup de 30 días de las sesiones."),
-                    BrainItem("🗂️", "checkpoint-mecanico", "el 80% del checkpoint a CERO tokens de modelo, andamio mecánico justo antes de compactar",
-                              "PreCompact",
-                              "Justo antes de compactar corre (detached, lock por-sid, memoria acotada en streaming) bin/checkpoint-mecanico.js sobre el transcript: extrae archivos tocados, mensajes de git commit, citas TEXTUALES del usuario y métricas de sesión sin gastar tokens de modelo, y las deja en .claude/memory/hilo-mental-actual.andamio.md (sidecar, NUNCA pisa el hilo-mental-actual.md que escribe el modelo). El skill checkpoint lo fusiona. Fail-open: sin node/jq o sin .claude/memory, no hace nada."),
-                    BrainItem("🧹", "barrer-ramas", "barre ramas locales ya integradas (zombies squash-safe) en 2º plano",
-                              "SessionStart",
-                              "Al iniciar sesión en un repo con remoto, y como mucho cada 24h, lanza limpiar-ramas.sh en segundo plano para borrar las ramas locales ya integradas (MR mergeado con --squash → remota borrada, o commits ya en la base por equivalencia de parche). Conserva todo trabajo sin integrar; nunca toca la actual/base/develop/main/Develop*/keep/*."),
-                    BrainItem("🧺", "recordar-cosechar", "espejo automático del TaskList vivo al backlog durable (estado-proyecto.md)",
-                              "Stop",
-                              "Al terminar un turno, vuelca los PENDIENTES del TaskList vivo de la sesión a un bloque fenced dentro de .claude/memory/estado-proyecto.md (determinista, sin LLM; solo si el .md ya existe). Idempotente y silencioso."),
-                    BrainItem("⏳", "aviso-contexto", "el contexto se está llenando → ordena checkpoint y propón /compact",
-                              "PostToolUse",
-                              "Vigila cuánto creció el contexto desde el último /compact y, al cruzar bandas por debajo del auto-compact, inyecta un aviso escalado (heads-up → checkpoint ahora → inminente) para volcar el hilo con checkpoint y compactar proactivamente."),
-                    BrainItem("🌳", "proteger-arbol", "git destructivo que orfanaría commits sin pushear → aviso (no bloquea)",
-                              "PreToolUse · Bash",
-                              "Antes de un git destructivo (reset --hard, rebase, checkout -f, branch -D) que podría orfanar commits sin pushear en el árbol de trabajo, avisa —no bloquea."),
-                    BrainItem("🧬", "proteger-fuente-cerebro", "editas la copia INSTALADA del cerebro (regenerable) → aviso",
-                              "PreToolUse · Edit/Write/MultiEdit",
-                              "Al editar una skill/hook bajo ~/.claude/skills|hooks que TIENE fuente en el clon canónico (brain/skills|hooks), avisa —no bloquea— que esa copia es REGENERABLE: el próximo install-brain la sobrescribe y la edición muere sin rastro. Redirige a editar la FUENTE y propagar con install-brain/sincronizar. Si no hay fuente (skill/hook puramente local), calla. Corre verificar-cerebro para el drift completo instalada-vs-fuente."),
-                    BrainItem("🚧", "no-bypass-deploy", "corres el instalador/deploy a mano en vez de la herramienta oficial → aviso",
-                              "PreToolUse · Bash",
-                              "Avisa —no bloquea— cuando se corre a mano el instalador/deploy de un proyecto en vez de su herramienta oficial: el cerebro/widget se actualiza con el WIDGET (updater ⬆), nunca con install-brain.sh a pelo; generalizado a cualquier install/deploy (deploy.sh, make deploy…). Correr el script crudo se salta backup/atomicidad/sello-de-versión/re-cableado. NO dispara en --dry-run/--help ni en CI ni sobre una mención entrecomillada; fail-safe."),
-                ]),
-            BrainTier(
-                emoji: "📜", title: "Normas", color: Color(hex: "#4a90d9"),
-                subtitle: "reglas que Claude se autoimpone (CLAUDE.md)",
-                items: [
-                    BrainItem("🎯", "Definition of Done", "verde técnico ≠ Done/Listo/Ya Quedó; exige QA o un OK explícito",
-                              "CLAUDE.md · norma",
-                              "Algo es LISTO solo si tú lo validaste (QA) o autorizaste el cierre. 'Verde técnico' es necesario pero insuficiente; la autorización es acotada y NO transitiva."),
-                    BrainItem("🪞", "Doc <= realidad", "cambió algo → actualiza su doc en la misma tanda, sin preguntar",
-                              "CLAUDE.md · norma",
-                              "Cuando cambia algo (config, ruta, comportamiento) se actualiza su doc en la misma tanda, sin preguntar. Primero revisar el estado real, luego editar: una doc que miente es peor que nada. Y con iniciativa: ¿vive en MÁS de un lugar (un README y su UI, varias plataformas, un ejemplo)? rastréalas (grep del valor viejo) y actualízalas todas — una copia desincronizada ya miente."),
-                    BrainItem("🌿", "Flujo de git", "ramita → MR → develop (squash); main es release-only",
-                              "CLAUDE.md · norma",
-                              "Todo push va a ramitas; se integra por MR a develop con squash; main es release-only (decisión humana deliberada). 1–3 devs → auto-merge; ≥4 devs → se revisa."),
-                    BrainItem("💰", "Costo de delegación", "gratis / incluido / con costo — window-aware, lee tu cuota",
-                              "CLAUDE.md · norma",
-                              "Reclutar agentes cuesta según nivel: gratis (local), incluido (Claude dentro de la ventana 5h) o con costo (overage / API externa / desconocido). La cadencia del permiso depende del nivel."),
-                ]),
-            BrainTier(
-                emoji: "💡", title: "Skills", color: Color(hex: "#3aa76d"),
-                subtitle: "herramientas opt-in — las invocas tú",
-                items: [
-                    BrainItem("💾", "checkpoint", "vuelca el hilo mental a disco para compactar sin perderlo",
-                              "skill · opt-in",
-                              "Vuelca lo efímero del chat (el hilo: qué haces ahora, la decisión abierta, el siguiente paso) a hilo-mental-actual.md, para poder compactar cuanto quieras sin perder el hilo. Es la mitad 'escribir' del par con el hook rehidratar-hilo (la mitad 'leer'). Córrelo antes de un /compact o en una pausa natural."),
-                    BrainItem("🗂️", "to-do", "carga la interfaz de tareas del harness desde el backlog durable (estado-proyecto.md)",
-                              "skill · opt-in",
-                              "El skill de to-dos/backlog. Con /to-do carga la interfaz de tareas del harness poblada AL VUELO desde el backlog durable (estado-proyecto.md) —sin pedirla a mano cada vez— y cura tareas con higiene durable: título = el QUÉ, estatus en su CAMPO (no incrustado en el texto), fechas ABSOLUTAS (nunca 'hoy'). Separación dura: la task-list del harness es SCRATCH de sesión; la fuente de verdad es estado-proyecto.md."),
-                    BrainItem("🛟", "reconstruir-contexto", "red de emergencia: reconstruye el hilo cuando el checkpoint quedó pobre y /compact fundió el detalle",
-                              "skill · opt-in",
-                              "Cuando retomas y el hilo mental quedó inútil (checkpoint pobre/ausente + un /compact que fundió el detalle real), EXCAVA en orden barato→caro: andamio mecánico → backlog durable (estado-proyecto/bitácora) → transcript .jsonl acotado, y cierra re-volcando un hilo bueno con checkpoint. Es la red de emergencia del par checkpoint/rehidratar-hilo para cuando ESE par falló."),
-                    BrainItem("📦", "cerrar-slice", "build+tests+memoria al día + MR con resumen curado por slice",
-                              "skill · opt-in",
-                              "Ritual de cierre de un slice: build+tests verdes, memoria al día (bitácora), MR con resumen curado en prosa, y el Paso 5 de cosechar lo genérico de vuelta al cerebro global."),
-                    BrainItem("📐", "diagramar", "diagrama según su DESTINO: yEd editable (.dot→graphml) o Mermaid versionado",
-                              "skill · opt-in",
-                              "Produce un diagrama eligiendo el flujo según su destino: para EDITAR a mano, modela en .dot (Graphviz) → .graphml de yEd; para VERSE en GitHub/docs, Mermaid en un .md versionado. Regla dura: un diagrama entregable nunca queda solo como artefacto local gitignorado ni widget efímero del chat."),
-                    BrainItem("🧪", "estandar-pruebas", "estándar único de pruebas: el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro, revisión semántica de CADA ítem y la pasada de limpieza",
-                              "skill · opt-in",
-                              "El estándar de pruebas de todos los proyectos: qué cuenta como prueba (puede fallar y falla contra el código viejo), las firmas de rechazo R1–R8, cómo se escribe una prueba desde el caso de uso y cómo se revisa una existente (veredicto por aserto), la revisión semántica de CADA ítem y la pasada de limpieza que corre en cerrar-slice y al cierre de cada épica. Su mecanismo es contraprueba.sh."),
-                    BrainItem("🔬", "auditar-proceso-algoritmo", "auditor experto READ-ONLY: proceso industrial + algoritmo → hallazgos priorizados",
-                              "skill · opt-in",
-                              "Manda un agente-auditor experto (procesos industriales/logísticos + análisis de algoritmos) a revisar a fondo un flujo de negocio o el propio cerebro, y entregar hallazgos priorizados SIN tocar nada. Aliméntalo con los flowcharts del proceso (skill diagramar, 'los zapatos') + la investigación de dominio + datos de estrés. Hermano de diagramar: primero el mapa, luego el auditor."),
-                    BrainItem("🩺", "auditar-coherencia-cerebro", "fan-out READ-ONLY sobre el propio cerebro: evasiones/huecos/drift → loop hasta converger",
-                              "skill · opt-in",
-                              "Lanza un fan-out de auditores READ-ONLY sobre la COHERENCIA del propio cerebro (guards+flowcharts+doc): ¿se evade un guard? ¿un flowchart miente vs el código? ¿doc desincronizada? Cada guard se audita POR EJECUCIÓN en un sandbox (no solo lectura). Con OK, itera fix→re-auditar (cada hallazgo con su test) hasta CONVERGER. Es el modo-cerebro de auditar-proceso-algoritmo, empaquetado."),
-                    BrainItem("🧪", "auditar-suficiencia-operativa", "¿ALCANZA la doc para HACER el trabajo? tareas reales ✅/⚠️/❌ + re-auditar tras arreglar",
-                              "skill · opt-in",
-                              "Audita una doc/cerebro por SUFICIENCIA OPERATIVA, no por coherencia: enumera las tareas reales que alguien tendrá que hacer y las califica ✅/⚠️/❌ con archivo:línea. Exige RE-AUDITAR con el prompt idéntico tras arreglar los hallazgos, porque los arreglos introducen contradicciones nuevas."),
-                    BrainItem("🧬", "auditor-semantico", "¿el código HACE lo que queremos? 2 capas: checks deterministas + criterio LLM",
-                              "skill · opt-in",
-                              "Auditoría SEMÁNTICA de código: verifica que el mecanismo haga lo que queremos que haga (intención de negocio), no solo que compile y pase tests. Capa 1 = checks bash deterministas (scripts/auditor-semantico/, gratis, corre en CI); Capa 2 = re-verifica cada invariante de invariantes-semanticos.yml con criterio LLM + revisión abierta de bugs. Motor genérico (viaja del template); checks/.yml los afina cada repo a su stack/dominio. Cosecha lo hallado: lo mecánico → check nuevo, lo no-determinista → manifiesto."),
-                    BrainItem("📐", "canonizar-cerebro", "lleva un cerebro instanciado drifteado a la firma-árbol canónica (reprefija, reescribe CLAUDE+MEMORY, verifica 1:1)",
-                              "skill · opt-in",
-                              "Lleva el cerebro de un proyecto INSTANCIADO (cps, fluxcore, plantilladotnet) a la firma-árbol canónica cuando drifteó: memorias sueltas sin prefijo, CLAUDE.md desactualizado, MEMORY.md plano. Reclasifica cada memoria a su prefijo (dom-/dev-/ux-/qa- + núcleo) con git mv (historia intacta), dedup con RESCATE de datos únicos, reescribe CLAUDE.md a firma-árbol y MEMORY.md a índice-por-prefijo, y verifica el 1:1 con verificar-firma-canonica.sh (el detector del GATE del auditor). Humano-en-el-loop, no auto-mutador ciego."),
-                    BrainItem("🪶", "desinflar-memorias", "adelgaza memorias sin perder lecciones: narrativa → 1 línea, mitos → ⚰️ Lápidas al final",
-                              "skill · opt-in",
-                              "Desinfla un árbol de memorias inflado de narrativa, tutoriales y conocimiento ya desmentido SIN perder ninguna lección: cada tirada de historia se colapsa a su lección en 1-2 líneas EN SU LUGAR, y los mitos descartados se comprimen a una línea y se mudan a una sección ⚰️ Lápidas AL FINAL del archivo (si los borras, el siguiente agente los re-descubre). No toca la bitácora ni el hilo: son append-only por diseño."),
-                    BrainItem("🌙", "turno-nocturno", "Claude trabaja solo de noche: contrato medible, decide-o-parquea, checkpoint c/2h",
-                              "skill · opt-in",
-                              "Protocolo para dejar a Claude trabajando SOLO de noche: eco del contrato antes de empezar (alcance, criterio de cierre MEDIBLE, lo intocable, dónde queda visible el resultado), preflight de herramientas/quota, regla de decisión (dentro del alcance decide y sigue; fuera, parquea y brinca), autorización durable a disco y checkpoint cada ~2h."),
-                    BrainItem("🔁", "mandato-loop", "el MOLDE para redactar un mandato de /loop de épica/lote",
-                              "skill · opt-in",
-                              "El molde con que un master redacta un mandato de /loop de épica/lote: «Cómo se redacta» (sin trazabilidad, sin «el LISTO lo da el usuario», criterio CIERRA-CUANDO por fila, nada de colas ajenas) + el bloque text completo (worktree por fila, FILAS, ÉPICA TERMINADA, CADA RONDA, DELEGACIÓN, PRUEBAS §1-7, HIGIENE MENTAL, REGLAS). NO es turno-nocturno."),
-                    BrainItem("🎓", "investigar-dominio", "ponte experto en un dominio (fan-out DOC-FIRST) → memorias durables + skills",
-                              "skill · opt-in",
-                              "Ponerte al día como EXPERTO en un dominio/ecosistema maduro sin investigar al aire: delega un fan-out de agentes a barrer la documentación oficial + issues/foros de cada pieza (método DOC-FIRST), cosecha en DOS capas (memorias de investigación indexadas + skills reutilizables, con la capa profunda separada) y REVISA las decisiones actuales contra el conocimiento nuevo para no arrastrar deuda técnica. Trae plantilla-prompt pegable para encargárselo a otro Claude."),
-                    BrainItem("📚", "construir-missing-manual", "fabrica el manual/wiki de referencia exhaustivo que no existe (fan-out que investiga 1× y hornea) → artefacto consultable OFFLINE",
-                              "skill · opt-in",
-                              "FABRICAR el manual/wiki de referencia EXHAUSTIVO que debería existir y no existe (o vive disperso/solo-en-la-web), como un artefacto CONSULTABLE OFFLINE: un skill-monstruo con un documento por sub-tema, construido por fan-out de agentes que investigan a fondo UNA vez y hornean todo para no volver a internet nunca. Úsalo cuando tú o el usuario digan 'necesito la documentación de X y ni existe / está regada / no quiero volver a buscarla', con variantes por OS/proveedor/componente. NO es investigar-dominio (eso es volverte experto + auditar tus decisiones); esto PRODUCE el artefacto de referencia."),
-                    BrainItem("☀️", "positivar-doc", "reescribe una doc answer-first: 'ESTO SÍ' (método correcto) antes del 'ESTO NO'",
-                              "skill · opt-in",
-                              "Reescribe una memoria/skill/doc para que cada nugget abra con ESTO SÍ (el método/valor correcto y accionable) ANTES del ESTO NO (anti-patrones, gotchas, la historia de lo que se rompió). Answer-first. Úsalo al crear/editar docs o cuando una nota arranque con la historia del fallo y enrede al lector. Reordena/reencuadra SIN perder información. Transversal; una doc inline o bulk delegado a un agente con el mismo contrato."),
-                    BrainItem("🔍", "zoom-screenshot", "recorta y amplía regiones de una captura (ffmpeg) para leer texto fino ilegible",
-                              "skill · opt-in",
-                              "Leer/transcribir capturas cuyo texto fino es ilegible al verlas enteras: recorta y amplía regiones con ffmpeg antes de leerlas. Úsalo cuando el usuario deja un screenshot (menús, ajustes, UIs densas) y hay que leer texto pequeño con precisión, o transcribir varias capturas."),
-                    BrainItem("🔩", "ingenieria-inversa-gui-db-navegador", "ingeniería inversa de app legacy GUI+BD: driving la UI vía navegador + diff de la BD antes/después = doc con evidencia real",
-                              "skill · opt-in",
-                              "Método REUSABLE (independiente de app/dominio) para hacer ingeniería inversa de un sistema legacy con GUI + base de datos: driving la UI real vía navegador (claude-in-chrome u otro plugin) mientras se diffea el estado (BD y/o filesystem/config) antes/después de cada acción → documentación con evidencia real en vez de suposición. Incluye el estándar de DIFF COMPLETO ('indistinguible de la GUI'): fingerprint de TODA la BD antes/después para atrapar cualquier tabla tocada, no solo las candidatas. Requiere navegador con automatización, un visor web de la máquina donde corre la GUI y acceso directo a la BD/filesystem."),
-                    BrainItem("📕", "markdown-a-pdf", "convierte .md a PDF pulido y distribuible vía md-to-pdf (npx, sin instalar) con QA visual real",
-                              "skill · opt-in",
-                              "Convertir uno o varios .md a PDF pulido y distribuible (doc técnica, reportes, cualquier entregable que un humano abra fuera del chat) usando md-to-pdf vía npx, sin instalar nada. Incluye el gotcha que borra TODO el formato (--stylesheet reemplaza el tema default en vez de sumarse; usa --css para overrides), el CSS que evita que las tablas se corten entre páginas y el loop de QA visual obligatorio (leer cada página generada, no asumir que renderizó bien)."),
-                    BrainItem("🕹️", "control-gui-remota-por-ssh", "ver/operar una GUI remota por SSH sin VNC/RDP — screenshot/click/teclado DPI-aware; Windows·Linux·Mac",
-                              "skill · opt-in",
-                              "Ver y operar el escritorio de una máquina remota por SSH puro (sin VNC/RDP): screenshot, clicks, teclado, inspección de ventanas/controles, portapapeles, lanzar/cerrar apps y procesos. Resuelve los dos problemas duros: el aislamiento de logon-session (se despacha cada gesto a la sesión interactiva con una tarea programada) y el DPI-awareness (sin fijarlo, el screenshot sale truncado y los clicks se desvían). Windows: 15 scripts. Linux (KDE/Wayland): 13 scripts. macOS: 13 scripts. Multi-monitor y captura por-ventana en los tres."),
-                    BrainItem("🚚", "reubicar-master", "mover un master —cerebro+sesión— a otra casa/subfolder-repo git, sin lobotomía ni tail",
-                              "skill · opt-in",
-                              "Muda una sesión master COMPLETA de Claude Code a otro repo (caso canónico: los brain-master a cortex) sin dejar nada a medias: transcript re-anclado + cwd reescrito, cerebro del master migrado por su canal correcto, slug global y TODAS las referencias (masters.json target por-id, alias, symlink memory) corregidas de forma ATÓMICA, residuo quirúrgico barrido y doc=realidad. Úsala cuando un --resume cae en un folder muerto, un master quedó a medias (residuo + resume roto), o quieres consolidar los dos brain-master (Mac + Cachy) en cortex sin lobotomizarlos, sin fuga a un repo público ni duplicado divergente. Hermana de claude-proyecto-autocontenido (esa define DÓNDE vive el cerebro; ésta lo MUEVE de casa)."),
-                    BrainItem("🛰️", "coordinar-claudes", "coordina otros masters: despertar · encargar · vigilar · verificar · relevar OKs",
-                              "skill · opt-in",
-                              "Coordina otras sesiones master de Claude Code desde una sesión coordinadora, hablándoles en nombre del usuario sin hacerse pasar por él. Ciclo: DESPIERTA (despertar-master.sh las resuelve desde los transcripts —último customTitle = nombre, último cwd = dónde resumir, mtime = vida; gana el más reciente por nombre y una sesión viva NO se relanza— NO desde el masters.json que driftea) · ENCARGA la cola completa por Remote Control o su screen · VIGILA con vigilar-master.sh + Monitor (COMMIT / TURNO-TERMINADO / COLGADO / MUERTO) · DESTRABA (colgado, turno terminado con cola, tras un /compact) · VERIFICA por commits y uso real, no por lo que reporta · RELEVA los OKs del usuario (coordinar no es aprobar). Absorbió a despertar-master como su paso 1. NO crea masters, no los muda de repo (eso es reubicar-master) ni siembra sesiones entre máquinas."),
-                ]),
-        ]
-    }
+    private func liveItems(_ tier: BrainTier) -> [BrainItem] { brainState?.live(tier) ?? tier.items }
 }
 
 // MARK: - Subcomponents
@@ -1629,28 +1421,6 @@ private struct ProgressBar: View {
             }
         }
         .frame(height: 9)
-    }
-}
-
-/// Un nivel del cerebro (tier) con sus hojas — datos estáticos de la pestaña Cerebro.
-private struct BrainTier {
-    let emoji: String
-    let title: String
-    let color: Color
-    let subtitle: String
-    let items: [BrainItem]
-}
-
-/// Una hoja del árbol del cerebro (un hook / norma / skill).
-private struct BrainItem {
-    let emoji: String
-    let name: String
-    let desc: String
-    let event: String   // evento que lo dispara (chip al expandir)
-    let detail: String  // ejemplo / detalle de cuándo actúa (al expandir)
-    init(_ emoji: String, _ name: String, _ desc: String, _ event: String, _ detail: String) {
-        self.emoji = emoji; self.name = name; self.desc = desc
-        self.event = event; self.detail = detail
     }
 }
 

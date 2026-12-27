@@ -14,7 +14,7 @@
 ## Infra clave (donde estan las cosas)
 - Runner CI/CD: <...>
 - Repo nuevo: forkear <tu-repo-plantilla> -> proteger-ramas.sh -> bootstrap-claude.sh
-- Guards: ~/.claude/hooks/merge-develop-guard.sh
+- Guards: ~/.claude/hooks/ (el catálogo es brain/hooks/MANIFEST)
 
 ## Cabos sueltos / pendientes
 - <...>

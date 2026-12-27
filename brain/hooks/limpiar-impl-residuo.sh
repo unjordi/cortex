@@ -89,8 +89,8 @@ barrer_patron "$CLAUDE_DIR/reubicar-backups" '*.pre-reubicar.jsonl' "$DIAS_BACKU
 barrer_patron "$CLAUDE_DIR/reubicar-backups" '*.t2' "$DIAS_BACKUPS" d "reubicar-backups/t2"
 
 # 2) logs/stamps de barrer-ramas (uno por repo visitado, para siempre).
+# '*.log' ya cubre los .worktrees.log: un patrón aparte los contaría dos veces en --dry-run.
 barrer_patron "$CLAUDE_DIR/memory/.barrer-ramas" '*.log' "$DIAS_LOGS" f "barrer-ramas-logs"
-barrer_patron "$CLAUDE_DIR/memory/.barrer-ramas" '*.worktrees.log' "$DIAS_LOGS" f "barrer-ramas-logs"
 barrer_patron "$CLAUDE_DIR/memory/.barrer-ramas" '*.merge' "$DIAS_LOGS" f "barrer-ramas-stamps"
 # el stamp PELÓN (nombre = solo el slug numérico, SIN sufijo): `! -name '*.*'` para no re-atrapar los
 # .log/.worktrees.log/.merge de arriba (ya barridos primero → sin doble conteo, incluso en --dry-run).

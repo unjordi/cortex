@@ -47,19 +47,15 @@ Sólida = flujo/secuencia · Punteada (`style=dashed`) + etiqueta = referencia c
 Título del chart empieza con su nº de archivo (`06 · Declarar LISTO al fin de turno`); cross-refs citan por
 nº de archivo ("ver **05**"), NUNCA circulado ①②③ (iba desfasado −1 sin índice).
 
-## 6. Fan-out compartido de un comando git en Bash = 4 hooks PreToolUse/Bash (raíz común de 03 y sus zooms 06/07/08)
-Un comando `Bash` con git dispara **4 hooks PreToolUse/Bash** EN PARALELO (sin despachador, precedencia
-`deny>ask>allow`) + hooks PostToolUse. Los 4 pre (confirmado en la función `ev_de` de `install-brain.sh`,
-que mapea todos ellos a `PreToolUse|Bash`): ✋ merge-develop-guard
-· 🖥️ entorno-maquina-guard · 🌳 proteger-arbol · 🚧 no-bypass-deploy *(1 puede DENY: merge-develop-guard
-—su PASO 0 frena el push/merge directo a base, + su gate de merge-de-MR—; los otros 3 AVISAN)*. De esos 4, **3 INSPECCIONAN git**; el 4º —**no-bypass-deploy**— corre en el mismo fan-out pero
-**NO-OPEA sobre un comando git** (solo actúa ante un instalador/deploy corrido a mano). (🚧 git-branch-guard se CONSOLIDÓ en ✋ merge-develop-guard —como su PASO 0— el 2026-10-21; 🔗 merge-squash-guard y ✋ confirmar-merge-develop
-se CONSOLIDARON en ✋ merge-develop-guard el 2026-09-17; 📊 recordar-dashboard y 🕰️ rama-vieja se RETIRARON
-— tier `retirado` en el MANIFEST — y salieron de este fan-out.) En PostToolUse sobre ese Bash
-corren 📈 aviso-contexto (toda tool) + 🧹 barrer-ramas (Bash) — ninguno bloquea (🎼 recordar-orquestar y 🔀 hud-stale se RETIRARON overhaul 2026-09-18); los
+## 6. Fan-out compartido de un comando git en Bash = 3 hooks PreToolUse/Bash (raíz común de 03 y sus zooms 06/07/08)
+Un comando `Bash` con git dispara **3 hooks PreToolUse/Bash** EN PARALELO (sin despachador) + hooks PostToolUse.
+Los 3 pre (función `ev_de` de `install-brain.sh`, que los mapea a `PreToolUse|Bash`): 🖥️ entorno-maquina-guard
+· 🌳 proteger-arbol · 🚧 no-bypass-deploy. Los 3 AVISAN, ninguno bloquea; **2 INSPECCIONAN git** y no-bypass-deploy
+**NO-OPEA sobre un comando git** (solo actúa ante un instalador/deploy corrido a mano). Lo que decide si un push o
+un merge a base corre está fuera del fan-out: las reglas de auto mode y la protección de ramas del servidor (**06**).
+En PostToolUse sobre ese Bash corren 📈 aviso-contexto (toda tool) + 🧹 barrer-ramas (Bash), ninguno bloquea; los
 charts hacen foco en 📈 aviso-contexto (el watermark). El chart **03** es la VISTA de conjunto; sus **ZOOMS**
-—**06** (ruta de merge), **07** (proteger-arbol), **08** (nudges del push)— abren con esta MISMA raíz de 4
-y hacen zoom sobre su subconjunto de git-guards. Prohibido "cascada secuencial" o "los 2 hooks".
+son **06** (ruta de merge), **07** (proteger-arbol) y **08** (nudges del push). Prohibido "cascada secuencial" o "los 2 hooks".
 
 ## 7. Leyenda a incrustar en cada `.dot` = el ÁRBOL COMPLETO del README (generado, NO tecleado)
 Cada flowchart incrusta DOS cosas dentro de un `subgraph cluster_leyenda`:
@@ -100,14 +96,14 @@ Los TRES se regeneran JUNTOS desde el `.dot` con `bash docs/flowcharts/gen-chart
 La serie **01–05** es la columna de VISTA de conjunto (rehecha 2026-08-01, fiel al código). Los **06–14** se
 **re-canonizaron el 2026-08-07** desde los SVG huérfanos que habían quedado *gitignored SIN `.dot` ni leyenda*
 (deuda de mantenimiento, no basura): se les creó su `.dot` fuente, se inyectó la leyenda-árbol, se corrigió el
-`doc=realidad` (p. ej. `dod-verificar` y `merge-develop-guard` hoy usan un **juez-LLM**, no el pilón de regex viejo)
+`doc=realidad` (p. ej. el merge a base lo gobiernan auto mode y el servidor, no un hook)
 y se re-numeró para eliminar las colisiones (había dos 03, dos 04, dos 05) y el circulado −1.
 
 | Nº actual | Título | Rol | Huérfano viejo (nombre · circulado) |
 |---|---|---|---|
 | 01 | Instalación / actualización del cerebro | vista | (ya tracked) |
 | 02 | Ciclo de vida de la sesión | vista | (ya tracked; era «①») |
-| 03 | Enforcement de los git-guards (fan-out de 4, §6) | VISTA de conjunto | (ya tracked) |
+| 03 | Enforcement de los git-guards (fan-out de 3, §6) | VISTA de conjunto | (ya tracked) |
 | 04 | Delegación / orquestar fan-out | VISTA de conjunto | (ya tracked) |
 | 05 | Continuidad: checkpoint→compact→rehidratar | vista | (ya tracked) |
 | 06 | Integrar una rama a develop/main | zoom de 03 (merge) | `03-integrar-rama-a-developmain` · ② |

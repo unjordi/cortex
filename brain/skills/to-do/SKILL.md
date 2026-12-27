@@ -12,6 +12,11 @@ El punto del skill es que el usuario **no tenga que pedir "muéstrame el to-do" 
 3. **Puebla/refresca la interfaz de tareas del harness** (`TaskCreate`/`TaskUpdate`/`TaskList`; o `TodoWrite` si tu harness la expone) con los ítems VIVOS (grupos 🟢/🟡 de la vista) — ya redactados con la higiene de abajo y con su **estatus real**. Queda renderizada de una.
 4. Si la interfaz **ya trae tareas**, **reconcília** contra el backlog durable (no dupliques): sube lo que falte, corrige estatus, cierra lo hecho.
 
+5. **El HUD va en el MISMO orden que la vista.** El panel ordena por id de creación y solo muestra las primeras
+   abiertas. Si el orden no coincide, borra las ABIERTAS (`TaskUpdate status:"deleted"`) y créalas de nuevo en el
+   orden de la vista (🔥 → P1 → P2 → P3 → bloqueadas → en diseño), reconectando `addBlockedBy`; las completadas no se
+   tocan. Los urgentes llevan 🔥N al inicio del título: es prioridad, no estatus, así que no rompe la Regla 2.
+
 > **Reconciliar es ACTUAR, no avisar.** Si la task-list divergió del durable, la sincronizas en el acto
 > (`TaskUpdate`/`TaskCreate`); no anuncias que está stale ni que ya espeja el durable. Es tu HUD, no un
 > entregable que se narra: a lo sumo, una línea de que quedó reconciliada.
@@ -27,6 +32,9 @@ lápidas 🪦 al final del todo** — para que lo accionable se lea primero y el
 1. **🟢 Abierto y ATACABLE** — se puede trabajar YA: sin bloqueo externo, **o solo espera tu "go"**. Un
    ítem cuya recomendación ya está hecha y solo falta tu sí es **ATACABLE (🟢), NO una lista/categoría
    aparte** — "espera tu go" no es un limbo, es trabajo listo para arrancar.
+   **Abre con "🔥 Urgente, en orden de ataque"**, numerado (🔥1, 🔥2…), con el porqué de cada uno en una línea; sigue
+   P1 → P2 → P3. Ese orden se asienta en el durable ("🔥 Urgente (orden de ataque, <fecha>)") para que la próxima
+   sesión lo siembre igual. Sin urgentes, el bloque se omite.
 2. **🟡 Abierto pero NO atacable** — bloqueado de verdad: por un gate, una DECISIÓN de diseño que aún
    no tomas, o una máquina/persona externa. Dilo explícito: **por qué** está bloqueado y qué lo desbloquea.
 3. **✅ Cerrado ESTA sesión** — tabla de 2 columnas `PR / decisión → cierra el to-do`: qué se cerró

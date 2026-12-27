@@ -141,8 +141,7 @@ PlasmoidItem {
             if (data["exit code"] !== 0) return
             var active = ("" + (data.stdout || "")).trim()
             if (active === "") return   // sin señal fiable → no disparar de más
-            var snap = (root.snapshot && root.snapshot.account_uuid) ? root.snapshot.account_uuid : ""
-            if (active !== snap) root.forceRefresh()
+            if (root.cambioDeCuenta(root.snapshot, active)) root.refrescarCuota()
         }
     }
 
@@ -202,8 +201,8 @@ PlasmoidItem {
 
     // Publica el masters.json LOCAL + los respaldos de sesiones al folder de sync configurado, invocando el
     // script COMPARTIDO brain/sesiones-master/publicar-roster.sh del clon (una sola implementación; los 3
-    // widgets la llaman — Opción A, 2026-10-14). Lo dispara checkUpdateRemote() (el ciclo de chequeo de
-    // versión, como pidió Jordi). Fire-and-forget, FAIL-OPEN. Resuelve el clon en-shell (sin depender de
+    // widgets la llaman). Lo dispara checkUpdateRemote() (el ciclo de chequeo de
+    // versión). Fire-and-forget, FAIL-OPEN. Resuelve el clon en-shell (sin depender de
     // updRepoPath, que exige linux/install.sh; aquí basta el script).
     P5Support.DataSource {
         id: publishRosterRunner
@@ -526,8 +525,22 @@ PlasmoidItem {
         catSource.connectSource("cat \"" + aliasDir + "/proyectos-alias.json\" 2>/dev/null")
         catSource.connectSource("cat \"" + aliasDir + "/sesiones-alias.json\" 2>/dev/null")
     }
+    function refrescarCuota() { refreshRunner.connectSource("systemctl --user start cortex.service") }
+    // ¿Adelantar la lectura porque una ventana ya pasó su reset? La edad corre desde el último INTENTO
+    // (fetched_at): con la lectura fallando (stale), reintentar le toca al timer de 5 min.
+    function tocaConsultar(snap, resetPasado, ahora) {
+        if (!snap || !resetPasado || snap.stale === true) return false
+        var t = Date.parse(snap.fetched_at || snap.updated_at || "")
+        return !isNaN(t) && ahora - t > 60000
+    }
+    // ¿La cuenta activa es otra que la del último intento (auth)? Los números pueden seguir siendo de la anterior.
+    function cambioDeCuenta(snap, activa) {
+        if (activa === "") return false
+        var previa = !snap ? "" : ((snap.auth && snap.auth.account_uuid) || snap.account_uuid || "")
+        return activa !== previa
+    }
     function forceRefresh() {
-        refreshRunner.connectSource("systemctl --user start cortex.service")
+        refrescarCuota()
         // ↻ es un clic EXPLÍCITO → además de refrescar la cuota, fuerza el chequeo de versión saltando
         // el throttle de 15 min (updLastCheck=0 desactiva el guard de checkUpdate). Antes ↻ era quota-only
         // y el banner de update no aparecía al pedirlo a mano. Paridad: macOS forceCheck + Windows OnRefresh.
@@ -649,7 +662,7 @@ PlasmoidItem {
         else if (renameKind === "session") renameSession(renameKey, newText)
     }
 
-    // epoch ms del último forceRefresh disparado por un reset ya pasado (guard anti-bucle).
+    // epoch ms de la última lectura adelantada por un reset ya pasado.
     property double lastResetRefresh: 0
     // epoch ms del último chequeo de cambio de cuenta (cada 30s, no en cada tick de 10s).
     property double lastAccountCheck: 0
@@ -661,19 +674,14 @@ PlasmoidItem {
         triggeredOnStart: true
         onTriggered: {
             reload()   // re-lee state.json/stats.json local (barato)
-            // Anti-"% pegado": si una ventana (5h/semanal) YA pasó su reset pero el snapshot es
-            // viejo (>60s), el % mostrado sería el de la ventana anterior hasta el próximo fetch.
-            // Disparamos forceRefresh() para adelantarlo. Acotado por lastResetRefresh (≥60s) para
-            // NO machacar systemctl/API cada tick de 10s; el piso anti-abuso de ~5 min lo aplica
-            // cortex.service por dentro (un forceRefresh de más ahí es no-op). Espeja el
-            // `(anyResetPassed && age > 60)` de AppDelegate.swift.
-            var age = root.snapshotAgeSec()
-            if (root.anyResetPassed && age > 60 && (Date.now() - root.lastResetRefresh) > 60000) {
+            // Una ventana que ya pasó su reset se vuelve a leer sin esperar los 5 min del timer de systemd.
+            // lastResetRefresh acota el caso en que el fetch se cae sin escribir su intento.
+            if (Date.now() - root.lastResetRefresh > 60000 && root.tocaConsultar(root.snapshot, root.anyResetPassed, Date.now())) {
                 root.lastResetRefresh = Date.now()
-                root.forceRefresh()
+                root.refrescarCuota()
             }
-            // Cambio de CUENTA: lee la cuenta activa (~/.claude.json) cada 30s (unjordi: "no hace falta
-            // que sea tan ansioso") y, si difiere de la del snapshot, fuerza un refetch — sin esto el
+            // Cambio de CUENTA: lee la cuenta activa (~/.claude.json) cada 30s (más seguido no hace
+            // falta) y, si difiere de la del snapshot, fuerza un refetch — sin esto el
             // widget mostraba la cuota de la cuenta anterior hasta 5.5 min. Espeja el chequeo de cuenta
             // de refresh() en AppDelegate.swift. accountCheckSource compara y dispara en onNewData.
             if ((Date.now() - root.lastAccountCheck) > 30000) {
@@ -1051,199 +1059,24 @@ PlasmoidItem {
         sessionMoveSource.connectSource(cmd)
     }
 
-    // ---------- Pestaña Cerebro: ESTRUCTURA curada + ESTADO real ----------
-    // La ESTRUCTURA (qué piezas hay, su explicación, su evento y detalle) es curada y espeja el
-    // BrainItem de PopoverView.swift; el ESTADO de instalación de cada pieza se LEE de la realidad
-    // (~/.claude vía brain-scan.sh) y se resuelve con brainStatus(). Textos en español, literales del Swift.
-    // De más duro (arriba) a más leve (abajo).
-    readonly property var brainTiers: [
-        {
-            emoji: "🔒", title: "Hooks Forzosos", color: "#cf5a49",
-            subtitle: "hooks que bloquean (deny) — no negociables",
-            items: [
-                { emoji: "🔗", name: "merge-develop-guard",    desc: "push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito",
-                  event: "PreToolUse · Bash",
-                  detail: "Candado ÚNICO de git. Como PASO 0 deniega el `git push`/merge directo a develop/main y te redirige a ramita→MR (absorbió a git-branch-guard, 2026-10-21). Un `gh pr merge`/`glab mr merge` a develop sin --squash se deniega, para que la ramita colapse a un commit curado; además busca tu OK explícito en el chat reciente antes de integrar. A main exige lenguaje de release ('hasta main', 'libera') y va SIN squash (conserva historia). Un 'sigue/avanza' NO cuenta como autorización." },
-                { emoji: "💸", name: "delegacion-gate",        desc: "reclutar agente con costo → pide tu consentimiento (puede negar)",
-                  event: "PreToolUse · Task",
-                  detail: "Al reclutar un agente calcula su nivel de costo (gratis/incluido/con costo, según tu ventana de 5h) y pide consentimiento mostrando tu cuota real. Puedes negar y el agente no corre." },
-                { emoji: "🛑", name: "limite-gasto",           desc: "reclutar agente con el gasto pasado del techo → denegado",
-                  event: "PreToolUse · Task",
-                  detail: "Freno DURO (distinto del gate que pregunta): si el gasto real ya rebasó un techo configurable (sobreuso o ventana 5h), bloquea reclutar más agentes para que un workflow desbocado no siga quemando dinero. Techo por env (LIMITE_GASTO_OVERAGE_PCT / LIMITE_GASTO_5H_PCT)." },
-                { emoji: "🧵", name: "forzar-checkpoint",      desc: "al 92% de contexto, o al entregar un /compact sin checkpoint reciente → frena el cierre del turno hasta invocar la skill checkpoint",
-                  event: "Stop",
-                  detail: "Al cruzar el 92% del punto real de compact, el Stop frena el cierre del turno y ordena invocar la skill checkpoint (con aviso visible y sonoro en la Mac). Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta), con tope de 3 frenos (FORZAR_CHECKPOINT_MAX_FRENOS). Re-arma tras compactar." }
-            ]
-        },
-        {
-            emoji: "🔔", title: "Automático", color: "#e8884a",
-            subtitle: "hooks que inyectan / recuerdan — no bloquean",
-            items: [
-                { emoji: "⏳", name: "fondo-por-tiempo",          desc: "comando Bash que tarda más de 15 s → pasa solo al fondo",
-                  event: "PreToolUse · Bash",
-                  detail: "Baja el timeout de cada llamada Bash en primer plano a CLAUDE_FONDO_MS (15000 ms). Lo que no termina en ese tiempo lo pasa Claude Code al fondo y avisa al terminar, así la sesión no se queda bloqueada esperando un comando largo. No toca las llamadas que ya van al fondo ni las que piden menos tiempo." },
-                { emoji: "🧭", name: "sesion-inicio",             desc: "al abrir/retomar reinyecta rama + norma de git + orden de leer memoria",
-                  event: "SessionStart",
-                  detail: "Al abrir/retomar sesión o tras compactar, reinyecta la rama actual, la norma de git y la orden de leer MEMORY/estado. Antídoto a 'se me va la onda al cambiar de sesión o compu'." },
-                { emoji: "🖥️", name: "entorno-maquina-guard",     desc: "commit de algo machine-specific al .claude/memory/ del repo → aviso",
-                  event: "PreToolUse · Bash",
-                  detail: "Mecanismo de la norma 'el entorno de MÁQUINA vive GLOBAL, jamás en un repo': si un `git commit` mete al .claude/memory/ del repo algo específico-de-esta-máquina (un entorno-maquina.md, aliases personales, rutas de tu $HOME, 'Rosetta' sin condicional) avisa —no bloquea—, porque viaja por git y miente al clonar en otra compu/OS. Eso vive SOLO en el entorno GLOBAL per-máquina (~/.claude/entorno-maquina.md); el repo deja lo portable/condicional." },
-                { emoji: "📝", name: "delegacion-registrar",      desc: "registra el consentimiento (materializa el “pregunta 1×”)",
-                  event: "PostToolUse · Task",
-                  detail: "Tras un consentimiento aprobado lo registra para no volver a preguntar (1× por máquina o por workflow, según el nivel de costo). Materializa el 'pregunta una sola vez'." },
-                { emoji: "🧵", name: "rehidratar-hilo",           desc: "al retomar/tras compactar reinyecta el hilo mental de la tarea",
-                  event: "SessionStart",
-                  detail: "Al abrir/retomar sesión o tras compactar, relee .claude/memory/hilo-mental-actual.md y lo reinyecta por additionalContext (canal fiable de SessionStart). Es la mitad 'leer' del par con el skill checkpoint (la mitad 'escribir'). Silencioso si el archivo no existe." },
-                { emoji: "♻️", name: "aviso-drift-cerebro",       desc: "la copia GLOBAL del cerebro quedó atrás de la fuente → aviso",
-                  event: "SessionStart",
-                  detail: "Al iniciar sesión compara la copia GLOBAL instalada (~/.claude/hooks, skills y el bloque de normas de ~/.claude/CLAUDE.md) contra la fuente única y, si quedó atrás o se editó en vivo, avisa (warn-only) para portarlo a la fuente y re-correr install-brain. Throttle propio por frente, 6h si salió limpio. El cerebro ya no viaja por-repo (solo global)." },
-                { emoji: "🧹", name: "barrer-ramas",            desc: "barre ramas locales ya integradas (zombies squash-safe) en 2º plano",
-                  event: "SessionStart",
-                  detail: "Al iniciar sesión en un repo con remoto, y como mucho cada 24h, lanza limpiar-ramas.sh en segundo plano para borrar las ramas locales ya integradas (MR mergeado con --squash → remota borrada, o commits ya en la base por equivalencia de parche). Conserva todo trabajo sin integrar; nunca toca la actual/base/develop/main/Develop*/keep/*." },
-                { emoji: "💾", name: "exportar-sesion-master",  desc: "auto-export de las sesiones *-master a ~/.claude-sessions (o Drive vía CLAUDE_SESSIONS_DRIVE); detached, sobrevive el cleanup de 30 días",
-                  event: "Stop · SessionEnd · PreCompact",
-                  detail: "Exporta el transcript comprimido de una sesión cuyo título sea *-master (o ya listada en masters.json) a la carpeta de sesiones (default ~/.claude-sessions; override CLAUDE_SESSIONS_DRIVE para una nube → la sesión viaja entre máquinas) para poder --resume la MISMA sesión después. Corre DETACHED (nohup, lock por-sid) con debounce en Stop; SessionEnd fija el estado final y detecta masters nuevos; PreCompact es bonus. Sobrevive el cleanup de 30 días de Claude Code. Silencioso y fail-open: si no es master o falta el motor/node, no hace nada." },
-                { emoji: "🗂️", name: "checkpoint-mecanico",     desc: "el 80% del checkpoint a CERO tokens de modelo, andamio mecánico justo antes de compactar",
-                  event: "PreCompact",
-                  detail: "Justo antes de compactar, corre (detached, lock por-sid, memoria acotada en streaming) bin/checkpoint-mecanico.js sobre el transcript: extrae archivos tocados, mensajes de git commit, citas TEXTUALES del usuario y métricas de sesión — sin gastar tokens de modelo — y las deja en .claude/memory/hilo-mental-actual.andamio.md (sidecar, NUNCA pisa el hilo-mental-actual.md que escribe el modelo). El skill checkpoint lo fusiona; el juicio (en qué estamos, decisión abierta, siguiente paso) lo sigue poniendo el modelo. Fail-open: sin node/jq o sin .claude/memory, no hace nada." },
-                { emoji: "🧺", name: "recordar-cosechar",       desc: "espejo automático del TaskList vivo al backlog durable (estado-proyecto.md)",
-                  event: "Stop",
-                  detail: "Al terminar un turno, vuelca los PENDIENTES del TaskList vivo de la sesión a un bloque fenced dentro de .claude/memory/estado-proyecto.md (determinista, sin LLM; solo si el .md ya existe). Idempotente y silencioso." },
-                { emoji: "⏳", name: "aviso-contexto",            desc: "el contexto se está llenando → ordena checkpoint y propón /compact",
-                  event: "PostToolUse",
-                  detail: "Vigila cuánto creció el contexto desde el último /compact y, al cruzar bandas por debajo del auto-compact, inyecta un aviso escalado (heads-up → checkpoint ahora → inminente) para volcar el hilo con checkpoint y compactar proactivamente." },
-                { emoji: "🌳", name: "proteger-arbol",            desc: "git destructivo que orfanaría commits sin pushear → aviso (no bloquea)",
-                  event: "PreToolUse · Bash",
-                  detail: "Antes de un git destructivo (reset --hard, rebase, checkout -f, branch -D) que podría orfanar commits sin pushear en el árbol de trabajo, avisa —no bloquea." },
-                { emoji: "🧬", name: "proteger-fuente-cerebro",   desc: "editas la copia INSTALADA del cerebro (regenerable) → aviso",
-                  event: "PreToolUse · Edit/Write/MultiEdit",
-                  detail: "Al editar una skill/hook bajo ~/.claude/skills|hooks que TIENE fuente en el clon canónico (brain/skills|hooks), avisa —no bloquea— que esa copia es REGENERABLE: el próximo install-brain la sobrescribe y la edición muere sin rastro. Redirige a editar la FUENTE y propagar con install-brain/sincronizar. Si no hay fuente (skill/hook puramente local), calla. Corre verificar-cerebro para el drift completo instalada-vs-fuente." },
-                { emoji: "🚧", name: "no-bypass-deploy",         desc: "corres el instalador/deploy a mano en vez de la herramienta oficial → aviso",
-                  event: "PreToolUse · Bash",
-                  detail: "Avisa —no bloquea— cuando se corre a mano el instalador/deploy de un proyecto en vez de su herramienta oficial: el cerebro/widget se actualiza con el WIDGET (updater ⬆), nunca con install-brain.sh a pelo; generalizado a cualquier install/deploy (deploy.sh, make deploy…). Correr el script crudo se salta backup/atomicidad/sello-de-versión/re-cableado. NO dispara en --dry-run/--help ni en CI ni sobre una mención entrecomillada; fail-safe." }
-            ]
-        },
-        {
-            emoji: "📜", title: "Normas", color: "#4a90d9",
-            subtitle: "reglas que Claude se autoimpone (CLAUDE.md)",
-            items: [
-                { emoji: "🎯", name: "Definition of Done",    desc: "verde técnico ≠ Done/Listo/Ya Quedó; exige QA o un OK explícito",
-                  event: "CLAUDE.md · norma",
-                  detail: "Algo es LISTO solo si tú lo validaste (QA) o autorizaste el cierre. 'Verde técnico' es necesario pero insuficiente; la autorización es acotada y NO transitiva." },
-                { emoji: "🪞", name: "Doc <= realidad",       desc: "cambió algo → actualiza su doc en la misma tanda, sin preguntar",
-                  event: "CLAUDE.md · norma",
-                  detail: "Cuando cambia algo (config, ruta, comportamiento) se actualiza su doc en la misma tanda, sin preguntar. Primero revisar el estado real, luego editar: una doc que miente es peor que nada. Y con iniciativa: ¿vive en MÁS de un lugar (un README y su UI, varias plataformas, un ejemplo)? rastréalas (grep del valor viejo) y actualízalas todas — una copia desincronizada ya miente." },
-                { emoji: "🌿", name: "Flujo de git",          desc: "ramita → MR → develop (squash); main es release-only",
-                  event: "CLAUDE.md · norma",
-                  detail: "Todo push va a ramitas; se integra por MR a develop con squash; main es release-only (decisión humana deliberada). 1–3 devs → auto-merge; ≥4 devs → se revisa." },
-                { emoji: "💰", name: "Costo de delegación",   desc: "gratis / incluido / con costo — window-aware, lee tu cuota",
-                  event: "CLAUDE.md · norma",
-                  detail: "Reclutar agentes cuesta según nivel: gratis (local), incluido (Claude dentro de la ventana 5h) o con costo (overage / API externa / desconocido). La cadencia del permiso depende del nivel." }
-            ]
-        },
-        {
-            emoji: "💡", title: "Skills", color: "#3aa76d",
-            subtitle: "herramientas opt-in — las invocas tú",
-            items: [
-                { emoji: "💾", name: "checkpoint", desc: "vuelca el hilo mental a disco para compactar sin perderlo",
-                  event: "skill · opt-in",
-                  detail: "Vuelca lo efímero del chat (el hilo: qué haces ahora, la decisión abierta, el siguiente paso) a hilo-mental-actual.md, para poder compactar cuanto quieras sin perder el hilo. Es la mitad 'escribir' del par con el hook rehidratar-hilo (la mitad 'leer'). Córrelo antes de un /compact o en una pausa natural." },
-                { emoji: "🗂️", name: "to-do", desc: "carga la interfaz de tareas del harness desde el backlog durable (estado-proyecto.md)",
-                  event: "skill · opt-in",
-                  detail: "El skill de to-dos/backlog. Con /to-do carga la interfaz de tareas del harness poblada AL VUELO desde el backlog durable (estado-proyecto.md) —sin pedirla a mano cada vez— y cura tareas con higiene durable: título = el QUÉ, estatus en su CAMPO (no incrustado en el texto), fechas ABSOLUTAS (nunca 'hoy'). Separación dura: la task-list del harness es SCRATCH de sesión; la fuente de verdad es estado-proyecto.md." },
-                { emoji: "🛟", name: "reconstruir-contexto", desc: "red de emergencia: reconstruye el hilo cuando el checkpoint quedó pobre y /compact fundió el detalle",
-                  event: "skill · opt-in",
-                  detail: "Cuando retomas y el hilo mental quedó inútil (checkpoint pobre/ausente + un /compact que fundió el detalle real), EXCAVA en orden barato→caro: andamio mecánico → backlog durable (estado-proyecto/bitácora) → transcript .jsonl acotado, y cierra re-volcando un hilo bueno con checkpoint. Es la red de emergencia del par checkpoint/rehidratar-hilo para cuando ESE par falló." },
-                { emoji: "📦", name: "cerrar-slice", desc: "build+tests+memoria al día + MR con resumen curado por slice",
-                  event: "skill · opt-in",
-                  detail: "Ritual de cierre de un slice: build+tests verdes, memoria al día (bitácora), MR con resumen curado en prosa, y el Paso 5 de cosechar lo genérico de vuelta al cerebro global." },
-                { emoji: "📐", name: "diagramar", desc: "diagrama según su DESTINO: yEd editable (.dot→graphml) o Mermaid versionado",
-                  event: "skill · opt-in",
-                  detail: "Produce un diagrama eligiendo el flujo según su destino: para EDITAR a mano, modela en .dot (Graphviz) → .graphml de yEd; para VERSE en GitHub/docs, Mermaid en un .md versionado. Regla dura: un diagrama entregable nunca queda solo como artefacto local gitignorado ni widget efímero del chat." },
-                { emoji: "🧪", name: "estandar-pruebas", desc: "estándar único de pruebas: el caso de uso de una persona, firmas R1–R11, auditar prueba por prueba con registro, revisión semántica de CADA ítem y la pasada de limpieza",
-                  event: "skill · opt-in",
-                  detail: "El estándar de pruebas de todos los proyectos: qué cuenta como prueba (puede fallar y falla contra el código viejo), las firmas de rechazo R1–R8, cómo se escribe una prueba desde el caso de uso y cómo se revisa una existente (veredicto por aserto), la revisión semántica de CADA ítem y la pasada de limpieza que corre en cerrar-slice y al cierre de cada épica. Su mecanismo es contraprueba.sh." },
-                { emoji: "🔬", name: "auditar-proceso-algoritmo", desc: "auditor experto READ-ONLY: proceso industrial + algoritmo → hallazgos priorizados",
-                  event: "skill · opt-in",
-                  detail: "Manda un agente-auditor experto (procesos industriales/logísticos + análisis de algoritmos) a revisar a fondo un flujo de negocio o el propio cerebro, y entregar hallazgos priorizados SIN tocar nada. Aliméntalo con los flowcharts del proceso (skill diagramar, 'los zapatos') + la investigación de dominio + datos de estrés. Hermano de diagramar: primero el mapa, luego el auditor." },
-                { emoji: "🩺", name: "auditar-coherencia-cerebro", desc: "fan-out READ-ONLY sobre el propio cerebro: evasiones/huecos/drift → loop hasta converger",
-                  event: "skill · opt-in",
-                  detail: "Lanza un fan-out de auditores READ-ONLY sobre la COHERENCIA del propio cerebro (guards+flowcharts+doc): ¿se evade un guard? ¿un flowchart miente vs el código? ¿doc desincronizada? Cada guard se audita POR EJECUCIÓN en un sandbox (no solo lectura). Con OK, itera fix→re-auditar (cada hallazgo con su test) hasta CONVERGER. Es el modo-cerebro de auditar-proceso-algoritmo, empaquetado." },
-                { emoji: "🧪", name: "auditar-suficiencia-operativa", desc: "¿ALCANZA la doc para HACER el trabajo? tareas reales ✅/⚠️/❌ + re-auditar tras arreglar",
-                  event: "skill · opt-in",
-                  detail: "Audita una doc/cerebro por SUFICIENCIA OPERATIVA, no por coherencia: enumera las tareas reales que alguien tendrá que hacer y las califica ✅/⚠️/❌ con archivo:línea. Exige RE-AUDITAR con el prompt idéntico tras arreglar los hallazgos, porque los arreglos introducen contradicciones nuevas." },
-                { emoji: "🧬", name: "auditor-semantico", desc: "¿el código HACE lo que queremos? 2 capas: checks deterministas + criterio LLM",
-                  event: "skill · opt-in",
-                  detail: "Auditoría SEMÁNTICA de código: verifica que el mecanismo haga lo que queremos que haga (intención de negocio), no solo que compile y pase tests. Capa 1 = checks bash deterministas (scripts/auditor-semantico/, gratis, corre en CI); Capa 2 = re-verifica cada invariante de invariantes-semanticos.yml con criterio LLM + revisión abierta de bugs. Motor genérico (viaja del template); checks/.yml los afina cada repo a su stack/dominio. Cosecha lo hallado: lo mecánico → check nuevo, lo no-determinista → manifiesto." },
-                { emoji: "📐", name: "canonizar-cerebro", desc: "lleva un cerebro instanciado drifteado a la firma-árbol canónica (reprefija, reescribe CLAUDE+MEMORY, verifica 1:1)",
-                  event: "skill · opt-in",
-                  detail: "Lleva el cerebro de un proyecto INSTANCIADO (cps, fluxcore, plantilladotnet) a la firma-árbol canónica cuando drifteó: memorias sueltas sin prefijo, CLAUDE.md desactualizado, MEMORY.md plano. Reclasifica cada memoria a su prefijo (dom-/dev-/ux-/qa- + núcleo) con git mv (historia intacta), dedup con RESCATE de datos únicos, reescribe CLAUDE.md a firma-árbol y MEMORY.md a índice-por-prefijo, y verifica el 1:1 con verificar-firma-canonica.sh (el detector del GATE del auditor). Humano-en-el-loop, no auto-mutador ciego." },
-                { emoji: "🪶", name: "desinflar-memorias", desc: "adelgaza memorias sin perder lecciones: narrativa → 1 línea, mitos → ⚰️ Lápidas al final",
-                  event: "skill · opt-in",
-                  detail: "Desinfla un árbol de memorias inflado de narrativa, tutoriales y conocimiento ya desmentido SIN perder ninguna lección: cada tirada de historia se colapsa a su lección en 1-2 líneas EN SU LUGAR, y los mitos descartados se comprimen a una línea y se mudan a una sección ⚰️ Lápidas AL FINAL del archivo (si los borras, el siguiente agente los re-descubre). No toca la bitácora ni el hilo: son append-only por diseño." },
-                { emoji: "🌙", name: "turno-nocturno", desc: "Claude trabaja solo de noche: contrato medible, decide-o-parquea, checkpoint c/2h",
-                  event: "skill · opt-in",
-                  detail: "Protocolo para dejar a Claude trabajando SOLO de noche: eco del contrato antes de empezar (alcance, criterio de cierre MEDIBLE, lo intocable, dónde queda visible el resultado), preflight de herramientas/quota, regla de decisión (dentro del alcance decide y sigue; fuera, parquea y brinca), autorización durable a disco y checkpoint cada ~2h." },
-                { emoji: "🔁", name: "mandato-loop", desc: "el MOLDE para redactar un mandato de /loop de épica/lote",
-                  event: "skill · opt-in",
-                  detail: "El molde con que un master redacta un mandato de /loop de épica/lote: «Cómo se redacta» (sin trazabilidad, sin «el LISTO lo da el usuario», criterio CIERRA-CUANDO por fila, nada de colas ajenas) + el bloque text completo (worktree por fila, FILAS, ÉPICA TERMINADA, CADA RONDA, DELEGACIÓN, PRUEBAS §1-7, HIGIENE MENTAL, REGLAS). NO es turno-nocturno." },
-                { emoji: "🎓", name: "investigar-dominio", desc: "ponte experto en un dominio (fan-out DOC-FIRST) → memorias durables + skills",
-                  event: "skill · opt-in",
-                  detail: "Ponerte al día como EXPERTO en un dominio/ecosistema maduro sin investigar al aire: delega un fan-out de agentes a barrer la documentación oficial + issues/foros de cada pieza (método DOC-FIRST), cosecha en DOS capas (memorias de investigación indexadas + skills reutilizables, con la capa profunda separada) y REVISA las decisiones actuales contra el conocimiento nuevo para no arrastrar deuda técnica. Trae plantilla-prompt pegable para encargárselo a otro Claude." },
-                { emoji: "📚", name: "construir-missing-manual", desc: "fabrica el manual/wiki de referencia exhaustivo que no existe (fan-out que investiga 1× y hornea) → artefacto consultable OFFLINE",
-                  event: "skill · opt-in",
-                  detail: "FABRICAR el manual/wiki de referencia EXHAUSTIVO que debería existir y no existe (o vive disperso/solo-en-la-web), como un artefacto CONSULTABLE OFFLINE: un skill-monstruo con un documento por sub-tema, construido por fan-out de agentes que investigan a fondo UNA vez y hornean todo para no volver a internet nunca. Úsalo cuando tú o el usuario digan 'necesito la documentación de X y ni existe / está regada / no quiero volver a buscarla', con variantes por OS/proveedor/componente. NO es investigar-dominio (eso es volverte experto + auditar tus decisiones); esto PRODUCE el artefacto de referencia." },
-                { emoji: "☀️", name: "positivar-doc", desc: "reescribe una doc answer-first: 'ESTO SÍ' (método correcto) antes del 'ESTO NO'",
-                  event: "skill · opt-in",
-                  detail: "Reescribe una memoria/skill/doc para que cada nugget abra con ESTO SÍ (el método/valor correcto y accionable) ANTES del ESTO NO (anti-patrones, gotchas, la historia de lo que se rompió). Answer-first. Úsalo al crear/editar docs o cuando una nota arranque con la historia del fallo y enrede al lector. Reordena/reencuadra SIN perder información. Transversal; una doc inline o bulk delegado a un agente con el mismo contrato." },
-                { emoji: "🔍", name: "zoom-screenshot", desc: "recorta y amplía regiones de una captura (ffmpeg) para leer texto fino ilegible",
-                  event: "skill · opt-in",
-                  detail: "Leer/transcribir capturas cuyo texto fino es ilegible al verlas enteras: recorta y amplía regiones con ffmpeg antes de leerlas. Úsalo cuando el usuario deja un screenshot (menús, ajustes, UIs densas) y hay que leer texto pequeño con precisión, o transcribir varias capturas." },
-                { emoji: "🔩", name: "ingenieria-inversa-gui-db-navegador", desc: "ingeniería inversa de app legacy GUI+BD: driving la UI vía navegador + diff de la BD antes/después = doc con evidencia real",
-                  event: "skill · opt-in",
-                  detail: "Método REUSABLE (independiente de app/dominio) para hacer ingeniería inversa de un sistema legacy con GUI + base de datos: driving la UI real vía navegador (claude-in-chrome u otro plugin) mientras se diffea el estado (BD y/o filesystem/config) antes/después de cada acción → documentación con evidencia real en vez de suposición. Incluye el estándar de DIFF COMPLETO ('indistinguible de la GUI'): fingerprint de TODA la BD antes/después para atrapar cualquier tabla tocada, no solo las candidatas. Requiere navegador con automatización, un visor web de la máquina donde corre la GUI y acceso directo a la BD/filesystem." },
-                { emoji: "📕", name: "markdown-a-pdf", desc: "convierte .md a PDF pulido y distribuible vía md-to-pdf (npx, sin instalar) con QA visual real",
-                  event: "skill · opt-in",
-                  detail: "Convertir uno o varios .md a PDF pulido y distribuible (doc técnica, reportes, cualquier entregable que un humano abra fuera del chat) usando md-to-pdf vía npx, sin instalar nada. Incluye el gotcha que borra TODO el formato (--stylesheet reemplaza el tema default en vez de sumarse; usa --css para overrides), el CSS que evita que las tablas se corten entre páginas y el loop de QA visual obligatorio (leer cada página generada, no asumir que renderizó bien)." },
-                { emoji: "🕹️", name: "control-gui-remota-por-ssh", desc: "ver/operar una GUI remota por SSH sin VNC/RDP — screenshot/click/teclado DPI-aware; Windows·Linux·Mac",
-                  event: "skill · opt-in",
-                  detail: "Ver y operar el escritorio de una máquina remota por SSH puro (sin VNC/RDP): screenshot, clicks, teclado, inspección de ventanas/controles, portapapeles, lanzar/cerrar apps y procesos. Resuelve los dos problemas duros: el aislamiento de logon-session (se despacha cada gesto a la sesión interactiva con una tarea programada) y el DPI-awareness (sin fijarlo, el screenshot sale truncado y los clicks se desvían). Windows: 15 scripts. Linux (KDE/Wayland): 13 scripts. macOS: 13 scripts. Multi-monitor y captura por-ventana en los tres." },
-                { emoji: "🚚", name: "reubicar-master", desc: "mover un master —cerebro+sesión— a otra casa/subfolder-repo git, sin lobotomía ni tail",
-                  event: "skill · opt-in",
-                  detail: "Muda una sesión master COMPLETA de Claude Code a otro repo (caso canónico: los brain-master a cortex) sin dejar nada a medias: transcript re-anclado + cwd reescrito, cerebro del master migrado por su canal correcto, slug global y TODAS las referencias (masters.json target por-id, alias, symlink memory) corregidas de forma ATÓMICA, residuo quirúrgico barrido y doc=realidad. Úsala cuando un --resume cae en un folder muerto, un master quedó a medias (residuo + resume roto), o quieres consolidar los dos brain-master (Mac + Cachy) en cortex sin lobotomizarlos, sin fuga a un repo público ni duplicado divergente. Hermana de claude-proyecto-autocontenido (esa define DÓNDE vive el cerebro; ésta lo MUEVE de casa)." },
-                { emoji: "🛰️", name: "coordinar-claudes", desc: "coordina otros masters: despertar · encargar · vigilar · verificar · relevar OKs",
-                  event: "skill · opt-in",
-                  detail: "Coordina otras sesiones master de Claude Code desde una sesión coordinadora, hablándoles en nombre del usuario sin hacerse pasar por él. Ciclo: DESPIERTA (despertar-master.sh las resuelve desde los transcripts —último customTitle = nombre, último cwd = dónde resumir, mtime = vida; gana el más reciente por nombre y una sesión viva NO se relanza— NO desde el masters.json que driftea) · ENCARGA la cola completa por Remote Control o su screen · VIGILA con vigilar-master.sh + Monitor (COMMIT / TURNO-TERMINADO / COLGADO / MUERTO) · DESTRABA (colgado, turno terminado con cola, tras un /compact) · VERIFICA por commits y uso real, no por lo que reporta · RELEVA los OKs del usuario (coordinar no es aprobar). Absorbió a despertar-master como su paso 1. NO crea masters, no los muda de repo (eso es reubicar-master) ni siembra sesiones entre máquinas." }
-            ]
-        },
-        {
-            emoji: "🤖", title: "Agentes", color: "#9d7bd8",
-            subtitle: "trabajadores que Claude puede delegar en paralelo — integrados en Claude Code",
-            items: [
-                { emoji: "🃏", name: "claude", desc: "comodín: cualquier tarea que no encaje en un agente más específico",
-                  event: "agente · lo delega Claude",
-                  detail: "Agente de propósito general, el default cuando no se nombra uno más específico. Hereda todas las herramientas; úsalo para tareas sueltas que no encajan en Explore/Plan/general-purpose." },
-                { emoji: "🔭", name: "Explore", desc: "búsqueda read-only de amplio barrido; devuelve la conclusión, no vuelca archivos",
-                  event: "agente · lo delega Claude",
-                  detail: "Agente de SOLO LECTURA para barridos amplios (muchos archivos/carpetas/convenciones de nombres): localiza el código y devuelve la CONCLUSIÓN, no el volcado de archivos. Lee fragmentos — no revisa ni audita a fondo." },
-                { emoji: "🧰", name: "general-purpose", desc: "investigación y tareas multi-paso: busca y ejecuta cuando no sabes dónde está algo",
-                  event: "agente · lo delega Claude",
-                  detail: "Agente general para investigar preguntas complejas, buscar código y ejecutar tareas multi-paso. Úsalo cuando buscas una palabra/archivo y no confías en acertar en los primeros intentos. Acceso a todas las herramientas." },
-                { emoji: "🗺️", name: "Plan", desc: "arquitecto: diseña un plan de implementación paso a paso (read-only)",
-                  event: "agente · lo delega Claude",
-                  detail: "Agente arquitecto: diseña la estrategia de implementación de una tarea. Devuelve planes paso a paso, identifica archivos críticos y pondera trade-offs. Read-only (no edita)." },
-                { emoji: "📖", name: "claude-code-guide", desc: "resuelve dudas sobre Claude Code, el Agent SDK y la API de Claude",
-                  event: "agente · lo delega Claude",
-                  detail: "Responde preguntas sobre Claude Code (hooks, slash commands, MCP, settings, IDE), el Agent SDK y la API de Claude (Messages API, tool use, prompt caching, SDKs). Úsalo para dudas de '¿Claude puede…?' / '¿cómo hago…?'." },
-                { emoji: "⚙️", name: "statusline-setup", desc: "configura tu status line de Claude Code",
-                  event: "agente · lo delega Claude",
-                  detail: "Agente que configura la status line de Claude Code (el ajuste statusLine). Herramientas acotadas: leer y editar." },
-                { emoji: "🌿", name: "fork", desc: "clona tu contexto actual para seguir una rama de trabajo en paralelo",
-                  event: "agente · lo delega Claude",
-                  detail: "Clona tu contexto actual (el fork hereda toda la conversación) para seguir una rama de trabajo en paralelo en segundo plano, corriendo en tu mismo modelo." }
-            ]
-        }
-    ]
+    // ---------- Pestaña Cerebro: el catálogo de piezas ----------
+    // Qué piezas hay y sus textos vienen en brainState.catalogo (brain/catalogo.json, tal como lo dejó install-brain
+    // en esta máquina); aquí solo se rellenan los {CLAVE:valor} con la configuración vigente. Vacío hasta el primer escaneo.
+    readonly property var brainTiers: {
+        var st = root.brainState
+        if (!st || !st.catalogo) return []
+        var a = st.ajustes || {}
+        return JSON.parse(JSON.stringify(st.catalogo.niveles).replace(/\{([A-Z0-9_]+):([^{}]*)\}/g,
+            function(m, k, d) { return a[k] ? JSON.stringify("" + a[k]).slice(1, -1) : d }))
+    }
+    // nombre de la pieza → "hook" | "norma" | "skill" | "agente"
+    readonly property var brainTipo: {
+        var o = {}
+        for (var t = 0; t < brainTiers.length; t++)
+            for (var i = 0; i < brainTiers[t].items.length; i++)
+                o[brainTiers[t].items[i].name] = brainTiers[t].tipo
+        return o
+    }
 
     // ---------- Cerebro VIVO: estado real leído de ~/.claude ----------
     // Espeja BrainInspector.swift. brainState = { present:[], wired:[], hasNorms, skills:[], version } o null.
@@ -1255,17 +1088,6 @@ PlasmoidItem {
     property string brainHeal: ""             // "", "running", "ok", "error" (estado del botón-curita)
     property bool brainHealVerifying: false   // true entre el heal y el re-escaneo que confirma completitud
     property string brainExpandedKey: ""      // "<tier>-<idx>" de la hoja expandida (solo una a la vez)
-
-    // Catálogo conocido (mismos conjuntos que BrainState.knownGlobalHooks / knownRepoHooks del Swift).
-    // DEBE coincidir con brain/hooks/MANIFEST; lo verifica el drift-check del widget (test-brain.sh).
-    readonly property var brainGlobalHooks: ["merge-develop-guard","proteger-arbol","proteger-fuente-cerebro","forzar-checkpoint","fondo-por-tiempo","limite-gasto","delegacion-gate","delegacion-registrar","rehidratar-hilo","aviso-contexto","aviso-drift-cerebro","exportar-sesion-master","checkpoint-mecanico","barrer-ramas","entorno-maquina-guard","no-bypass-deploy","sesion-inicio","recordar-cosechar"]
-    readonly property var brainRepoHooks:   []
-    // Los 4 rótulos de NORMA (pseudo-piezas, gobernados por hasNorms). NO viven en el MANIFEST ni se
-    // retiran como skills/hooks → enumerarlos es legítimo (no es la lista drift-prone).
-    readonly property var brainNormNames:   ["Definition of Done","Doc <= realidad","Flujo de git","Costo de delegación"]
-    // Agentes BUILT-IN del runtime de Claude Code (no viven en disco; cambian solo cuando Claude Code
-    // agrega/quita tipos). Estado "builtin": siempre disponibles → NO cuentan para la salud del cerebro.
-    readonly property var brainAgentNames:  ["claude","Explore","general-purpose","Plan","claude-code-guide","statusline-setup","fork"]
 
     // ---------- Pestaña BROKER (idx 6) ----------
     // El broker de terminal es un servicio de systemd --user que hasta hoy solo se veía y se tocaba
@@ -1491,11 +1313,25 @@ PlasmoidItem {
     }
     function checkUpdateRemote() {
         if (root.updLocalShort === "?") return   // sin version.json (build viejo) → no molesta
-        // Opción A: en el MISMO ciclo de chequeo de versión, publica el roster + respaldos al folder de sync
-        // (Jordi 2026-10-14). Resuelve el clon en-shell y corre el script compartido; fail-open si no hay clon.
+        // En el MISMO ciclo de chequeo de versión, publica el roster + respaldos al folder de sync
+        // configurado. Resuelve el clon en-shell y corre el script compartido; fail-open si no hay clon.
         publishRosterRunner.connectSource("for d in \"$CLAUDE_BRAIN_DIR\" \"$HOME/.cortex\" \"$HOME/.claude-brain\"; do [ -n \"$d\" ] && [ -f \"$d/brain/sesiones-master/publicar-roster.sh\" ] && { bash \"$d/brain/sesiones-master/publicar-roster.sh\"; break; }; done")
         var url = "https://api.github.com/repos/" + root.updSlug + "/commits/main"
         updateCheckSource.connectSource("curl -fsSL -H 'User-Agent: cortex' '" + url + "'")
+    }
+    // Lo que corre el botón ⬆. `checkout -B main origin/main` alinea el clon aunque esté en otra rama o con
+    // commits locales; lo que haya sin commitear queda en un stash. Solo el clon con el nombre viejo
+    // (~/.claude-brain) se muda a ~/.cortex; un clon propio se queda en su sitio. Espeja comandoActualizar de
+    // Updater.swift; src/pruebas/boton-actualizar.test.sh lo corre contra un origen local.
+    function comandoActualizar(clon) {
+        var script = 'DIR=' + shq(clon) + '; CANON="$HOME/.cortex"\n'
+                   + '[ "$DIR" = "$HOME/.claude-brain" ] && [ ! -e "$CANON" ] && mv "$DIR" "$CANON"\n'
+                   + '[ -d "$CANON/.git" ] && DIR="$CANON"\n'
+                   + 'cd "$DIR" && git fetch origin --quiet || exit 1\n'
+                   + 'git stash push -u -m pre-widget-update >/dev/null 2>&1 || true\n'
+                   + 'git checkout -B main origin/main || exit 1\n'
+                   + 'bash "$DIR/install.sh"'
+        return "nohup bash -lc " + shq(script) + " >/tmp/cortex-update.log 2>&1"
     }
     // Jala lo último (fuerza-alinea a origin/main, mismo patrón que bootstrap.sh) y reinstala el
     // plasmoid. NO mata plasmashell (el applet vive dentro). El applet toma la versión nueva al
@@ -1507,29 +1343,7 @@ PlasmoidItem {
         }
         root.updating = true
         root.updateMessage = ""
-        var repo = root.updRepoPath
-        // Escapa la ruta del clon con shq (comillas simples POSIX): una ruta con un ' la partia sin esto.
-        // MIGRACIÓN DEL CLON (rename claude-brain→cortex): si vive bajo el nombre VIEJO y ~/.cortex no
-        // existe, renómbralo ANTES del align → el nombre canónico queda y el próximo update lo halla directo.
-        // OJO — NO quites los \$ de SRC/DST/DIR/HOME: `inner` viaja DENTRO de las comillas DOBLES del
-        // `bash -lc "..."` de `cmd`, que el engine "executable" corre por un shell EXTERNO. El \ es lo único
-        // que impide que ese shell EXTERNO expanda esas vars a VACÍO (aún no existen ahí) antes de que corra
-        // el bash INTERNO. Sin el \: `cd` queda pelón → $HOME → `git fetch` fuera de todo repo →
-        // "fatal: not a git repository" y el update nunca converge. Con \$ las expande el bash INTERNO.
-        // `checkout -B main origin/main` (mismo patrón que bootstrap.sh) FUERZA-ALINEA el clon a
-        // origin/main en vez de `merge --ff-only`, que fallaba PARA SIEMPRE si el clon quedaba en una
-        // rama leftover o con commits locales — este clon es infraestructura, no un checkout de dev.
-        // STASH ANTES DEL checkout -B (paridad con Updater.swift/bootstrap.sh, que YA lo hacen — este
-        // QML se había quedado atrás): sin esto, un ~/.cortex con edits en sitio (p. ej. un SKILL.md
-        // tocado a mano) aborta el checkout y el botón ⬆ queda "sin completar" para siempre, sin
-        // diagnóstico. El stash PRESERVA esos edits (no los descarta como haría un checkout -f).
-        var inner = "SRC=" + shq(repo) + "; DST=\\$HOME/.cortex; "
-                  + "[ \\$SRC != \\$DST ] && [ -d \\$SRC ] && [ ! -e \\$DST ] && mv \\$SRC \\$DST; "
-                  + "DIR=\\$DST; [ -d \\$DIR/.git ] || DIR=\\$SRC; "
-                  + "cd \\$DIR && git fetch origin --quiet "
-                  + "&& { git stash push -u -m pre-widget-update >/dev/null 2>&1 || true; } "
-                  + "&& git checkout -B main origin/main && bash \\$DIR/install.sh"
-        var cmd = "nohup bash -lc \"" + inner + "\" >/tmp/cortex-update.log 2>&1"
+        var cmd = root.comandoActualizar(root.updRepoPath)
         updateRunSource.connectSource(cmd)
     }
 
@@ -1539,53 +1353,39 @@ PlasmoidItem {
     function brainStatus(name) {
         var st = root.brainState
         if (!st) return ""
-        if (inArr(root.brainGlobalHooks, name)) {
+        switch (root.brainTipo[name]) {
+        case "hook":
             var p = inArr(st.present, name), w = inArr(st.wired, name)
             return p && w ? "installed" : (p ? "presentNotWired" : "absent")
+        case "norma": return st.hasNorms ? "installed" : "absent"
+        case "agente": return "builtin"   // integrado en Claude Code: siempre está y no cuenta para la salud
         }
-        if (inArr(root.brainRepoHooks, name)) return "repoScoped"
-        if (inArr(root.brainAgentNames, name)) return "builtin"
-        if (root.brainNormNames.indexOf(name) !== -1)
-            return st.hasNorms ? "installed" : "absent"
-        // Cualquier OTRO nombre es una SKILL: su estado SALE de la fuente viva (st.skills = los VIVOS
-        // instalados en ~/.claude/skills). NO hay lista de nombres tecleada: un RETIRADO no está en
-        // st.skills → jamás "installed" (y el roster lo filtra por lo mismo). Antídoto al drift que
-        // enumeraba retirados aquí y los sacaba rojos, subiendo el conteo "incompleto (N)".
         return inArr(st.skills, name) ? "installed" : "absent"
     }
-    // ¿el ítem es VIVO según la fuente viva? Hook conocido (== MANIFEST, lo verifica test-brain e3),
-    // norma por rótulo fijo, o skill INSTALADA (st.skills). Un RETIRADO no cumple ninguna → NO vivo →
-    // ESTRUCTURALMENTE ni se muestra ni cuenta. Antes de leer ~/.claude (st null) → true (se muestra el
-    // catálogo curado tal cual y se re-filtra al escanear).
+    // ¿Se muestra y cuenta? Una skill, solo si está instalada (una retirada no lo está); lo demás, siempre.
     function isBrainLive(name) {
         var st = root.brainState
         if (!st) return true
-        if (inArr(root.brainGlobalHooks, name) || inArr(root.brainRepoHooks, name)) return true
-        if (inArr(root.brainAgentNames, name)) return true
-        if (root.brainNormNames.indexOf(name) !== -1) return true
-        return inArr(st.skills, name)
+        return root.brainTipo[name] !== "skill" || inArr(st.skills, name)
     }
     // Símbolo/color de cara al usuario COLAPSADOS a binario (los 4 estados se conservan por dentro
     // para el matiz fino del detalle al tocar, vía brainStatusLabel). Espeja BrainStatus.symbol/.color
     // del Swift: installed → ✓ verde; presentNotWired Y absent → ！ rojo (se ven igual: "faltante");
-    // repoScoped → ◈ azul discreto (al 60%). "" (aún sin lectura) → sin punto.
+    // "" (aún sin lectura) → sin punto.
     function brainDot(s) {
         if (s === "installed") return "✓"
-        if (s === "repoScoped") return "◈"
         if (s === "builtin") return "●"
         if (s === "") return ""
         return "！"   // presentNotWired / absent / desconocido → faltante
     }
     function brainDotColor(s) {
         if (s === "installed") return "#3aa76d"
-        if (s === "repoScoped") return Qt.rgba(0.290, 0.565, 0.851, 0.6)   // #4a90d9 @ 60%
         if (s === "builtin") return "#9d7bd8"   // agente built-in: siempre disponible
         return "#dc3545"   // faltante (sin cablear / ausente / desconocido)
     }
     function brainStatusLabel(s) {
         if (s === "installed") return "instalado + cableado en tu ~/.claude"
         if (s === "presentNotWired") return "el script existe pero NO está cableado en settings.json"
-        if (s === "repoScoped") return "viaja por repo: se copia al .claude/ de cada proyecto"
         if (s === "builtin") return "integrado en Claude Code — siempre disponible"
         return "no instalado en tu ~/.claude"
     }
@@ -1605,7 +1405,7 @@ PlasmoidItem {
         for (var i = 0; i < brainAllNames.length; i++) {
             if (!isBrainLive(brainAllNames[i])) continue   // retirados: fuera de la fuente viva → ni cuentan
             var s = brainStatus(brainAllNames[i])
-            if (s !== "repoScoped" && s !== "builtin") n++   // builtin (agentes): siempre on → no son "salud"
+            if (s !== "builtin") n++   // builtin (agentes): siempre on → no son "salud"
         }
         return n
     }
@@ -1615,21 +1415,20 @@ PlasmoidItem {
         for (var i = 0; i < brainAllNames.length; i++) {
             if (!isBrainLive(brainAllNames[i])) continue
             var s = brainStatus(brainAllNames[i])
-            if (s !== "repoScoped" && s === "installed") n++
+            if (s === "installed") n++
         }
         return n
     }
     // Cerebro global INCOMPLETO = ya escaneado y faltan piezas globales por cablear. Es la MISMA
     // condición que usa el recuadro de salud (health.missing > 0) reexpuesta a nivel root para que el
     // badge 🩹 del riel se vea desde cualquier pestaña. null / aún-sin-leer → false (no alarma a ciegas).
-    readonly property bool brainIncomplete: (brainState !== null) && (brainActive < brainTotal)
+    readonly property bool brainIncomplete: (brainState !== null) && (!brainState.catalogo || brainActive < brainTotal)
     // Hooks cableados fuera del catálogo (sección "➕ OTROS" — doc = realidad completa).
     readonly property var brainExtras: {
         if (!brainState || !brainState.wired) return []
-        var known = brainGlobalHooks.concat(brainRepoHooks)
         var out = []
         for (var i = 0; i < brainState.wired.length; i++)
-            if (known.indexOf(brainState.wired[i]) === -1) out.push(brainState.wired[i])
+            if (brainTipo[brainState.wired[i]] !== "hook") out.push(brainState.wired[i])
         out.sort()
         return out
     }
@@ -2057,10 +1856,11 @@ PlasmoidItem {
                         const account = root.snapshot.account_email
                             ? root.snapshot.account_email
                             : (root.snapshot.basis === "oauth" ? "datos reales" : root.snapshot.basis === "cost" ? "estimado local" : "sin dato")
-                        const staleMark = root.snapshot.stale === true ? " · ⏳ sin refrescar" : ""
-                        if (root.snapshot.account_mismatch === true)
-                            return "⚠ " + account + " no es la cuenta fijada · ⟳ 5 min + al reset 5h · act. " + root.relativeTime(root.snapshot.updated_at) + staleMark
-                        return account + " · ⟳ 5 min + al reset 5h · act. " + root.relativeTime(root.snapshot.updated_at) + staleMark
+                        const quien = root.snapshot.account_mismatch === true ? "⚠ " + account + " no es la cuenta fijada" : account
+                        const hace = root.relativeTime(root.snapshot.updated_at)
+                        // una lectura vieja lo dice PRIMERO: el pie se corta por la derecha
+                        return root.snapshot.stale === true ? "⏳ sin refrescar · act. " + hace + " · " + quien
+                                                            : quien + " · ⟳ 5 min + al reset 5h · act. " + hace
                     }
                 }
             }
@@ -3606,12 +3406,6 @@ PlasmoidItem {
         return wd + "@" + hh + ":" + mm
     }
     // Edad del snapshot en segundos (a partir de updated_at); -1 si no hay dato válido.
-    function snapshotAgeSec() {
-        if (!snapshot || !snapshot.updated_at) return -1
-        const t = Date.parse(snapshot.updated_at)
-        if (isNaN(t)) return -1
-        return (Date.now() - t) / 1000
-    }
     function relativeTime(iso) {
         if (!iso) return ""
         const t = Date.parse(iso); if (isNaN(t)) return iso

@@ -32,7 +32,7 @@ Widget de escritorio open-source que muestra los límites de uso de Claude (sesi
 2. **Resumen:** 9 tarjetas 3×3 (tokens, días, modelo favorito, racha, costo, **Sesiones**=nº .jsonl, **Mensajes**=líneas user/assistant, **Hora pico**=histograma timestamps→hora local) + heatmap tipo GitHub. Fase 2 (Sesiones/Mensajes/Hora pico) se calcula de `~/.claude/projects/**/*.jsonl` con grep/awk (no jq, ~155 MB, ~4 s).
 3. **Modelos:** barras apiladas por día + tabla in/out y %. Datos de `ccusage daily --json --breakdown`.
 4. **Proyectos:** uso por carpeta `~/.claude/projects/<slug>`. Nombre bonito: `~/.claude.json .projects` (mapa keyed por ruta real) → slug (`/`→`-`) → `basename` vía jq; fallback al slug legible. Swift: `StatsProject`/`DayProject` en `QuotaModel.swift`.
-5. **Cerebro:** infografía del cerebro global (🔒 INVIOLABLE → 💡 SKILLS). **Auto-refleja** tu `~/.claude` REAL (hooks+cableado, normas, skills), cara al usuario BINARIA (verde=bien/rojo=falta). **Curita 🩹**: botón que corre el `install-brain.sh` empaquetado y re-lee. Inspector `BrainInspector.swift`/`.cs` + `brain-scan.sh`. Catálogo curado a mano en `brainTiers` de cada GUI (skill `agregar-hook-cerebro`).
+5. **Cerebro:** infografía del cerebro global (🔒 INVIOLABLE → 💡 SKILLS). **Auto-refleja** tu `~/.claude` REAL (hooks+cableado, normas, skills), cara al usuario BINARIA (verde=bien/rojo=falta). **Curita 🩹**: botón que corre el `install-brain.sh` empaquetado y re-lee. Inspector `BrainInspector.swift`/`.cs` + `brain-scan.sh`. Las piezas y sus textos salen de `brain/catalogo.json` ([[arbol-cerebro-sync]]).
 - Resumen/Modelos/Proyectos van en `ScrollView` individual; Límites no.
 
 ## GOTCHAS (el corazón — no perder)

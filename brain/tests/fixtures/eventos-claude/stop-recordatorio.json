@@ -1,0 +1,27 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "transcript_path": "/Users/ana/.claude/projects/-Users-ana-repo/11111111-2222-4333-8444-555555555555.jsonl",
+  "cwd": "/Users/ana/repo",
+  "prompt_id": "66666666-7777-4888-9999-000000000000",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "ok",
+  "background_tasks": [],
+  "session_crons": [
+    {
+      "id": "00000002",
+      "schedule": "17 3 1 1 *",
+      "recurring": false,
+      "prompt": "revisa el correo",
+      "next_fire_at": 1798795020000
+    }
+  ]
+}

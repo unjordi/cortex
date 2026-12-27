@@ -46,12 +46,12 @@ the always-running tray app **does the fetch itself in C#** every 5 minutes:
 2. Transcripts `~/.claude/projects/*.jsonl` (System.Text) -> tokens/day+model, sessions, msgs, peak hour.
 3. ccusage (if on PATH) -> API-equivalent $.
 
-It writes `%LOCALAPPDATA%\cortex\{state,stats}.json` (same schema as Linux/mac), reads them every 10 s tick, and
+It writes `%LOCALAPPDATA%\cortex\{state,stats}.json` (`CORTEX_CACHE_DIR` overrides the folder; same schema as Linux/mac), reads them every 10 s tick, and
 renders the tray icon + tooltip + popup.
 
 The cache files use the **same schema** the other platforms write, so a snapshot
 is inspectable and cross-platform-compatible. The 5-minute floor is preserved
-(fetch only fires when the cache is older than 5.5 min, or on demand), keeping the
+(fetch only fires 5.5 min after the last attempt — failed ones count too — or on demand), keeping the
 OAuth polling well under any abuse threshold.
 
 ## Data sources
@@ -86,45 +86,33 @@ not an invoice. They're local to this machine's transcripts.
 
 ## Install
 
-**Self-contained (pulls its own deps via winget — recommended):**
+**One command:**
 
 ```powershell
 irm https://raw.githubusercontent.com/unjordi/cortex/main/bootstrap.ps1 | iex
 ```
 
-`bootstrap.ps1` winget-installs anything missing (Git — brings Git Bash, jq, Node; and .NET 10 SDK,
-now only a **build fallback** since the widget install downloads the precompiled `Cortex.exe`),
-clones the repo to `%LOCALAPPDATA%\cortex-repo` (out of the way, not your visible profile
-folder), and runs the brain + widget installers. If winget
-just installed something, open a fresh terminal and re-run so the new `PATH` is visible. **Or by
-hand** from the repo:
+`bootstrap.ps1` winget-installs what is missing (Git, for the Git Bash the hooks run on; Node, optional, for the API-equiv
+`$` and the Chats tab), downloads `Cortex.exe` from the rolling `windows-latest` release and runs `Cortex.exe --instalar`.
+**Nothing is cloned or compiled.** You can also just download the exe and double-click it: it installs itself.
 
-> The widget measures **Claude Code (the `claude` CLI)** — not the desktop app. The installer also
-> installs the CLI (skip with `-NoClaudeCode`), but **you log in**: run `claude` and `/login` once, or
-> the widget only shows the calibrated fallback. Your Pro/Max subscription works.
+**The exe carries everything** (`src/Cortex/Paquete.targets`): the brain, the node helpers, a `jq` Git Bash can run and the
+uninstaller. It unpacks them next to itself in `%LOCALAPPDATA%\Programs\Cortex`, installs the brain from there, sets the
+`HKCU\…\Run` autostart entry, the Start menu shortcut and an "Installed apps" entry. When a newer exe opens, it replaces
+the unpacked copy and reinstalls the brain by itself. The brain install log is `%LOCALAPPDATA%\cortex\instalar-cerebro.log`.
 
-```powershell
-cd windows
-pwsh -File install.ps1              # download exe, install, autostart, launch
-pwsh -File install.ps1 -Build       # build from source instead (needs .NET SDK)
-pwsh -File install.ps1 -NoAutostart # skip the "start with Windows" registration
-```
+> The widget measures **Claude Code (the `claude` CLI)** — not the desktop app. The bootstrap also installs the CLI, but
+> **you log in**: run `claude` and `/login` once. Your Pro/Max subscription works.
 
-By default `install.ps1` **downloads the precompiled, self-contained `Cortex.exe`**
-(bundles the .NET runtime) from the rolling `windows-latest` release — **no .NET SDK needed**.
-It copies it to `%LOCALAPPDATA%\Programs\Cortex\Cortex.exe`, sets the `HKCU\…\Run`
-autostart entry, and launches it. Re-run any time to update in place; it also migrates an old
-`Cortex` install (removes its autostart + folder).
-
-**Fallback / devs:** if the download fails (e.g. the release is rebuilding, ~1–2 min) it builds from
-source with `dotnet publish` — that path needs the [.NET 10 SDK](https://dotnet.microsoft.com/download).
-`-Build` forces it.
+**Developing / QA of a branch** (needs the .NET 10 SDK): `pwsh -File windows\install.ps1 [-NoBrain] [-NoAutostart] [-NoLaunch]`
+builds the exe from your clone and installs it the same way. A Debug build carries no package and never installs itself.
+`windows/publicar-release.sh` builds and publishes the release exe from a Mac or Linux.
 
 ### Gotcha: "running scripts is disabled on this system" (ExecutionPolicy)
 
 En algunas máquinas Windows el instalador **chilla por permisos de ejecución** aunque lo lances con
-`iex`. Motivo: `iex` corre una *cadena* (no la frena la policy), pero `bootstrap.ps1` después ejecuta el
-**archivo** `install.ps1`, y correr un `.ps1` **sí** está sujeto a la ExecutionPolicy. Si está en
+`iex`. Motivo: `iex` corre una *cadena* (no la frena la policy), pero el instalador de la CLI de Claude Code o el de
+una rama en QA pueden correr un **archivo** `.ps1`, y eso **sí** está sujeto a la ExecutionPolicy. Si está en
 `Restricted`/`AllSigned`, verás algo como *"... cannot be loaded because running scripts is disabled on
 this system"*. Solución (elige una):
 
@@ -143,22 +131,12 @@ irm https://raw.githubusercontent.com/unjordi/cortex/main/bootstrap.ps1 | iex
 
 ## Autoupdate ligero (winturbo-style)
 
-Igual que el puerto macOS, `install.ps1` escribe un `version.json` **junto al exe**
-(`%LOCALAPPDATA%\Programs\Cortex\version.json`) con el `sha`, la `date`, la ruta del
-`repo` (el clon local) y la `branch` del commit con que se buildeó (lee git desde el repo).
-Al abrir la pestaña **Cerebro**, el widget consulta `commits/main` de
-`github.com/unjordi/cortex` (throttle 1×/15 min, timeout 6 s, **fail-open**: sin red /
-sin `version.json` / sin clon → no molesta). Si el remoto avanzó, dibuja arriba un banner naranja
-**"⬆ Actualizar widget (local → remoto)"**.
+El paquete del exe trae un `version.json` con el `sha`, la `date` y la versión del commit con que se compiló. Al abrir la
+pestaña **Cerebro**, el widget lo compara con el `build-sha` del release `windows-latest` (1×/15 min, **fail-open**: sin red
+o sin release no molesta). Si difieren, dibuja el banner **"⬆ Actualizar widget (local → remoto)"**.
 
-Al pulsarlo, corre un `.ps1` **temporal y detachado** (`UseShellExecute`, ventana oculta) que
-hace `git -C <repo> fetch origin` + `git merge --ff-only origin/main` y **solo si el fast-forward
-tiene éxito** llama a `windows\install.ps1`. Como el exe es self-contained single-file, no puede
-sobreescribirse mientras corre: por eso NO nos auto-cerramos a ciegas — es `install.ps1` quien
-detiene la instancia vieja (soltando el lock del exe), reconstruye, recopia y relanza. El script
-vive en un proceso pwsh/powershell aparte, así que sobrevive a que maten al widget. Si el ff aborta
-(árbol sucio / no-ff) no toca nada: la app sigue viva → **nunca te quedas sin widget**; un respaldo
-a 60 s resetea el banner y avisa. Requiere `git` + `pwsh`/`powershell` en el PATH del clon.
+Al pulsarlo, un `.ps1` temporal y desprendido baja el exe, comprueba que llegó completo, cierra el widget, cambia el exe y
+lo abre; el exe nuevo pone al día el cerebro. Si la descarga falla no se toca nada: la app sigue viva.
 
 ## Account guard (opt-in)
 
@@ -188,7 +166,8 @@ The value is either an **explicit path** to the shared folder, or the literal
 `auto` to autodetect Google Drive on Windows. `auto` probes, in order:
 `%USERPROFILE%\My Drive`, `%USERPROFILE%\Google Drive`, `%USERPROFILE%\Mi unidad`,
 `G:\My Drive`, `G:\Mi unidad`, `G:\` — and uses the first that exists, under a
-`cortex-sync` subfolder. An explicit path is used **verbatim** (no subfolder
+`cortex-sync` subfolder (or the one your machines already share from an older name:
+`claude-brain-sync`, `claude-quota-sync`). An explicit path is used **verbatim** (no subfolder
 appended), so several machines must point at the *same* folder. Empty/unset = off.
 
 How it works (mirrors the mac/linux `cortex-fetch` bash+jq exactly, so the
@@ -209,9 +188,11 @@ file, or a broken snapshot just leaves the last good state and hides the toggle.
 ## Uninstall
 
 ```powershell
-pwsh -File uninstall.ps1             # stop, remove autostart, delete app + cache
-pwsh -File uninstall.ps1 -KeepCache  # keep %LOCALAPPDATA%\cortex
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Cortex\uninstall.ps1"   # widget + brain
+#   -NoBrain    remove only the widget      -KeepCache  keep %LOCALAPPDATA%\cortex
 ```
+
+Also from Windows Settings → Installed apps → Cortex.
 
 Your Claude Code credentials and transcripts are never touched.
 

@@ -39,7 +39,7 @@ BRAIN_INSTALLER="$ROOT/brain/install-brain.sh"
 
 BIN_DEST="$HOME/.local/bin/cortex-fetch"
 UNIT_DEST="$HOME/.config/systemd/user"
-# Config del widget: ~/.config/cortex. NO se migra la config vieja; se instala limpia (defaults).
+# Config del widget: ~/.config/cortex. La de un nombre anterior (claude-brain, claude-quota) se conserva.
 LIMITS_DEFAULT="$HOME/.config/cortex/limits.env"
 
 # ── Broker de terminal (OPT-IN, ver docs/term-broker.md) ───────────────────────────────────────
@@ -423,16 +423,19 @@ fi
 echo "==> Ensuring ~/.local/bin on PATH (zsh + bash)"
 ensure_path_local_bin
 
-# ── Borra el previo por completo. Idempotente / fail-safe. ──
-# El rebrand claude-quota → cortex NO migra nada: ELIMINA el install viejo y reinstala limpio.
-echo "==> Eliminando cualquier instalación previa 'claude-quota' (install limpio)"
+# ── Quita las instalaciones de nombres anteriores. Idempotente / fail-safe. ──
+# La configuración de la persona pasa a la carpeta nueva antes de quitar las anteriores; si algo no se pudo copiar, se quedan.
+. "$ROOT/brain/lib/heredar-config.sh"
+CONFIG_HEREDADA=1; heredar_config "$HOME/.config/cortex" "$HOME/.config/claude-brain" "$HOME/.config/claude-quota" || CONFIG_HEREDADA=0
+echo "==> Eliminando cualquier instalación previa 'claude-quota'"
 # 1) Baja y deshabilita las units VIEJAS (evita timer/daemon duplicado).
 systemctl --user disable --now claude-quota.timer claude-quota.service 2>/dev/null || true
 rm -f "$HOME/.config/systemd/user/claude-quota.timer" "$HOME/.config/systemd/user/claude-quota.service"
 rm -f "$HOME/.local/bin/claude-quota-fetch"   # el fetch viejo (renombrado a cortex-fetch)
 systemctl --user daemon-reload 2>/dev/null || true
-# 2) Borra el cache y la config VIEJOS por completo (no migramos: se regeneran limpios).
-rm -rf "$HOME/.cache/claude-quota" "$HOME/.config/claude-quota"
+# 2) Borra el cache (se regenera) y la config, ya copiada.
+rm -rf "$HOME/.cache/claude-quota"
+[[ "$CONFIG_HEREDADA" -eq 0 ]] || rm -rf "$HOME/.config/claude-quota"
 
 # ── Barre la era INTERMEDIA 'claude-brain' (rename claude-brain → cortex, #312). Idempotente/fail-safe. ──
 # El #312 renombró todo a 'cortex' pero NO dejó barrido de la era 'claude-brain': quien la tenía quedaba
@@ -444,8 +447,9 @@ systemctl --user disable --now claude-brain.timer claude-brain.service 2>/dev/nu
 rm -f "$HOME/.config/systemd/user/claude-brain.timer" "$HOME/.config/systemd/user/claude-brain.service" 2>/dev/null || true
 rm -f "$HOME/.local/bin/claude-brain-fetch" 2>/dev/null || true   # el fetch viejo (renombrado a cortex-fetch); NO toca los helpers compartidos
 systemctl --user daemon-reload 2>/dev/null || true
-# 2) Borra el cache y la config VIEJOS por completo (se regeneran limpios bajo ~/…/cortex).
-rm -rf "$HOME/.cache/claude-brain" "$HOME/.config/claude-brain" 2>/dev/null || true
+# 2) Borra el cache (se regenera) y la config, ya copiada.
+rm -rf "$HOME/.cache/claude-brain" 2>/dev/null || true
+[[ "$CONFIG_HEREDADA" -eq 0 ]] || rm -rf "$HOME/.config/claude-brain"
 
 echo "==> Installing fetch script -> $BIN_DEST"
 install -D -m 0755 "$BIN_SRC" "$BIN_DEST"
@@ -630,8 +634,6 @@ if [[ "$SKIP_PLASMOID" -eq 0 && "$DESKTOP_KIND" == gnome ]]; then
   for _s in brain-scan.sh broker-scan.sh broker-knobs.sh broker-knobs.tsv; do
     [[ -f "$PLASMOID_SRC/contents/$_s" ]] && cp "$PLASMOID_SRC/contents/$_s" "$_stage/"
   done
-  # La pestaña Cerebro LEE su catálogo (brainTiers) del main.qml del plasmoide: un solo catálogo Linux.
-  cp "$PLASMOID_SRC/contents/ui/main.qml" "$_stage/plasmoid-main.qml"
   [[ -d "$ROOT/brain" ]] && cp -R "$ROOT/brain" "$_stage/brain"
   _sha="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   _date="$(git -C "$ROOT" show -s --format=%cI HEAD 2>/dev/null || echo "")"

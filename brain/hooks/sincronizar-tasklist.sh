@@ -100,7 +100,7 @@ _stl_ndone() {
 #    el TRANSCRIPT: existe `<projects>/<slug del CLAUDE_PROJECT_DIR>/<sid>.jsonl` SÓLO si esa sesión corrió en
 #    ESTE repo (la carpeta ajena de otro master/otro repo tiene su transcript bajo OTRO slug). El slug = la ruta
 #    del proyecto con TODO carácter NO alfanumérico → `-` (misma convención de Claude Code). bash-3.2-safe.
-#    R5-5 (auditoría 2026-10-23, claudio): antes mapeaba SOLO `/` y `.` → un path con `_`/espacio (p. ej.
+#    R5-5 (auditoría 2026-10-23): antes mapeaba SOLO `/` y `.` → un path con `_`/espacio (p. ej.
 #    pisa_InfraestructuraDigital → el slug real es ...-pisa-InfraestructuraDigital, con `_`→`-`) NO casaba su
 #    transcript → la carpeta del repo se tomaba por AJENA (medido). Ahora `[^A-Za-z0-9]`→`-` + se quita la barra
 #    final del path (un trailing `/` daría un `-` sobrante que Claude Code no pone).

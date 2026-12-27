@@ -41,7 +41,7 @@ fi
 command -v git >/dev/null 2>&1 || exit 0
 # El dir objetivo honra un `git -C <path>` / `cd <path> &&` del comando (MEDIO auditoría 2026-10-22): sin
 # esto el guard analizaba el repo del cwd/CLAUDE_PROJECT_DIR aunque el commit fuera a OTRO repo → leía los
-# staged del repo EQUIVOCADO. Reusa acg_target_dir (misma resolución -C>cd>cwd que merge-develop-guard).
+# staged del repo EQUIVOCADO. Reusa acg_target_dir (-C > cd > cwd).
 if command -v acg_target_dir >/dev/null 2>&1; then
   dir=$(acg_target_dir "$cmd" "${CLAUDE_PROJECT_DIR:-}")
 else

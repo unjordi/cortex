@@ -4,7 +4,7 @@
 # prueba tal como están en el árbol de trabajo y ejecuta <comando> en él. Una prueba nueva tiene que FALLAR contra la
 # base (skill estandar-pruebas §1); si pasa, no separa el código viejo del nuevo.
 # Sale 0 si el comando falla contra la base (contraprueba presente; imprime la cola de la salida para citarla),
-# 1 si pasa contra la base, 2 por error de uso o de montaje. El worktree temporal se borra al salir.
+# 1 si pasa contra la base, 2 por error de uso o de montaje (también si el comando no se pudo ejecutar: rc 126/127). El worktree temporal se borra al salir.
 set -uo pipefail
 
 uso() { echo "[contraprueba] uso: contraprueba.sh --base <ref> --cmd '<comando>' [--repo <dir>] -- <archivo>..." >&2; exit 2; }
@@ -41,6 +41,10 @@ done
 
 ( cd "$WT" && bash -o pipefail -c "$CMD" ) > "$TMP/salida" 2>&1   # pipefail: un `| tail` no esconde el rojo
 rc=$?
+if [[ $rc -eq 126 || $rc -eq 127 ]]; then   # no se pudo ejecutar: es el montaje, no el rojo de la prueba
+  echo "[contraprueba] el comando no se pudo ejecutar contra $BASE (rc=$rc); eso no es una contraprueba:" >&2
+  tail -n 5 "$TMP/salida" | sed 's/^/  /' >&2; exit 2
+fi
 if [[ $rc -eq 0 ]]; then
   echo "[contraprueba] PASA contra $BASE ($COMMIT): la prueba no separa el código viejo del nuevo."
   exit 1

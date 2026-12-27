@@ -6,7 +6,6 @@
 # Instala GLOBAL (en ~/.claude, aplica a TODOS los repos de esta máquina):
 #   (a) HOOKS de tier {global} en ~/.claude/hooks/ — la LISTA se DERIVA de brain/hooks/MANIFEST
 #       (fuente única). Incluye
-#       merge-develop-guard,
 #       proteger-arbol (PreToolUse/Bash), delegacion-gate + limite-gasto (PreToolUse/Task),
 #       delegacion-registrar (PostToolUse/Task), rehidratar-hilo + aviso-contexto (SessionStart/
 #       PostToolUse) + libs `delegacion-comun.sh`, `analizar-comando-git.sh`
@@ -30,13 +29,34 @@
 #   · persist_env_active → CAPTURA el valor ACTIVO del entorno si la var está exportada al correr el
 #                          bootstrap (para las tunables que el dev elige). Ambos idempotentes.
 #
-# merge-develop-guard (candado del punto de merge a develop/main: squash + autorización con OK explícito;
-# es GLOBAL para que aplique en TODA sesión de esta máquina). Las lápidas del MANIFEST de merge-squash-guard
-# y confirmar-merge-develop los PODAN de máquinas donde quedaron instalados.
-#
 # OS-agnóstico: los hooks corren bajo bash en Mac/Linux/Windows(Git Bash). FAIL-SAFE sin jq (avisa;
 # los hooks fallan ABIERTO — no bloquean — hasta que instales jq).
 set -u
+
+# Las opciones se leen antes de tocar nada: con --help, o con algo que no se entiende, no se instala.
+LIMPIAR_REPO=0; LIMPIAR_APPLY=0; LIMPIAR_ROOT=""
+for _a in "$@"; do
+  case "$_a" in
+    -h|--help)
+      cat <<'USO'
+install-brain.sh — instala o actualiza el cerebro global de cortex en ~/.claude. Correrlo otra vez es seguro.
+  (sin opciones)                    instala
+  --limpiar-repo [<ruta>]           dice qué copias del cerebro quitaría del .claude/ de un repo (por default, el actual)
+  --limpiar-repo [<ruta>] --apply   las quita y deja un respaldo en la carpeta temporal
+  -h, --help                        esta ayuda, sin tocar nada
+Respeta CLAUDE_CONFIG_DIR (por default, ~/.claude).
+USO
+      exit 0 ;;
+    --limpiar-repo) LIMPIAR_REPO=1 ;;
+    --apply)        LIMPIAR_APPLY=1 ;;
+    -*) echo "install-brain: opción desconocida: $_a (usa --help). No instalé nada." >&2; exit 2 ;;
+    *)  [ -z "$LIMPIAR_ROOT" ] || { echo "install-brain: sobra el argumento: $_a (usa --help). No toqué nada." >&2; exit 2; }
+        LIMPIAR_ROOT="$_a" ;;
+  esac
+done
+if [ "$LIMPIAR_REPO" = 0 ] && { [ -n "$LIMPIAR_ROOT" ] || [ "$LIMPIAR_APPLY" = 1 ]; }; then
+  echo "install-brain: la ruta y --apply solo van con --limpiar-repo (usa --help). No instalé nada." >&2; exit 2
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC_HOOKS="$SCRIPT_DIR/hooks"
@@ -60,6 +80,10 @@ GCLAUDE="$CLAUDE_DIR/CLAUDE.md"
 # CLAUDE_CONFIG_DIR puesto, los hooks viven en $CLAUDE_CONFIG_DIR/hooks y el comando debe apuntar ahí.
 if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then HOOK_CMD_BASE='$CLAUDE_CONFIG_DIR/hooks'; else HOOK_CMD_BASE='$HOME/.claude/hooks'; fi
 
+# ¿jq SIRVE? Que esté en el PATH no basta: en Windows, el jq de winget puede ser un enlace que Git Bash no deja
+# ejecutar ("Permission denied"), y cada fallo se leía como "settings.json es JSON INVÁLIDO" con el JSON sano.
+JQ_OK=0; printf '{}' | jq empty >/dev/null 2>&1 && JQ_OK=1
+
 # ── Helpers de DE-CABLEADO de settings.json (reusables: los usa la poda de retirados de abajo Y el modo
 # --limpiar-repo). bash-3.2-safe. ──
 # El match es por NOMBRE EXACTO (lista del MANIFEST), NO por regex: de cada `command` se extrae el/los
@@ -71,7 +95,7 @@ _settings_wires() {
   local sf="$1"; shift
   [ -f "$sf" ] || return 1
   [ "$#" -gt 0 ] || return 1
-  command -v jq >/dev/null 2>&1 || return 1
+  [ "$JQ_OK" = 1 ] || return 1
   jq empty "$sf" 2>/dev/null || return 1
   jq -e 'any(.hooks[]?[]?.hooks[]?;
             [(.command // "") | scan("[^/\"\\s]+\\.sh")] | any(. as $n | $ARGS.positional | index($n)))' \
@@ -85,7 +109,7 @@ _dewire_from_settings() {
   local tmp
   [ -f "$sf" ] || return 0
   [ "$#" -gt 0 ] || return 0
-  command -v jq >/dev/null 2>&1 || return 0
+  [ "$JQ_OK" = 1 ] || return 0
   jq empty "$sf" 2>/dev/null || return 1
   _settings_wires "$sf" "$@" || return 0
   tmp="$(mktemp)" || return 1
@@ -133,72 +157,72 @@ _skill_es_copia_del_cerebro() {
 # el sello .brain-version y las skills del cerebro — SOLO las del ledger .brain-skills o del MANIFEST cuyo
 # CONTENIDO coincide con la fuente (una que difiera se REPORTA, no se borra). NUNCA toca la memoria/estado
 # del proyecto ni sus skills propias. Default: PLAN (dry-run); muta solo con --apply (lo quitado va a un
-# respaldo en /tmp). Se corre en cada repo y se commitea por SU flujo de git.
-LIMPIAR_REPO=0; LIMPIAR_APPLY=0; LIMPIAR_ROOT=""
-for _a in "$@"; do
-  case "$_a" in
-    --limpiar-repo) LIMPIAR_REPO=1 ;;
-    --apply)        LIMPIAR_APPLY=1 ;;
-    --*)            : ;;
-    *) [ "$LIMPIAR_REPO" = 1 ] && [ -z "$LIMPIAR_ROOT" ] && LIMPIAR_ROOT="$_a" ;;
-  esac
-done
+# respaldo en la carpeta temporal). Se corre en cada repo y se commitea por SU flujo de git.
 if [ "$LIMPIAR_REPO" = 1 ]; then
   root="${LIMPIAR_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
   rcd="$root/.claude"
   if [ ! -d "$rcd" ]; then echo "limpiar-repo: $root no tiene .claude/ — nada que hacer"; exit 0; fi
   if [ "$LIMPIAR_APPLY" = 1 ]; then modo="APLICA"; else modo="PLAN (dry-run; usa --apply para ejecutar)"; fi
   echo "==> cortex --limpiar-repo [$modo]: retiro del cerebro por-repo en $root"
-  command -v jq >/dev/null 2>&1 || echo "   (sin jq: no puedo de-cablear settings.json; instala jq)"
+  # Corrido desde el home, este .claude/ es el cerebro INSTALADO de la máquina, no la copia de un repo.
+  for _g in "$CLAUDE_DIR" "$HOME/.claude"; do
+    if [ -d "$_g" ] && [ "$(cd "$_g" && pwd -P)" = "$(cd "$rcd" && pwd -P)" ]; then
+      echo "ERROR: $rcd es la instalación global del cerebro, no la copia de un repo; no quito nada. Pásame la ruta del repo." >&2; exit 1
+    fi
+  done
   # Nombres de hooks/libs del cerebro (TODO tier, kind hook+lib) del MANIFEST = lo que NO debe vivir por-repo.
   brain_names=""
   [ -f "$SRC_HOOKS/MANIFEST" ] && brain_names="$(awk '$1!~/^#/ && NF>=3 && ($3=="hook"||$3=="lib"){print $1}' "$SRC_HOOKS/MANIFEST")"
-  bdir=""
-  if [ "$LIMPIAR_APPLY" = 1 ]; then bdir="$(mktemp -d "/tmp/cortex-limpiar-repo-$(date +%Y%m%d-%H%M%S).XXXXXX")" && echo "   respaldo recuperable en: $bdir"; fi
-  tocado=0
-  # 1) hooks/libs .sh del cerebro copiados en <root>/.claude/hooks/
-  for n in $brain_names; do
-    f="$rcd/hooks/$n.sh"
-    if [ -f "$f" ]; then
-      tocado=1; echo "   [hook] $f"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then mkdir -p "$bdir/hooks" && cp -p "$f" "$bdir/hooks/" 2>/dev/null; rm -f "$f"; fi
-    fi
-  done
-  # 1b) artefactos NO-.sh del cerebro (MANIFEST, RETIRED, *.template.md, agentes-costo.json) que un sync
-  #     por-repo viejo copió a <root>/.claude/hooks/ — se reconocen por existir con el MISMO nombre en la fuente.
-  if [ -d "$SRC_HOOKS" ]; then
-    for sf_art in "$SRC_HOOKS"/*; do
-      [ -f "$sf_art" ] || continue
-      case "$sf_art" in *.sh) continue ;; esac
-      art="$rcd/hooks/$(basename "$sf_art")"
-      if [ -f "$art" ]; then
-        tocado=1; echo "   [artefacto] $art"
-        if [ "$LIMPIAR_APPLY" = 1 ]; then mkdir -p "$bdir/hooks" && cp -p "$art" "$bdir/hooks/" 2>/dev/null; rm -f "$art"; fi
-      fi
-    done
-  fi
-  # 2) cableado en settings.json / settings.local.json — por LISTA EXACTA de nombres (no regex): un hook
-  # PROPIO del repo cuyo nombre TERMINE igual (mi-limpiar.sh, pre-sesion-inicio.sh) NO se de-cablea.
+  # Match por LISTA EXACTA de nombres (no regex): un hook PROPIO cuyo nombre TERMINE igual NO se de-cablea.
   brain_sh=(); for n in $brain_names; do brain_sh+=("$n.sh"); done
+  # Un settings que cita hooks del cerebro y no se puede editar: quitar los .sh lo dejaría llamando a archivos que no existen.
+  for sf in "$rcd/settings.json" "$rcd/settings.local.json"; do
+    [ -f "$sf" ] && printf '%s\n' ${brain_sh[@]+"${brain_sh[@]}"} | grep -qFf - "$sf" || continue
+    if [ "$JQ_OK" != 1 ]; then echo "ERROR: $sf cita hooks del cerebro y no hay un jq que corra para quitarlos; no quito nada. Instala jq y re-corre." >&2; exit 1; fi
+    if ! jq empty "$sf" 2>/dev/null; then echo "ERROR: $sf es JSON inválido y cita hooks del cerebro; no quito nada. Repáralo (jq . \"$sf\") y re-corre." >&2; exit 1; fi
+  done
+  bdir=""
+  if [ "$LIMPIAR_APPLY" = 1 ]; then
+    bdir="$(mktemp -d "${TMPDIR:-/tmp}/cortex-limpiar-repo-$(date +%Y%m%d-%H%M%S).XXXXXX")" || { echo "ERROR: no pude crear la carpeta de respaldo; no quito nada." >&2; exit 1; }
+    echo "   respaldo recuperable en: $bdir"
+  fi
+  tocado=0
+  # _respalda <ruta>: copia al respaldo con su ruta dentro de .claude/. Si falla, se detiene ahí: nada sale sin respaldo.
+  _respalda() {
+    local rel="${1#"$rcd"/}"
+    mkdir -p "$bdir/$(dirname "$rel")" && cp -Rp "$1" "$bdir/$rel" && return 0
+    echo "ERROR: no pude respaldar $1; me detengo sin quitarlo. Lo quitado hasta aquí está en $bdir" >&2; exit 1
+  }
+  # _quita <etiqueta> <ruta>: lo anuncia; con --apply lo respalda y lo borra
+  _quita() { tocado=1; echo "   [$1] $2"; [ "$LIMPIAR_APPLY" = 1 ] || return 0; _respalda "$2"; rm -rf "$2"; }
+  # 1) cableado en settings.json / settings.local.json — antes que los .sh, para no dejar cableado a un archivo borrado
   for sf in "$rcd/settings.json" "$rcd/settings.local.json"; do
     if [ "${#brain_sh[@]}" -gt 0 ] && _settings_wires "$sf" "${brain_sh[@]}"; then
       tocado=1; echo "   [cableado] $sf cita hooks del cerebro"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then cp -p "$sf" "$bdir/$(basename "$sf")" 2>/dev/null; _dewire_from_settings "$sf" "${brain_sh[@]}" || echo "   warn: no pude de-cablear $sf (¿JSON inválido?)"; fi
+      if [ "$LIMPIAR_APPLY" = 1 ]; then
+        _respalda "$sf"
+        _dewire_from_settings "$sf" "${brain_sh[@]}" || { echo "ERROR: no pude de-cablear $sf; dejo los hooks en su lugar." >&2; exit 1; }
+      fi
     fi
+  done
+  # 2) hooks/libs .sh del cerebro copiados en <root>/.claude/hooks/
+  for n in $brain_names; do
+    [ -f "$rcd/hooks/$n.sh" ] && _quita hook "$rcd/hooks/$n.sh"
+  done
+  # 2b) artefactos NO-.sh del cerebro (MANIFEST, RETIRED, *.template.md, agentes-costo.json) que un sync
+  #     por-repo viejo copió a <root>/.claude/hooks/ — se reconocen por existir con el MISMO nombre en la fuente.
+  for sf_art in "$SRC_HOOKS"/*; do
+    case "$sf_art" in *.sh) continue ;; esac
+    art="$rcd/hooks/$(basename "$sf_art")"
+    [ -f "$sf_art" ] && [ -f "$art" ] && _quita artefacto "$art"
   done
   # 3) sello .brain-version (vive en .claude/hooks/.brain-version; algunos clones viejos lo tienen en .claude/)
   for _bv in "$rcd/hooks/.brain-version" "$rcd/.brain-version"; do
-    if [ -f "$_bv" ]; then
-      tocado=1; echo "   [sello] $_bv"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then cp -p "$_bv" "$bdir/" 2>/dev/null; rm -f "$_bv"; fi
-    fi
+    [ -f "$_bv" ] && _quita sello "$_bv"
   done
   # 3b) sellos de throttle que una versión anterior dejó dentro del repo (hoy viven en ~/.claude/state/)
   for _st in "$rcd/memory/.contexto-aviso" "$rcd/memory/.contexto-aviso.d" "$rcd/memory/.cuota-fetch-forzado" "$rcd/memory/.ramas-huerfanas-estado"; do
-    if [ -e "$_st" ]; then
-      tocado=1; echo "   [sello-viejo] $_st"
-      if [ "$LIMPIAR_APPLY" = 1 ]; then cp -R "$_st" "$bdir/" 2>/dev/null; rm -rf "$_st"; fi
-    fi
+    [ -e "$_st" ] && _quita sello-viejo "$_st"
   done
   # 4) skills del cerebro — SOLO candidatas (ledger .brain-skills o nombre en el MANIFEST) cuyo CONTENIDO
   #    coincide con la fuente; una que DIFIERA (o sin fuente) se REPORTA y NO se borra. Jamás toca skills del proyecto.
@@ -206,14 +230,9 @@ if [ "$LIMPIAR_REPO" = 1 ]; then
     man_sk=""; [ -f "$SRC_SKILLS/MANIFEST" ] && man_sk="$(awk '$1!~/^#/ && NF>=2{print $1}' "$SRC_SKILLS/MANIFEST")"
     led_sk=""; [ -f "$rcd/skills/.brain-skills" ] && led_sk="$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$rcd/skills/.brain-skills" 2>/dev/null)"
     for sk in $(printf '%s\n%s\n' "$man_sk" "$led_sk" | sort -u); do
-      [ -z "$sk" ] && continue
       skd="$rcd/skills/$sk"; [ -d "$skd" ] || continue
-      if _skill_es_copia_del_cerebro "$skd" "$sk"; then
-        tocado=1; echo "   [skill cerebro] $skd"
-        if [ "$LIMPIAR_APPLY" = 1 ]; then mkdir -p "$bdir/skills" && cp -Rp "$skd" "$bdir/skills/" 2>/dev/null; rm -rf "$skd"; fi
-      else
-        echo "   [skill DIFIERE de toda versión del cerebro — NO la toco, revísala a mano] $skd"
-      fi
+      if _skill_es_copia_del_cerebro "$skd" "$sk"; then _quita "skill cerebro" "$skd"
+      else echo "   [skill DIFIERE de toda versión del cerebro — NO la toco, revísala a mano] $skd"; fi
     done
   fi
   [ "$tocado" = 0 ] && echo "   nada del cerebro por-repo encontrado (ya está limpio)."
@@ -225,11 +244,17 @@ fi
 echo "==> cortex: instalando cerebro global en $CLAUDE_DIR"
 mkdir -p "$HOOKS_DIR" "$SKILLS_DIR"
 
-# Dependencia de los hooks: jq. Sin jq, el merge-develop-guard y el gate de delegación fallan ABIERTO.
-if ! command -v jq >/dev/null 2>&1; then
-  echo "ADVERTENCIA: 'jq' no está en el PATH. Los hooks del cerebro lo REQUIEREN (sin jq los guards"
-  echo "  fallan abierto y no bloquean, y no puedo cablear el settings.json). Instálalo y re-corre:"
-  echo "    macOS: brew install jq · Debian/Ubuntu: apt install jq · Windows: winget install jqlang.jq"
+# Dependencia de los hooks: jq. Sin jq, los guards y el gate de delegación fallan ABIERTO.
+if [ "$JQ_OK" != 1 ]; then
+  if command -v jq >/dev/null 2>&1; then
+    echo "ERROR: 'jq' está en $(command -v jq) pero NO se puede ejecutar desde este bash: $(printf '{}' | jq empty 2>&1 | head -1)" >&2
+    echo "  Tu settings.json NO tiene nada malo. Los hooks del cerebro necesitan un jq que corra; instalo lo demás y no cableo." >&2
+    echo "    Windows (winget dejó un enlace): copia el jq.exe real de %LOCALAPPDATA%\\Microsoft\\WinGet\\Packages a una carpeta del PATH y re-corre." >&2
+  else
+    echo "ADVERTENCIA: 'jq' no está en el PATH. Los hooks del cerebro lo REQUIEREN (sin jq los guards"
+    echo "  fallan abierto y no bloquean, y no puedo cablear el settings.json). Instálalo y re-corre:"
+    echo "    macOS: brew install jq · Debian/Ubuntu: apt install jq · Windows: winget install jqlang.jq"
+  fi
 fi
 
 # ── (a) Copiar hooks de tier global + la lib compartida ──
@@ -286,7 +311,7 @@ if [ -n "$RETIRED_ENTRIES" ]; then
       rm -f "$HOOKS_DIR/$rname.sh" && podado_sh=1
     fi
     podado_wire=0
-    if command -v jq >/dev/null 2>&1 && [ -f "$GSET" ]; then
+    if [ "$JQ_OK" = 1 ] && [ -f "$GSET" ]; then
       if ! jq empty "$GSET" 2>/dev/null; then
         echo "ERROR: $GSET es JSON INVÁLIDO — NO podo el cableado retirado de '$rname' para no arriesgar el archivo (settings corrupto te deja sin NINGÚN guard). Repáralo (jq . \"$GSET\") y re-corre." >&2
       elif _settings_wires "$GSET" "$rname.sh"; then
@@ -315,17 +340,19 @@ fi
 echo "ok: hooks globales + lib + config de costo copiados a $HOOKS_DIR"
 
 # ── (b) Cablear en settings.json (idempotente) ──
-# register_hook <event> <matcher> <comando> <patrón-dedupe>
+# register_hook <event> <matcher> <comando> <nombre>. Reconoce lo ya cableado por el basename EXACTO del .sh
+# (como _settings_wires): un hook del usuario llamado mi-<nombre>.sh es otro hook.
 register_hook() {
   local ev="$1" m="$2" cmd="$3" pat="$4" tmp
-  command -v jq >/dev/null 2>&1 || { echo "warn: jq no está; agrega el hook '$pat' a $GSET a mano"; return; }
+  [ "$JQ_OK" = 1 ] || return   # ya se avisó arriba, una sola vez
   [ -f "$GSET" ] || echo '{}' > "$GSET"
   tmp="$(mktemp)" || return
-  if jq --arg ev "$ev" --arg m "$m" --arg cmd "$cmd" --arg pat "$pat" '
+  if jq --arg ev "$ev" --arg m "$m" --arg cmd "$cmd" --arg sh "$pat.sh" '
+      def suyo: any(.hooks[]?.command // ""; [scan("[^/\"\\s]+\\.sh")] | index($sh));
       .hooks = (.hooks // {}) |
       .hooks[$ev] = (.hooks[$ev] // []) |
-      if any(.hooks[$ev][]?; ([.hooks[]?.command] | join(" ")) | test($pat))
-      then .hooks[$ev] = [ .hooks[$ev][] | if (([.hooks[]?.command] | join(" ")) | test($pat)) then (if $m=="" then del(.matcher) else .matcher=$m end) else . end ]
+      if any(.hooks[$ev][]?; suyo)
+      then .hooks[$ev] = [ .hooks[$ev][] | if suyo then (if $m=="" then del(.matcher) else .matcher=$m end) else . end ]
       else .hooks[$ev] += [ (if $m=="" then {} else {"matcher":$m} end) + {"hooks":[{"type":"command","command":$cmd,"shell":"bash"}]} ] end
     ' "$GSET" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
     mv "$tmp" "$GSET"
@@ -346,14 +373,15 @@ register_hook() {
 # de abajo AVISA y el drift-check de test-brain (e2) FALLA (no se cablea en silencio).
 ev_de() {
   case "$1" in
-    merge-develop-guard|entorno-maquina-guard|no-bypass-deploy|proteger-arbol) echo "PreToolUse|Bash" ;;
-    proteger-fuente-cerebro) echo "PreToolUse|Edit|Write|MultiEdit" ;;
+    entorno-maquina-guard|no-bypass-deploy|proteger-arbol) echo "PreToolUse|Bash" ;;
+    proteger-fuente-cerebro|leer-antes-de-editar) echo "PreToolUse|Edit|Write|MultiEdit" ;;
     limite-gasto|delegacion-gate) echo "PreToolUse|Task|Agent" ;;   # Task|Agent: el tool se renombró Agent (antes Task); casar AMBOS o el gate nunca dispara
     delegacion-registrar) echo "PostToolUse|Task|Agent" ;;
     rehidratar-hilo|aviso-drift-cerebro|sesion-inicio) echo "SessionStart|" ;;
     recordar-cosechar) echo "Stop|" ;;       # estado-proyecto.md "en todos lados" → global por bootstrap. Fail-open/no-op sin los archivos del proyecto.
     aviso-contexto) echo "PostToolUse|" ;;   # casa TODA tool (sin matcher): mide el ctx para el volcado del checkpoint mecánico
-    forzar-checkpoint) echo "Stop|" ;;       # Stop: al CRUZAR el 92% de GOV frena el cierre del turno hasta que se invoque la skill checkpoint (comparte la medición de aviso-contexto vía medir-contexto.sh)
+    forzar-checkpoint) echo "Stop|" ;;       # Stop: al CRUZAR el 80%, el 90% y el 97% de GOV (desde el 92%, en cada turno) frena el cierre del turno hasta que se invoque la skill checkpoint (comparte la medición de aviso-contexto vía medir-contexto.sh)
+    forzar-revision) echo "UserPromptSubmit| Stop|" ;;   # al llegar una entrega se lo dice a Claude; al cerrar el turno frena si no se invocó estandar-pruebas
     fondo-por-tiempo) echo "PreToolUse|Bash" ;;   # baja el timeout de Bash en primer plano → lo largo pasa solo al fondo
     # barrer-ramas: DOBLE trigger del barrido — SessionStart (oportunista, throttled) + PostToolUse/Bash
     # (al punto de merge, detecta glab/gh merge vía acg_es_merge_mr). Multi-evento como exportar-sesion-master.
@@ -398,10 +426,10 @@ fi
 # Mensaje HONESTO: sin jq, register_hook hizo return sin cablear nada → NO afirmar "cableados" (mentiría).
 # Fail-open se CONSERVA (no exit 1: memorias/skills sí se instalaron), pero se dice la verdad: guards inertes
 # hasta que haya jq. (Antes: el loop sumaba el hook a wired_names aunque register_hook no cableara sin jq.)
-if command -v jq >/dev/null 2>&1; then
+if [ "$JQ_OK" = 1 ]; then
   echo "ok: hooks cableados en $GSET (derivados del MANIFEST):$wired_names"
 else
-  echo "ADVERTENCIA: hooks COPIADOS a $HOOKS_DIR pero NO CABLEADOS en $GSET (falta jq) — los guards NO disparan (fail-open) hasta que instales jq y re-corras. Esto NO es una instalación completa de guards."
+  echo "ADVERTENCIA: hooks COPIADOS a $HOOKS_DIR pero NO CABLEADOS en $GSET (no hay un jq que corra) — los guards NO disparan (fail-open) hasta que instales jq y re-corras. Esto NO es una instalación completa de guards."
 fi
 
 # ── (c) Skills genéricas del cerebro (cerrar-slice, checkpoint, …) — tier {global} del
@@ -474,7 +502,7 @@ fi
 # (o que no quiere Opus 4.8) la conserva; una máquina fresca la recibe. NO toca `.model` (el default del dev).
 set_env_default() {  # <clave> <valor>
   local k="$1" v="$2" tmp
-  command -v jq >/dev/null 2>&1 || return
+  [ "$JQ_OK" = 1 ] || return
   [ -f "$GSET" ] || echo '{}' > "$GSET"
   tmp="$(mktemp)" || return
   if jq --arg k "$k" --arg v "$v" '.env = (.env // {}) | (if .env[$k]==null then .env[$k]=$v else . end)' "$GSET" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
@@ -485,7 +513,7 @@ set_env_default ANTHROPIC_CUSTOM_MODEL_OPTION "claude-opus-4-8"
 set_env_default ANTHROPIC_CUSTOM_MODEL_OPTION_NAME "Opus 4.8"
 set_env_default ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION "Modelo previo - oculto del picker desde Opus 5"
 set_env_default CLAUDE_AUTOCOMPACT_PCT_OVERRIDE "70"
-echo "ok: Opus 4.8 en el picker + autocompact 70% asegurados en $GSET (env; no pisa tu elección ni tu .model)"
+[ "$JQ_OK" = 1 ] && echo "ok: Opus 4.8 en el picker + autocompact 70% asegurados en $GSET (env; no pisa tu elección ni tu .model)"
 
 # ── (c1c) Persistir env vars ACTIVAS del brain (su valor REAL del entorno, NO un default) en settings.json
 # .env, para que TODA sesión las herede sin setearlas a mano en cada arranque. A diferencia de
@@ -495,7 +523,7 @@ echo "ok: Opus 4.8 en el picker + autocompact 70% asegurados en $GSET (env; no p
 # si NO está activa, no toca lo que ya hubiera en settings. Idempotente. ──
 persist_env_active() {  # <clave>
   local k="$1" v tmp
-  command -v jq >/dev/null 2>&1 || return
+  [ "$JQ_OK" = 1 ] || return
   v="${!k:-}"                    # expansión indirecta (bash); "" si no está activa
   [ -n "$v" ] || return          # no activa → no tocamos settings
   [ -f "$GSET" ] || echo '{}' > "$GSET"
@@ -513,6 +541,23 @@ persist_env_active() {  # <clave>
 #     siguiente repo (su valor correcto lo autodetecta cada guard). Hoy el brain no expone otra tunable
 #     global-segura → el set son las 2 del export de sesiones-master. Al AGREGAR una tunable así, añádela aquí.
 for _bv in CLAUDE_SESSIONS_DRIVE CLAUDE_SESSIONS_DEBOUNCE_MIN; do persist_env_active "$_bv"; done
+
+# ── (c1d) Permisos y autoMode de esta máquina: los pone quien la usa en ~/.claude/permisos-locales.json; sin él, nada cambia ──
+if [ "$JQ_OK" = 1 ]; then . "$SCRIPT_DIR/lib/permisos-locales.sh"; aplicar_permisos_locales "$CLAUDE_DIR" || true; fi
+
+# ── (c1e) Catálogo para la pestaña Cerebro de los widgets: las piezas que ESTE cerebro instala ──
+# Los hooks salen del MANIFEST: uno retirado no se espera, y uno sin descripción en el catálogo sale con su nombre.
+if [ "$JQ_OK" = 1 ] && [ -f "$SCRIPT_DIR/catalogo.json" ]; then
+  _cat="$(mktemp)"
+  if jq --arg h "$(awk '$1!~/^#/ && NF>=3 && $2=="global" && $3=="hook"{print $1}' "$SCRIPT_DIR/hooks/MANIFEST")" '
+      ($h | split("\n") | map(select(. != "")) | if length == 0 then error("sin hooks") else . end) as $vivos | [.niveles[] | select(.tipo == "hook") | .items[].name] as $descritos
+      | .niveles |= map(if .tipo == "hook" then .items |= map(select(.name as $n | $vivos | index($n))) else . end)
+      | (first(.niveles[] | select(.tipo == "hook" and (.title | test("Forzosos") | not))) | .title) as $auto
+      | .niveles |= map(if .title == $auto then .items += (($vivos - $descritos) | map({emoji: "🔧", name: ., desc: "sin descripción en el catálogo", event: "hook", detail: "Lo declara el MANIFEST de este cerebro; falta describirlo en brain/catalogo.json."})) else . end)
+    ' "$SCRIPT_DIR/catalogo.json" > "$_cat" 2>/dev/null && [ -s "$_cat" ]; then cat "$_cat" > "$CLAUDE_DIR/catalogo-cerebro.json"
+  else echo "aviso: no pude armar $CLAUDE_DIR/catalogo-cerebro.json; el widget usa el que trae." >&2; fi
+  rm -f "$_cat"
+fi
 
 # ── (c2) Sello de VERSIÓN del cerebro instalado ──
 # El widget (tab Cerebro de las 3 GUIs) lee ~/.claude/.brain-version — NO el repo — para mostrar
@@ -540,7 +585,10 @@ else
   fi
 fi
 
-if [ -n "$GIT_SRC" ] && [ -f "$SCRIPT_DIR/VERSION" ]; then
+if [ -f "$SCRIPT_DIR/.version-completa" ]; then   # cerebro empaquetado: trae su versión, no hay clon que consultar
+  { head -1 "$SCRIPT_DIR/.version-completa"; date +%Y-%m-%d; } > "$CLAUDE_DIR/.brain-version"
+  echo "ok: versión del cerebro estampada en $CLAUDE_DIR/.brain-version (v$(head -1 "$SCRIPT_DIR/.version-completa"))"
+elif [ -n "$GIT_SRC" ] && [ -f "$SCRIPT_DIR/VERSION" ]; then
   PREFIJO="$(head -1 "$SCRIPT_DIR/VERSION" | tr -d '[:space:]')"
   COUNT="$(git -C "$GIT_SRC" rev-list --count HEAD 2>/dev/null || echo 0)"
   { echo "$PREFIJO.$COUNT"; date +%Y-%m-%d; } > "$CLAUDE_DIR/.brain-version"
@@ -682,10 +730,14 @@ elif [ -f "$GCLAUDE" ] && grep -q 'BEGIN cortex' "$GCLAUDE"; then
         skip==0 { print }
         /<!-- END cortex -->/ { skip=0 }
       ' "$GCLAUDE" > "$tmp" && [ -s "$tmp" ]; then
-      # Red de seguridad: CLAUDE.md trae la sección PERSONAL del usuario, que NO vive en git → backup antes del mv.
-      cp "$GCLAUDE" "$GCLAUDE.bak" 2>/dev/null || true
-      mv "$tmp" "$GCLAUDE"
-      echo "ok: normas globales del cerebro REFRESCADAS en $GCLAUDE (bloque reemplazado en su lugar; respaldo en $GCLAUDE.bak)"
+      if cmp -s "$tmp" "$GCLAUDE"; then   # sin cambios no se pisa el respaldo
+        rm -f "$tmp"; echo "ok: normas globales del cerebro ya al día en $GCLAUDE"
+      else
+        # Red de seguridad: CLAUDE.md trae la sección PERSONAL del usuario, que NO vive en git → backup antes del mv.
+        cp "$GCLAUDE" "$GCLAUDE.bak" 2>/dev/null || true
+        mv "$tmp" "$GCLAUDE"
+        echo "ok: normas globales del cerebro REFRESCADAS en $GCLAUDE (bloque reemplazado en su lugar; respaldo en $GCLAUDE.bak)"
+      fi
     else
       rm -f "$tmp"; echo "warn: no pude refrescar el bloque de normas en $GCLAUDE"
     fi
@@ -745,5 +797,27 @@ if [ "$(git config --global --get fetch.prune 2>/dev/null)" != "true" ]; then
   git config --global fetch.prune true 2>/dev/null && echo "ok: git config --global fetch.prune=true (ramas remotas borradas se limpian solas al hacer fetch)"
 fi
 
+# Huella de cada archivo del cerebro que quedó puesto: con ella el aviso de drift distingue una edición a mano de una
+# fuente atrasada (drift_direccion, en drift-cerebro-comun.sh).
+if [ -f "$SRC_HOOKS/drift-cerebro-comun.sh" ]; then
+  # shellcheck source=hooks/drift-cerebro-comun.sh
+  . "$SRC_HOOKS/drift-cerebro-comun.sh"
+  {
+    awk '$1!~/^#/ && NF>=3 && $2=="global"{print $1".sh"}' "$SRC_HOOKS/MANIFEST" | while IFS= read -r _f; do
+      [ -f "$CLAUDE_DIR/hooks/$_f" ] && printf '%s\thooks/%s\n' "$(drift_huella "$CLAUDE_DIR/hooks/$_f")" "$_f"
+    done
+    awk '$1!~/^#/ && NF>=2 && $2=="global"{print $1}' "$SCRIPT_DIR/skills/MANIFEST" | while IFS= read -r _s; do
+      (cd "$SCRIPT_DIR/skills/$_s" 2>/dev/null && find . -type f) | sed 's|^\./||' | while IFS= read -r _f; do
+        [ -f "$CLAUDE_DIR/skills/$_s/$_f" ] && printf '%s\tskills/%s/%s\n' "$(drift_huella "$CLAUDE_DIR/skills/$_s/$_f")" "$_s" "$_f"
+      done
+    done
+    [ -f "$SRC_NORMS/global-claude-md.md" ] && printf '%s\tnormas\n' "$(drift_huella "$SRC_NORMS/global-claude-md.md")"
+  } > "$CLAUDE_DIR/.brain-instalado.tmp" 2>/dev/null && mv "$CLAUDE_DIR/.brain-instalado.tmp" "$CLAUDE_DIR/.brain-instalado"
+fi
+
+if [ "$JQ_OK" != 1 ] && command -v jq >/dev/null 2>&1; then
+  echo "INCOMPLETO: hooks, skills y normas instalados, pero los hooks NO quedaron cableados (jq no se puede ejecutar; ver el ERROR de arriba)." >&2
+  exit 1
+fi
 echo "listo: cerebro global instalado (hooks + cableado + skill + sello de versión + dashboard + entorno + como-trabajar + normas)."
 echo "       Todos los hooks del cerebro son GLOBALES (solo cerebro global por máquina): ningún hook viaja por-repo."

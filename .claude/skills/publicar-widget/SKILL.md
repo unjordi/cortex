@@ -20,15 +20,13 @@ git push -u origin feat/<tema>
 gh pr create --repo unjordi/cortex --base develop --head feat/<tema> --title … --body …
 gh pr merge <n> --repo unjordi/cortex --squash --delete-branch
 ```
-El **merge a develop necesita el OK EXPLÍCITO de unjordi** (lo exige el flujo y el hook
-`confirmar-merge-develop`); los commits/push a la ramita NO.
+El **merge a develop pide el OK de unjordi**, salvo el permiso permanente de
+`.claude/memory/autorizaciones-vigentes.local.md`; los commits/push a la ramita NO.
 
 ## Release a main (decisión deliberada de unjordi)
 PR `develop → main` y **"Create a merge commit" (NO squash)** para conservar historia.
-- **GOTCHA (cacheado):** el `merge-squash-guard` que se cargó al INICIAR la sesión puede ser el
-  viejo (pre-target-aware) y **bloquea el `gh pr merge` a main por CLI** exigiendo `--squash` (que
-  un release NO usa). → **Hazlo en la WEB** (botón Merge → "Create a merge commit"). En una sesión
-  NUEVA, el guard target-aware ya cargado permite el CLI. Los hooks se snapshotean al iniciar sesión.
+- **Antes del PR, si `CORTE_AUDITORIA` sigue vacía** en `brain/skills/cerrar-slice/pruebas-del-pr.sh` (su único lugar): ponle la
+  hora del release (`date +%s`) en un PR chico a develop. Se pone UNA vez, en el release que estrena la regla; después no se mueve.
 - Deja el PR creado por CLI (`gh pr create --base main`) y pásale el link a unjordi para el clic.
 
 ## GOTCHA: conflicto de rebase tras un squash
@@ -45,7 +43,7 @@ Verifica el superset con `git diff <ramita>..origin/develop --stat` (debe ser el
 
 ## Autoupdate (version.json) — por qué importa al publicar
 Las 3 GUIs embeben `version.json` (sha+fecha+repo) al buildear/instalar (`macos/make-app.sh`,
-`install.sh` en el empaquetado del plasmoid, `windows/install.ps1`). El widget consulta `commits/main`
+`install.sh` en el empaquetado del plasmoid, `windows/src/Cortex/Paquete.targets`). El widget consulta `commits/main`
 y ofrece un banner "Actualizar widget" que hace **ff a origin/main + reinstala**. Por eso el
 **self-update solo es real desde un release a main** (el clon del usuario debe estar limpio en main):
 un build de dev (ramita, árbol sucio) muestra el banner pero el ff aborta a salvo. Suelta releases a

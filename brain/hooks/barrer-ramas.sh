@@ -58,7 +58,7 @@ tool_name=""; [ "$have_jq" = 1 ] && tool_name=$(printf '%s' "$input" | jq -r '.t
 es_merge=0; cmd=""; pcwd=""
 if [ "$tool_name" = "Bash" ]; then
   cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
-  pcwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)   # dir REAL del comando (igual que merge-develop-guard)
+  pcwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)   # dir REAL del comando
   ACG="$(dirname "$0")/analizar-comando-git.sh"
   # shellcheck source=analizar-comando-git.sh
   { [ -n "$cmd" ] && [ -f "$ACG" ] && . "$ACG" && acg_es_merge_mr "$cmd"; } || exit 0
@@ -79,10 +79,10 @@ ROOT=""
 if [ "$es_merge" = 1 ]; then
   ROOT="$(acg_target_dir "$cmd" "$pcwd" 2>/dev/null || true)"
   case "$ROOT" in ''|'.') ROOT="" ;; esac   # sin señal útil → cae al default de abajo
-  # L187: el repo OBJETIVO de un merge con `--repo <slug>` LITERAL es el del SLUG, NO el cwd — igual que
-  # merge-develop-guard B. acg_target_dir solo mira -C/cd/cwd → sin -C/cd, un `gh pr merge --repo org/X`
+  # L187: el repo OBJETIVO de un merge con `--repo <slug>` LITERAL es el del SLUG, NO el cwd.
+  # acg_target_dir solo mira -C/cd/cwd → sin -C/cd, un `gh pr merge --repo org/X`
   # desde OTRO repo resolvía el cwd y este hook (que BORRA ramas) barría el repo EQUIVOCADO (corpus L187:
-  # `gh pr merge --repo unjordi/PowerScripts` desde plantilladotnet barría plantilladotnet). Resolver por el
+  # `gh pr merge --repo ana/scripts` desde otro repo barría ese otro). Resolver por el
   # SLUG; FAIL-SAFE para un DELETE: destino INCIERTO (--repo $VAR, cd $VAR, o --repo literal sin clon local)
   # → NO barrer a ciegas (skip) en vez de barrer el cwd.
   _rep=$(acg_repo_explicito "$cmd" 2>/dev/null || true)
@@ -114,11 +114,17 @@ logwt="$stampdir/${slug}.worktrees.log"
 # el ÉXITO del lanzamiento, no el INTENTO — antes el stamp se sellaba ANTES de `lanzar()` y, si el spawn
 # fallaba, el reloj de 24 h ya estaba quemado y nadie lo notaba (el repo se quedaba sin barrer un día).
 lanzar() {
+  # El lanzador espera parado en `/`, no en ROOT: si ROOT es un worktree recién mergeado, limpiar.sh worktrees
+  # lo vería a él adentro y lo conservaría por "en uso".
+  # Y si ese worktree se borra, las ramas se barren desde el principal: ROOT ya no existe.
+  local raiz dir principal
+  raiz="$(cd "$ROOT" && pwd -P)" && dir="$(cd "$(dirname "$0")" && pwd -P)" || return 1
+  principal="$(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree ##p' | head -1)"
   # A-5: SECUENCIAL, no paralelo — worktrees PRIMERO (libera worktrees zombie, con eso las ramas que
   # retenían dejan de estar protegidas) y ramas DESPUÉS, en la MISMA pasada. Sigue siendo background
   # (nohup … &): no bloquea el turno ni el arranque de sesión.
   if [ -f "$LIMPIAR_WT" ]; then
-    ( cd "$ROOT" && nohup bash -c 'bash "$1" worktrees >"$2" 2>&1; bash "$3" ramas >"$4" 2>&1' _ "$LIMPIAR_WT" "$logwt" "$LIMPIAR" "$log" & ) >/dev/null 2>&1 || return 1
+    ( cd / && nohup bash -c '(cd "$1" && exec bash "$2" worktrees) >"$3" 2>&1; if cd "$1" 2>/dev/null || cd "$5"; then exec bash "$2" ramas >"$4" 2>&1; fi' _ "$raiz" "$dir/limpiar.sh" "$logwt" "$log" "$principal" & ) >/dev/null 2>&1 || return 1
   else
     ( cd "$ROOT" && nohup bash "$LIMPIAR" ramas >"$log" 2>&1 & ) >/dev/null 2>&1 || return 1
   fi

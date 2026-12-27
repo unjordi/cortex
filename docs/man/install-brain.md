@@ -1,22 +1,39 @@
 # install-brain
 
-**Sinopsis:** `bash brain/install-brain.sh`
+**Sinopsis:** `bash brain/install-brain.sh [--limpiar-repo [<ruta>] [--apply] | --help]`
 
 ## Qué hace
-Instala el CEREBRO GLOBAL compartible de Claude Code (cortex) en `~/.claude`: hooks de tier {global, both} (derivados de `brain/hooks/MANIFEST`), cableado en `settings.json` (con `"shell":"bash"`), skills genéricas, dashboard + esqueletos per-máquina en la memoria global, y normas inyectadas en `~/.claude/CLAUDE.md`. Idempotente: re-correrlo es seguro.
+Instala el cerebro global de cortex en `~/.claude`: hooks y skills (los de `brain/hooks/MANIFEST` y `brain/skills/MANIFEST`), su cableado en `settings.json`, el dashboard y los archivos base de la memoria global, y las normas en `~/.claude/CLAUDE.md`. Correrlo otra vez es seguro.
 
-## Opciones / argumentos
-| flag / arg | qué hace |
+## Opciones
+| opción | qué hace |
 |---|---|
-| *(ninguno)* | No acepta argumentos. Todo el comportamiento es fijo; las tunables se siembran en `settings.json` (bloque `.env`) vía `set_env_default` / `persist_env_active`, no por flags. |
+| *(ninguna)* | instala o actualiza |
+| `--limpiar-repo [<ruta>]` | dice qué copias del cerebro quitaría del `.claude/` de un repo (por default, el actual) |
+| `--limpiar-repo [<ruta>] --apply` | las quita y deja un respaldo en la carpeta temporal |
+| `-h`, `--help` | la ayuda, sin tocar nada |
 
-## Ejemplos
-```bash
-bash brain/install-brain.sh
+Una opción desconocida sale con 2 sin instalar.
+
+## Permisos de esta máquina
+Si existe `~/.claude/permisos-locales.json`, sus permisos se suman a `settings.json` en cada instalación o actualización. Lo escribe quien usa la máquina y no viaja por git. Sin él no se toca ningún permiso.
+
+```json
+{
+  "permissions": { "allow": ["Bash(ssh *mi-servidor *)"] },
+  "autoMode": {
+    "environment": ["mi-servidor es mi máquina de desarrollo, no producción"],
+    "allow": ["Reiniciar servicios en mi-servidor es rutina"]
+  }
+}
 ```
 
+- Las reglas sueltas que ya cubre una del archivo (`Bash(ssh -n mi-servidor *)`) se quitan; las demás se quedan.
+- Lo que borras del archivo se quita de `settings.json` en la siguiente instalación. Lo que te diste aparte, no.
+- En `autoMode`, tus textos se suman a los de fábrica (`"$defaults"`).
+- Quien ya escribe sus permisos con otra herramienta no necesita este archivo.
+
 ## Notas
-- Requiere `jq` en el PATH: sin él los hooks (merge-develop-guard, gate de delegación) fallan ABIERTO y no se puede cablear `settings.json` (avisa, no bloquea).
-- Escribe en `~/.claude/` (hooks, skills, settings.json, CLAUDE.md) y en la memoria global del HOME. No toca el repo actual.
-- Los hooks repo-scoped (sesion-inicio, dod-verificar) NO se instalan globales: viven en `brain/hooks/` como fuente para que cada repo los copie a su `.claude/`.
-- OS-agnóstico (Mac/Linux/Windows Git Bash). Fail-safe sin jq.
+- Requiere `jq`: sin él copia los archivos pero no puede cablear `settings.json`, y lo avisa.
+- No toca el repo actual, salvo con `--limpiar-repo --apply`.
+- En Windows corre con Git Bash; `brain/install-brain.ps1` lo encuentra y le delega.

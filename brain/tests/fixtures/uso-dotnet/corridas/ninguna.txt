@@ -1,0 +1,1 @@
+No test matches the given testcase filter `FullyQualifiedName~App.Tests.Comun.` in /w/App.Tests/bin/Debug/net10.0/App.Tests.dll

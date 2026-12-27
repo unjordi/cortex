@@ -115,14 +115,16 @@ if [ ! -d "$MEMDIR" ]; then
   fail "no existe .claude/memory/ en $TARGET"
 else
   # Núcleo = memorias sin prefijo permitidas (estado/backlog/bitácora/aprendizajes/cómo-trabajar/hilo + su andamio/overflow/
-  # autorizaciones-vigentes/cementerio/MEMORY). El andamio lo genera checkpoint-mecanico; el overflow, la regla del skill checkpoint.
-  NUCLEO_RE='^(estado-proyecto|bitacora|aprendizajes|como-trabajar-.+|backlog-.*|hilo-mental-actual(\.andamio|-overflow)?|autorizaciones-vigentes|cementerio|MEMORY)$'
+  # autorizaciones-vigentes/cementerio/MEMORY). El andamio lo genera checkpoint-mecanico; el overflow, la regla del skill
+  # checkpoint; `hilo-mental-actual.<master>.md`, reubicar-master.
+  NUCLEO_RE='^(estado-proyecto|bitacora|aprendizajes|como-trabajar-.+|backlog-.*|hilo-mental-actual([.-].+)?|autorizaciones-vigentes|cementerio|MEMORY)$'
   PREFIX_RE='^(dom|dev|ux|qa)-'
   unpref=0
   while IFS= read -r f; do
     base="$(basename "$f")"
     case "$base" in *.local.md) continue ;; esac   # personal/sensible: no se juzga ni indexa
     stem="${base%.md}"
+    git -C "$MEMDIR" check-ignore -q "$base" 2>/dev/null && continue   # lo que el repo ignora no viaja: tampoco
     if printf '%s' "$stem" | grep -qE "$PREFIX_RE"; then continue; fi
     if printf '%s' "$stem" | grep -qE "$NUCLEO_RE"; then continue; fi
     fail "memoria SIN prefijo canónico ni núcleo: $base  (→ renómbrala a dom-/dev-/ux-/qa- con git mv)"
@@ -137,18 +139,21 @@ echo ""
 echo "== (D) 1:1 MEMORY.md ↔ archivos =="
 if [ -f "$MEMMD" ] && [ -d "$MEMDIR" ]; then
   # (D1) cada archivo real (salvo scratch/meta/local) está NOMBRADO en MEMORY.md.
-  #      Scratch/meta excluidos: MEMORY.md (es el índice), hilo-mental-actual.md (se sobrescribe, es la foto viva).
+  #      Excluidos: MEMORY.md (es el índice), el hilo con su andamio/overflow (se sobrescriben) y lo que el repo ignora.
   MEMTXT="$(cat "$MEMMD")"
   noidx=0
   while IFS= read -r f; do
     base="$(basename "$f")"
     case "$base" in
-      MEMORY.md|hilo-mental-actual.md) continue ;;
+      MEMORY.md|hilo-mental-actual*.md) continue ;;
       *.local.md) continue ;;
     esac
     stem="${base%.md}"
-    # "indexado" = su nombre (con o sin .md) aparece en MEMORY.md (link md, wikilink o ref en código).
-    if printf '%s' "$MEMTXT" | grep -qF "$stem"; then continue; fi
+    git -C "$MEMDIR" check-ignore -q "$base" 2>/dev/null && continue
+    # "indexado" = su nombre COMPLETO (con o sin .md) aparece en MEMORY.md (link md, wikilink o ref en código);
+    # `dom-x` no queda indexada porque se nombre `dom-x-viejo`.
+    stem_re="$(printf '%s' "$stem" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
+    if printf '%s' "$MEMTXT" | grep -qE "(^|[^[:alnum:]_-])${stem_re}([^[:alnum:]_-]|$)"; then continue; fi
     fail "memoria NO indexada en MEMORY.md: $base  (rompe el invariante 1:1 — agrégala a su sección de prefijo)"
     noidx=$((noidx+1))
   done < <(find "$MEMDIR" -maxdepth 1 -type f -name '*.md' | sort)

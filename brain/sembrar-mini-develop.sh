@@ -39,20 +39,23 @@ fi
 # Protección server-side (GitLab): push/merge = Developer(30) + allow_force_push (tu mini es tuya:
 # puedes reescribirla); protegida ⇒ NO borrable desde la web/CLI por accidente. En GitHub/otros, aviso.
 url=$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo "")
-case "$url" in
-  *gitlab*)
+# shellcheck source=hooks/ramas-zombie.sh
+. "$(cd "$(dirname "$0")" && pwd)/hooks/ramas-zombie.sh"; foro="$(bz_foro "$url")"
+case "$foro" in
+  glab*)
+    export GITLAB_HOST="${foro#glab }"
     if command -v glab >/dev/null 2>&1; then
       out=$(cd "$ROOT" && glab api "projects/:id/protected_branches" --method POST \
               -f "name=$BR" -f "push_access_level=30" -f "merge_access_level=30" \
               -f "allow_force_push=true" 2>&1) \
         && echo "ok: '$BR' PROTEGIDA server-side (push/merge=Developer, force-push ok, NO borrable)" \
-        || { printf '%s' "$out" | grep -qiE "already|taken|protected" \
+        || { printf '%s' "$out" | grep -qiE "already|taken" \
               && echo "ok: '$BR' ya estaba protegida (idempotente)" \
               || echo "aviso: no pude protegerla por API — hazlo en la web: Settings → Repository → Protected branches ($BR: push/merge=Developer)"; }
     else
       echo "aviso: sin glab en PATH — protege '$BR' en la web (Settings → Repository → Protected branches)"
     fi;;
-  *github*) echo "aviso: remoto GitHub — la mini queda creada; la protección de rama ahí se configura aparte (Settings → Branches)";;
-  *)        echo "aviso: remoto no reconocido — protege '$BR' manualmente si tu servidor lo soporta";;
+  gh*) echo "aviso: remoto GitHub — la mini queda creada; la protección de rama ahí se configura aparte (Settings → Branches)";;
+  *)  echo "aviso: no sé qué foro es ($url) — protege '$BR' a mano. Si es un GitLab, entra con glab auth login --hostname $(bz_host "$url") y vuelve a correr esto";;
 esac
 exit 0

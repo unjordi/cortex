@@ -1,0 +1,59 @@
+1 execve("/usr/bin/bash", ["bash", "prueba.sh"], 0x0 /* 7 vars */) = 0
+1 openat(AT_FDCWD</w>, "prueba.sh", O_RDONLY) = 3</w/prueba.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 2
+2 execve("/usr/bin/bash", ["bash", "corre.sh"], 0x0 /* 7 vars */) = 0
+2 openat(AT_FDCWD</w>, "corre.sh", O_RDONLY) = 3</w/corre.sh>
+2 openat(AT_FDCWD</w>, "./carga.sh", O_RDONLY) = 3</w/carga.sh>
+2 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 3
+3 execve("/usr/bin/cat", ["cat", "config.json"], 0x0 /* 7 vars */) = 0
+3 openat(AT_FDCWD</w>, "config.json", O_RDONLY) = 3</w/config.json>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 4
+4 execve("/usr/bin/bash", ["bash", "-n", "solo-revisa.sh"], 0x0 /* 7 vars */) = 0
+4 openat(AT_FDCWD</w>, "solo-revisa.sh", O_RDONLY) = 3</w/solo-revisa.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 5
+5 execve("/usr/bin/mkdir", ["mkdir", "-p", "/tmp/casa/hooks"], 0x0 /* 7 vars */) = 0
+5 openat(AT_FDCWD</tmp>, "casa", O_RDONLY|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_DIRECTORY) = 3</tmp/casa>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 6
+6 execve("/usr/bin/cp", ["cp", "hooks/copiado-y-corrido.sh", "hooks/solo-copiado.sh", "/tmp/casa/hooks/"], 0x0 /* 7 vars */) = 0
+6 openat(AT_FDCWD</w>, "/tmp/casa/hooks/", O_RDONLY|O_PATH|O_DIRECTORY) = 3</tmp/casa/hooks>
+6 openat(AT_FDCWD</w>, "hooks/copiado-y-corrido.sh", O_RDONLY) = 4</w/hooks/copiado-y-corrido.sh>
+6 openat(3</tmp/casa/hooks>, "copiado-y-corrido.sh", O_WRONLY|O_CREAT|O_EXCL, 0644) = 5</tmp/casa/hooks/copiado-y-corrido.sh>
+6 openat(AT_FDCWD</w>, "hooks/solo-copiado.sh", O_RDONLY) = 4</w/hooks/solo-copiado.sh>
+6 openat(3</tmp/casa/hooks>, "solo-copiado.sh", O_WRONLY|O_CREAT|O_EXCL, 0644) = 5</tmp/casa/hooks/solo-copiado.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 7
+7 execve("/usr/bin/bash", ["bash", "/tmp/casa/hooks/copiado-y-corrido.sh"], 0x0 /* 7 vars */) = 0
+7 openat(AT_FDCWD</w>, "/tmp/casa/hooks/copiado-y-corrido.sh", O_RDONLY) = 3</tmp/casa/hooks/copiado-y-corrido.sh>
+1 openat(AT_FDCWD</w>, "datos/", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 3</w/datos>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 8
+8 execve("/usr/bin/cat", ["cat", "datos/1.txt", "datos/2.txt", "datos/3.txt", "con espacio/nota.txt", "LEEME.md"], 0x0 /* 7 vars */) = 0
+8 openat(AT_FDCWD</w>, "datos/1.txt", O_RDONLY) = 3</w/datos/1.txt>
+8 openat(AT_FDCWD</w>, "datos/2.txt", O_RDONLY) = 3</w/datos/2.txt>
+8 openat(AT_FDCWD</w>, "datos/3.txt", O_RDONLY) = 3</w/datos/3.txt>
+8 openat(AT_FDCWD</w>, "con espacio/nota.txt", O_RDONLY) = 3</w/con espacio/nota.txt>
+8 openat(AT_FDCWD</w>, "LEEME.md", O_RDONLY) = 3</w/LEEME.md>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 9
+9 execve("/usr/bin/grep", ["grep", "-q", "x", "solo-buscado.sh"], 0x0 /* 7 vars */) = 0
+9 openat(AT_FDCWD</w>, "solo-buscado.sh", O_RDONLY|O_NOCTTY) = 3</w/solo-buscado.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 10
+10 execve("/usr/bin/ls", ["ls", "hooks"], 0x0 /* 7 vars */) = 0
+10 openat(AT_FDCWD</w>, "hooks", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 3</w/hooks>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 11
+11 connect(3<socket:[0]>, {sa_family=AF_INET, sin_port=htons(9), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 12
+12 execve("/usr/bin/bash", ["bash", "cotizaci\303\263n.sh"], 0x0 /* 7 vars */) = 0
+12 openat(AT_FDCWD</w>, "cotizaci\303\263n.sh", O_RDONLY) = 3</w/cotizaci\303\263n.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 13
+13 execve("./directo.sh", ["./directo.sh"], 0x0 /* 7 vars */) = 0
+13 openat(AT_FDCWD</w>, "./directo.sh", O_RDONLY) = 3</w/directo.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 14
+14 execve("/usr/bin/mkdir", ["mkdir", "-p", "/tmp/ajeno"], 0x0 /* 7 vars */) = 0
+1 openat(AT_FDCWD</w>, "/tmp/ajeno/homonimo.sh", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3</tmp/ajeno/homonimo.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 15
+15 execve("/usr/bin/bash", ["bash", "/tmp/ajeno/homonimo.sh"], 0x0 /* 7 vars */) = 0
+15 openat(AT_FDCWD</w>, "/tmp/ajeno/homonimo.sh", O_RDONLY) = 3</tmp/ajeno/homonimo.sh>
+1 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x0) = 16
+16 execve("/usr/bin/cat", ["cat", "fijos/1.txt", "fijos/2.txt", "fijos/3.txt"], 0x0 /* 7 vars */) = 0
+16 openat(AT_FDCWD</w>, "fijos/1.txt", O_RDONLY) = 3</w/fijos/1.txt>
+16 openat(AT_FDCWD</w>, "fijos/2.txt", O_RDONLY) = 3</w/fijos/2.txt>
+16 openat(AT_FDCWD</w>, "fijos/3.txt", O_RDONLY) = 3</w/fijos/3.txt>
+1 openat(AT_FDCWD</w>, "solo-escrito.txt", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3</w/solo-escrito.txt>

@@ -1,0 +1,83 @@
+% =====================================================================
+%  pandoc-template.tex  —  Template MINIMO de la skill md-a-tex-pdf
+%  ---------------------------------------------------------------------
+%  Solo PLUMBING (lo que la salida de pandoc necesita para compilar) +
+%  el usepackage del paquete de estilo. TODO el formato visual vive en
+%  el .sty (md2texpdf.sty por default, o el que pases con --sty).
+%  OJO: pandoc interpola sus variables (dollar-var-dollar) INCLUSO dentro
+%  de comentarios %, por eso aqui NO se escriben con signos de dolar.
+%  Variables que usa el template: el nombre del .sty (stylepkg), la
+%  metadata title/author/date, el flag toc y el cuerpo del documento.
+% =====================================================================
+\documentclass[11pt]{article}
+
+% ---- Paquetes que la SINTAXIS del cuerpo de pandoc necesita ----
+\usepackage{graphicx}                 % imágenes
+\usepackage{longtable,booktabs,array} % tablas de pandoc
+\usepackage{calc}                     % anchos de columna
+\usepackage{listings}                 % código (con --listings); el .sty lo estiliza
+\usepackage[normalem]{ulem}           % ~~tachado~~ de GFM
+\providecommand{\st}[1]{\sout{#1}}    % pandoc 3.x emite \st (soul); lo mapeamos a
+                                      % \sout de ulem (ya cargado) — sin agregar soul,
+                                      % que bajo XeTeX es frágil. Sin esto, ~~texto~~
+                                      % rompe con "Undefined control sequence \st".
+\usepackage{amsmath,amssymb}          % matemáticas y símbolos de checklists
+\usepackage{upquote}                  % comillas rectas en verbatim
+\setlength{\emergencystretch}{3em}    % menos overfull boxes
+
+% ---- Macros que emite pandoc (las define su template default; aquí las
+%      proveemos porque usamos un template propio) ----
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\providecommand{\passthrough}[1]{#1}
+\providecommand{\real}[1]{#1}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% escala contenido ancho a \linewidth
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi%
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox\pandoc@box%
+  \fi}
+\makeatother
+
+% ---- PAQUETE DE ESTILO (swappable) : TODO el formato visual ----
+\usepackage{$stylepkg$}
+
+% ---- Links (plumbing) : hyperref al final; el .sty lo ajusta con
+%      \hypersetup, no lo recarga. hidelinks + \pageref* evitan el
+%      "Annotation out of page boundary" al referenciar LastPage. ----
+\PassOptionsToPackage{hidelinks}{hyperref}
+\usepackage{hyperref}
+
+% ---- Metadata del front-matter YAML -> comandos que consume el .sty
+%      (encabezado/pie). El .sty ya dio defaults vacios con \providecommand. ----
+$if(title)$\def\mfTitle{$title$}$endif$
+$if(subtitle)$\def\mfSubtitle{$subtitle$}$endif$
+$if(confidencial)$\def\mfConfidencial{$confidencial$}$endif$
+$if(fecha)$\def\mfFecha{$fecha$}$else$$if(date)$\def\mfFecha{$date$}$endif$$endif$
+$if(zona)$\def\mfZona{$zona$}$endif$
+
+\begin{document}
+
+% ---- Portada / bloque de titulo (todo desde el front-matter) ----
+$if(title)$
+\begin{center}
+  {\LARGE\bfseries\color{accent} $title$\par}
+$if(subtitle)$  \vspace{0.3em}{\large\color{black!70} $subtitle$\par}$endif$
+  \vspace{0.5em}
+  {\small $for(author)$$author$$sep$ \and $endfor$$if(author)$$if(fecha)$ \textbullet\ $endif$$endif$$if(fecha)$$fecha$$else$$if(date)$$date$$endif$$endif$\par}
+$if(confidencial)$  \vspace{0.3em}{\small\bfseries\color{red!60!black} $confidencial$\par}$endif$
+\end{center}
+\vspace{1.2em}
+$endif$
+
+$if(toc)$
+{\hypersetup{hidelinks}\tableofcontents}
+\newpage
+$endif$
+
+$body$
+
+\end{document}

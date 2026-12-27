@@ -65,7 +65,7 @@ fi
 transcript_stats() {
   local proj="$1" off="$2"
   local cache="$CACHE_DIR/transcripts.cache"
-  local cver="cfv3"   # versión del FORMATO del cache; súbela si cambian las líneas F/M/H/D/P/T
+  local cver="cfv4"   # versión del FORMATO del cache; súbela si cambian las líneas F/M/H/D/P/T
   SESSIONS=0; MESSAGES=0; PEAK_HOUR=-1; DAY_MSG_JSON="{}"; PROJECT_DAY_TSV=""
   [[ -d "$proj" ]] || return 0
 
@@ -133,7 +133,7 @@ transcript_stats() {
           ismsg=(line ~ /"type":"(assistant|user)"/)
           if (ismsg) msg++
           haveTs=0
-          if (match(line, /"timestamp":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}/)) {
+          if (match(line, /"timestamp":"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]/)) {   # sin {n}: el mawk de Debian/Ubuntu no lo entiende
             tss=substr(line,RSTART+13,13); utcd=substr(tss,1,10); utch=substr(tss,12,2); haveTs=1
           }
           if (haveTs) AH[utch]++
@@ -420,7 +420,7 @@ if [[ -n "$CCUSAGE" ]]; then
   jq -e . <<<"$WEEKLY_DAILY_JSON" >/dev/null 2>&1 || WEEKLY_DAILY_JSON=""
 fi
 
-# --- DECISIÓN DE ESCRITURA (contrato Jordi 2026-10-21) ------------------------
+# --- DECISIÓN DE ESCRITURA ----------------------------------------------------
 # oauth FRESCO → snapshot oauth (abajo). oauth FALLA + hay lectura oauth previa →
 # PRESERVAR la previa marcada stale (el estimado por costo NUNCA pisa una lectura
 # real). oauth FALLA + sin previa → "no hay dato" con el estado de auth (NO inventa).
@@ -732,9 +732,12 @@ resolve_sync_dir() {
   local v="${CLAUDE_BRAIN_SYNC_DIR:-${SYNC_DIR:-}}"
   [[ -z "$v" ]] && return
   if [[ "$v" != "auto" ]]; then printf '%s' "$v"; return; fi
-  local d
+  local n d
   for d in "$HOME/GoogleDrive" "$HOME/google-drive" "$HOME/Google Drive" "$HOME/Insync"/*/"Google Drive" "$HOME/Mi unidad"; do
-    [[ -d "$d" ]] && { printf '%s/cortex-sync' "$d"; return; }
+    [[ -d "$d" ]] || continue
+    # La carpeta que ya comparten tus compus manda, aunque se haya creado con un nombre anterior del widget.
+    for n in cortex-sync claude-brain-sync claude-quota-sync; do [[ -d "$d/$n" ]] && { printf '%s/%s' "$d" "$n"; return; }; done
+    printf '%s/cortex-sync' "$d"; return
   done
 }
 SYNC_DIR_RESOLVED="$(resolve_sync_dir || true)"

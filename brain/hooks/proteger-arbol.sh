@@ -187,7 +187,7 @@ fi
 # L11: SYNC de la BASE local a su remoto (árbol principal). Estar parado EN develop|main y hacer
 # `git reset --hard origin/<esa misma base>` ALINEA el espejo local con origin. SOLO se suprime cuando es
 # LOSSLESS: el espejo local NO está ADELANTE de origin (`origin/<base>..<base>` == 0 → ff/no-op, nada único
-# que orfanar). PÉRDIDA DE DATOS (hueco MEDIO, claudio 2026-10-21): con un commit LOCAL por delante de origin,
+# que orfanar). PÉRDIDA DE DATOS (hueco MEDIO, 2026-10-21): con un commit LOCAL por delante de origin,
 # ese reset lo ORFANA y el guard NO puede distinguir un bubble squash de trabajo real → AVISA como siempre.
 # ACOTADO: SOLO cuando cur ES la base, el target es su PROPIO origin/<base>, Y no hay nada adelante. Un feature
 # con `reset --hard origin/develop` (cur≠develop|main) o un `reset --hard HEAD~3` en develop (tgt≠origin/<cur>)

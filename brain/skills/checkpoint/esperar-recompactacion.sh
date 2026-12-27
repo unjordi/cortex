@@ -20,7 +20,7 @@ sid=$(printf '%s' "$SID" | tr -c 'A-Za-z0-9_-' '_')
 MARK="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/wake-postcompact/$sid"
 mkdir -p "$(dirname "$MARK")" 2>/dev/null || true
 
-_mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
+_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }   # GNU primero: su `stat -f` imprime basura
 base=$(_mtime "$MARK"); case "$base" in ''|*[!0-9]*) base=0 ;; esac
 
 TOPE="${ESPERAR_RECOMPACT_TOPE_S:-1800}"; case "$TOPE" in ''|*[!0-9]*|0) TOPE=1800 ;; esac   # tope sin compact (30 min)

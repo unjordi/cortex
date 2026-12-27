@@ -39,8 +39,9 @@ curl -fsSL https://raw.githubusercontent.com/unjordi/cortex/main/bootstrap.sh | 
 irm https://raw.githubusercontent.com/unjordi/cortex/main/bootstrap.ps1 | iex
 ```
 
-El bootstrap instala los prereqs que falten (git, `jq`, Node; + **.NET 10 SDK** en Windows), clona el
-repo y corre el instalador maestro (**cerebro + daemon + widget**). Idempotente. Flags:
+En Linux y macOS el bootstrap instala los prereqs que falten (git, `jq`, Node), clona el repo y corre el instalador
+maestro (**cerebro + daemon + widget**). En Windows baja **un solo `.exe`** que trae todo adentro y se instala solo, sin
+clonar ni compilar. Idempotente. Flags (Linux/macOS):
 `curl -fsSL …/bootstrap.sh | bash -s -- --no-gui` (o `--no-brain`, `--no-claude-code`).
 
 > **El widget mide tu uso de Claude Code (el CLI `claude`), no la app de escritorio.** El instalador
@@ -59,7 +60,7 @@ git clone https://github.com/unjordi/cortex && cd cortex
 ./install.sh                 # todo  ·  --no-gui (sin widget)  ·  --no-brain (sin cerebro)
 ```
 Puerta por OS: **Linux (KDE o GNOME)** → `./install.sh` · **macOS** → [`macos/`](macos/) · **Windows** →
-[`windows/`](windows/) (`pwsh -File install.ps1`). **Prereq de los guardias: [`jq`](https://jqlang.github.io/jq/)**
+[`windows/`](windows/) (`pwsh -File windows\install.ps1`, con el SDK de .NET). **Prereq de los guardias: [`jq`](https://jqlang.github.io/jq/)**
 (sin él los hooks **fallan abierto** y no se cablea `settings.json`).
 
 ## La jerarquía — de lo más duro a la sugerencia leve
@@ -78,10 +79,11 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 
 ```
 🔒 Hooks Forzosos — hooks que bloquean (deny) · no negociables
-├─ 🔗 merge-develop-guard      push directo a develop·main, o MR sin --squash/sin tu OK → denegado; a main exige OK súper-explícito
 ├─ 💸 delegacion-gate          delegar al llegar al 90% de tu ventana 5h → pide tu OK
 ├─ 🛑 limite-gasto             sin ventana 5h Y sin overage (ambos agotados) → freno duro
-└─ 🧵 forzar-checkpoint        Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 92% de GOV, o al entregar un /compact sin checkpoint reciente (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)
+├─ 🧵 forzar-checkpoint        Stop: frena el cierre del turno hasta invocar la skill checkpoint — al CRUZAR el 80%, 90% y 97% de GOV y, desde el 92%, en cada turno, o al entregar un /compact sin checkpoint reciente; con un loop activo pide checkpoint y seguir (tope configurable; + visible + sonoro); re-arma tras compact (GLOBAL)
+├─ 📖 leer-antes-de-editar     editar como-trabajar-con-<user>.md sin haberlo leído completo desde el último compact → bloquea hasta leerlo (LEER_ANTES_DE_EDITAR; GLOBAL)
+└─ 🔎 forzar-revision          Stop: llega la entrega de un agente o de otra sesión y no se invocó la skill estandar-pruebas → frena el cierre del turno hasta que se invoque (tope de 3 por turno); al llegar se lo avisa a Claude (GLOBAL)
 
 🔔 Automático — inyectan / recuerdan (no bloquean)
 ├─ ⏳ fondo-por-tiempo         comando Bash en primer plano que tarda más de 15 s (CLAUDE_FONDO_MS) → pasa solo al fondo y avisa al terminar (GLOBAL)
@@ -94,7 +96,7 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 ├─ 🗂️ checkpoint-mecanico      PreCompact: extractor mecánico (streaming, 0 tokens) escribe el andamio del TRAMO VIVO a hilo-mental-actual.andamio.md (GLOBAL; el skill lo regenera con --self --ensure)
 ├─ 📝 delegacion-registrar     materializa el "pregunta una sola vez"
 ├─ 🧵 rehidratar-hilo          reinyecta hilo-mental-actual.md + el andamio (si es más fresco) al abrir/retomar/compactar (GLOBAL) — gate de frescura + edad
-├─ 📈 aviso-contexto           al umbral ALTO del punto REAL de compact (80%/92% de autoCompactWindow o la ventana efectiva; % honesto, respeta autoCompactEnabled): VUELCA el checkpoint mecánico solito y ORDENA /checkpoint+/compact. No gotea (silencio bajo el umbral, 1 disparo + 1 escalada) (GLOBAL)
+├─ 📈 aviso-contexto           al umbral ALTO del punto REAL de compact (80%/90% de donde corta el CLI, con tu override de %; % honesto, respeta autoCompactEnabled): VUELCA el checkpoint mecánico solito y ORDENA /checkpoint+/compact. No gotea (silencio bajo el umbral, 1 disparo + 1 escalada) (GLOBAL)
 ├─ 🧬 aviso-drift-cerebro      la copia GLOBAL del cerebro (hooks/libs/skills + el bloque de normas de ~/.claude/CLAUDE.md) quedó atrás de la fuente o se editó en vivo → aviso (warn-only, throttle propio por frente). El cerebro ya no viaja por-repo (solo global). Al moverse el cerebro, NUDGE a correr la DUPLA (suficiencia+coherencia; contra la firma si hay AGENTS.md, si no sugiere instanciarla) (GLOBAL)
 ├─ 🧭 sesion-inicio            reinyecta rama + norma + memoria al abrir (BOTH)
 └─ 🌾 recordar-cosechar        espejo automático del TaskList vivo → bloque fenced en estado-proyecto.md (determinista, sin LLM) (BOTH)
@@ -130,6 +132,8 @@ El cerebro se ordena por *dureza*: arriba lo que te **bloquea** sin negociar; ab
 ├─ 🔍 zoom-screenshot                recorta y amplía regiones de una captura (ffmpeg) para leer texto fino ilegible
 ├─ 🔩 ingenieria-inversa-gui-db-navegador  ingeniería inversa de app legacy GUI+BD: driving la UI vía navegador + diff de la BD antes/después = doc con evidencia real
 ├─ 📕 markdown-a-pdf                 convierte .md a PDF pulido y distribuible vía md-to-pdf (npx, sin instalar) con el gotcha de --css y QA visual real
+├─ 📗 md-a-tex-pdf                   convierte .md a LaTeX (.tex) + PDF de imprenta con pandoc + tectonic: formato en un .sty, diagramas mermaid/dot, recuadros; conserva el .tex
+├─ 🧩 reverse-engineer-anything      ingeniería inversa de binarios, apps y bundles con el servidor MCP REA (de morluto/rea, MIT)
 ├─ 🕹️ control-gui-remota-por-ssh     ver/operar una GUI remota por SSH sin VNC/RDP — screenshot/click/teclado DPI-aware; Windows·Linux·Mac completos (multi-monitor + captura por-ventana)
 ├─ 🔁 mandato-loop                   el MOLDE para redactar un mandato de `/loop` de épica/lote (cómo se redacta + el bloque text con todas sus secciones)
 └─ 🌙 turno-nocturno           protocolo del turno de noche: eco del contrato, decide-dentro-de-la-cerca, grants durables a disco
@@ -143,8 +147,9 @@ bitácora, hilo, skills propias e identidad); eso viaja por git, los guards no. 
 avisa —warn-only— cuando la copia GLOBAL instalada quedó atrás de la fuente o se editó en vivo.
 
 La marca `.claude/repo-compartido` sobrevive pero con un **solo** rol: declara un repo COORDINADO para
-que `merge-develop-guard` pida tu OK al integrar a `develop` (un repo sin la marca es PERSONAL y mergea
-`develop` sin fricción). Ya no tiene que ver con el cerebro.
+que la regla de auto mode pida tu OK al integrar a `develop` —salvo que haya un grant permanente en su
+`autorizaciones-vigentes.local.md`— (un repo sin la marca es PERSONAL y mergea `develop` sin fricción).
+Ya no tiene que ver con el cerebro.
 
 Para migrar un repo que todavía trae copias viejas del cerebro (antes de "solo cerebro global"),
 `install-brain.sh --limpiar-repo [<root>] [--apply]` las retira de ESE repo: los hooks/libs del cerebro
@@ -152,7 +157,8 @@ Para migrar un repo que todavía trae copias viejas del cerebro (antes de "solo 
 SOLO las del ledger `.claude/skills/.brain-skills` o del MANIFEST cuyo CONTENIDO coincide con la fuente
 (una que difiera se REPORTA, no se borra). NUNCA toca entradas ajenas (hook propio, permissions), las
 skills propias del proyecto ni la memoria/estado. DRY-RUN por default; con `--apply` muta y respalda lo
-quitado. Se corre en cada repo y se commitea por SU flujo de git.
+quitado. Si no puede respaldar algo o editar un `settings.json`, se detiene sin quitarlo y sale con error; y se niega a correr
+sobre la instalación global (`~/.claude`). Se corre en cada repo y se commitea por SU flujo de git.
 
 El cerebro **se autoprueba**: [`brain/test-brain.sh`](brain/test-brain.sh) corre cientos de checks (el número exacto lo imprime la suite) contra un
 `$HOME` aislado, y la CI repite `bash -n` + `jq empty` + `shellcheck` en cada push. Tras un fan-out,

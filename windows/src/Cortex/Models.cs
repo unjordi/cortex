@@ -34,6 +34,8 @@ public sealed class ByModelEntry
 public sealed class Snapshot
 {
     [JsonPropertyName("updated_at")]    public string? UpdatedAt { get; set; }
+    // Cuándo corrió el último INTENTO (= updated_at salvo en una lectura preservada).
+    [JsonPropertyName("fetched_at")]    public string? FetchedAt { get; set; }
     [JsonPropertyName("status")]        public string? Status { get; set; }
     [JsonPropertyName("basis")]         public string? Basis { get; set; }   // "oauth" | "cost"
     [JsonPropertyName("account_email")] public string? AccountEmail { get; set; }
@@ -46,6 +48,17 @@ public sealed class Snapshot
     // True cuando la lectura es PRESERVADA (el fetch no pudo refrescar) → se marca "⏳ sin refrescar".
     [JsonPropertyName("stale")]         public bool? Stale { get; set; }
     [JsonPropertyName("auth")]          public AuthInfo? Auth { get; set; }
+
+    // Hubo error Y no queda lectura que mostrar. Una lectura preservada trae error + stale con sus números:
+    // esa se muestra con su antigüedad, no como error.
+    [JsonIgnore] public bool SinDato => Error != null && FiveHour == null && Weekly == null;
+
+    /// La lectura no se pudo refrescar: conserva sus números CON la cuenta y la fecha de las que son; lo que
+    /// se sabe hoy (login, cuenta activa, motivo) va en Auth y Error.
+    public void Preservar(AuthInfo auth, string intento, string motivo)
+    {
+        Stale = true; Auth = auth; Error = motivo; FetchedAt = intento;
+    }
 }
 
 /// Estado del login que escribe cortex-fetch. State: "ok"|"expiring"|"expired"|"no_credentials".
@@ -54,6 +67,7 @@ public sealed class AuthInfo
     [JsonPropertyName("state")]         public string? State { get; set; }
     [JsonPropertyName("expires_at")]    public string? ExpiresAt { get; set; }
     [JsonPropertyName("account_email")] public string? AccountEmail { get; set; }
+    [JsonPropertyName("account_uuid")]  public string? AccountUuid { get; set; }
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +181,8 @@ public sealed class OAuthUsage
 {
     [JsonPropertyName("five_hour")] public OAuthWindow? FiveHour { get; set; }
     [JsonPropertyName("seven_day")] public OAuthWindow? SevenDay { get; set; }
+    // Crudo a propósito: un límite con forma inesperada no debe tumbar la lectura completa (LimitesPorModelo).
+    [JsonPropertyName("limits")]    public System.Text.Json.JsonElement Limits { get; set; }
 }
 
 public sealed class OAuthWindow

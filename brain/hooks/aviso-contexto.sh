@@ -7,8 +7,8 @@
 #   2. Al CRUZAR el umbral ALTO (cerca del punto REAL de compact) EJECUTA solito el checkpoint MECÁNICO
 #      (vuelca el andamio del hilo/estado/git a disco, CERO tokens de modelo) y emite UNA línea en tono de
 #      ORDEN. Una sola escalada más (umbral CRÍTICO) si el contexto sigue subiendo peligrosamente.
-#   3. NÚMEROS HONESTOS: el denominador es el punto REAL de compact — autoCompactWindow si está seteado y
-#      el auto-compact ACTIVO; si no, la ventana efectiva del modelo. Si autoCompactEnabled=false NO miente
+#   3. NÚMEROS HONESTOS: el denominador es el punto REAL de compact (medir-contexto.sh: autoCompactWindow y
+#      CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) con el auto-compact ACTIVO; si no, la ventana efectiva del modelo. Si autoCompactEnabled=false NO miente
 #      diciendo "el auto-compact dispara al llenarse la ventana": dice la verdad (auto-compact APAGADO → el
 #      corte lo decides tú / compact manual).
 #
@@ -33,14 +33,15 @@ input=$(cat 2>/dev/null || true)
 tp=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
 { [ -n "${tp:-}" ] && [ -f "$tp" ]; } || exit 0 # sin transcript → nada que medir
 
-ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 MEM="$ROOT/.claude/memory"
 [ -d "$MEM" ] || exit 0                          # repo sin el sistema de memoria → no incumbe
 # Sellos de throttle/debounce bajo ${CLAUDE_CONFIG_DIR:-~/.claude}/state/<cksum del ROOT>/, fuera del repo:
 # no ensucian el working tree ni dependen de .gitignore. El andamio del checkpoint (↓, en $MEM) sí vive en
 # el repo: es un artefacto durable, no un sello.
-# shellcheck source=estado-cerebro-comun.sh
-. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
 STATE="$(cortex_state_dir "$ROOT" 2>/dev/null)"
 [ -n "$STATE" ] || STATE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/state/$(printf '%s' "$ROOT" | cksum 2>/dev/null | awk '{print $1}')"  # fallback si la lib no está
 mkdir -p "$STATE" 2>/dev/null || true            # fail-open: sin dir escribible, los sellos degradan a sin-throttle
@@ -55,6 +56,7 @@ if [ -n "$sid" ] && mkdir -p "$AVISO_D" 2>/dev/null; then
   find "$AVISO_D" -type f -mtime +14 -delete 2>/dev/null || true
   AVISO_F="$AVISO_D/$sid"
 fi
+command -v cortex_loop_anota >/dev/null 2>&1 && cortex_loop_anota "$input" "$STATE" "$sid"
 
 # MEDICIÓN de ctx + GOV: en la lib COMPARTIDA medir-contexto.sh (fuente ÚNICA, la misma que usa el Stop hook
 # forzar-checkpoint → no pueden divergir). Setea mc_ctx/mc_window/mc_acw/mc_ac_enabled/mc_gov/mc_govsrc; return
@@ -69,9 +71,9 @@ ctx="$mc_ctx"; WINDOW="$mc_window"; ACW="$mc_acw"; ac_enabled="$mc_ac_enabled"; 
 # NO se gotea por-5%: silencio bajo ALTO; UN disparo al cruzar ALTO; UNA escalada al cruzar CRÍTICO. Los
 # umbrales se expresan como % de GOV (el punto real), no del 1M pelón, y son ajustables por env para tests.
 HIGH_PCT="${AVISO_CONTEXTO_HIGH_PCT:-80}"
-CRIT_PCT="${AVISO_CONTEXTO_CRIT_PCT:-92}"
+CRIT_PCT="${AVISO_CONTEXTO_CRIT_PCT:-90}"
 case "$HIGH_PCT" in ''|*[!0-9]*) HIGH_PCT=80 ;; esac
-case "$CRIT_PCT" in ''|*[!0-9]*) CRIT_PCT=92 ;; esac
+case "$CRIT_PCT" in ''|*[!0-9]*) CRIT_PCT=90 ;; esac
 
 pctw=$(( ctx * 100 / GOV ))
 band=0
@@ -162,8 +164,7 @@ fi
 # ── (d.2) AVISO HONESTO «sin datos: la última lectura falló». Si tras el intento el snapshot SIGUE rancio
 #    PERO hay widget (fetch_bin) y el fetch CORRIÓ hace <30min (fetched_at reciente), la última lectura falló
 #    (sin red / API caída) — y a propósito NO relanzamos a cada rato (no maltratar la compu, punto 1). Callar
-#    dejaría ver "todo bien" con un dato viejo; este aviso lo dice honesto, que es justo la distinción que pidió
-#    unjordi ("distinguir no-ha-corrido de corrió-pero-sin-internet"). Debounce: 1 vez por EPISODIO stale — se
+#    dejaría ver "todo bien" con un dato viejo; este aviso lo dice. Debounce: 1 vez por EPISODIO stale — se
 #    re-arma cuando vuelve un dato fresco. Máquina SIN widget (sin fetch_bin / sin fetched_at) → calla, como hoy.
 SINDATOS_STAMP="$AVISO_F.sindatos"
 fire_sindatos=0
@@ -187,6 +188,8 @@ if _snap_fresca; then
     QF="$AVISO_F.cuota"; l5r=""; l5b=0; lwr=""; lwb=0
     [ -f "$QF" ] && read -r l5r l5b lwr lwb < "$QF" 2>/dev/null || true
     case "$l5b" in ''|*[!0-9]*) l5b=0;; esac; case "$lwb" in ''|*[!0-9]*) lwb=0;; esac
+    # Sin uso en la ventana no hay hora de reinicio: un campo vacío recorrería los demás al leer el sello, y avisaría en cada llamada.
+    q5r="${q5r:--}"; qwr="${qwr:--}"
     # RE-ARM por ventana: si el resets_at cambió (ventana nueva), el last_band de ESA ventana vuelve a 0.
     [ "$q5r" != "$l5r" ] && l5b=0
     [ "$qwr" != "$lwr" ] && lwb=0
@@ -221,7 +224,9 @@ govk=$(( GOV / 1000 ))
 wink=$(( WINDOW / 1000 ))
 
 # Denominador HONESTO nombrado por su fuente.
-if [ "$govsrc" = "acw" ]; then
+if [ "$govsrc" = "corte" ]; then
+  den="tu punto de compact ${govk}K"
+elif [ "$govsrc" = "acw" ]; then
   den="autoCompactWindow ${govk}K"
 else
   den="tu ventana ${govk}K"
@@ -232,6 +237,8 @@ if [ "$fire_ctx" -eq 1 ]; then
   # APAGADO, NO se afirma que dispare — el corte lo decide el lector (/compact manual).
   if [ "$ac_enabled" != "true" ]; then
     corte="auto-compact APAGADO → el corte lo decides TÚ: corre /compact cuando cierres el hilo"
+  elif [ "$govsrc" = "corte" ]; then
+    corte="el auto-compact del CLI cortará al llegar ahí — adelántate con /compact"
   elif [ "$govsrc" = "acw" ]; then
     corte="el auto-compact del CLI cortará al llegar a autoCompactWindow — adelántate con /compact"
   else
@@ -239,15 +246,26 @@ if [ "$fire_ctx" -eq 1 ]; then
   fi
   if [ "$band" -ge 2 ]; then
     head="🚨 Contexto ~${pctw}% de ${den} (${ctxk}K) — RAYANDO el compact."
-    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). CORRE /checkpoint (el hilo en prosa NECESITA modelo) y /compact YA: ${corte}. Deja el \`/compact <instrucciones>\` en el texto de tu respuesta, en un bloque de código (dentro de una pregunta no se puede copiar); luego pregúntale con AskUserQuestion si compacta ya y detente."
+    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). CORRE /checkpoint (el hilo en prosa NECESITA modelo) y /compact YA: ${corte}. Luego pregúntale con AskUserQuestion si compacta ya, y DESPUÉS de la pregunta deja el \`/compact <instrucciones>\` en tu mensaje final, en un bloque de código: lo que escribes antes de una herramienta no lo ve. Y detente."
   else
     head="📊 Contexto ~${pctw}% de ${den} (${ctxk}K) — cerca del compact."
-    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). Haz /checkpoint (el hilo en prosa NECESITA modelo) y considera /compact: ${corte}. Deja el \`/compact <instrucciones>\` en el texto de tu respuesta, en un bloque de código (dentro de una pregunta no se puede copiar); luego pregúntale con AskUserQuestion si compacta ya y detente."
+    order="Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md (en 2º plano; su resultado queda en .checkpoint-mecanico.log). Haz /checkpoint (el hilo en prosa NECESITA modelo) y considera /compact: ${corte}. Luego pregúntale con AskUserQuestion si compacta ya, y DESPUÉS de la pregunta deja el \`/compact <instrucciones>\` en tu mensaje final, en un bloque de código: lo que escribes antes de una herramienta no lo ve. Y detente."
+  fi
+  # Con un loop activo compactar es cosa del loop: checkpoint y seguir. Con el auto-compact apagado nadie compactaría: aviso normal.
+  if [ "$ac_enabled" = "true" ] && command -v cortex_loop_activo >/dev/null 2>&1 && cortex_loop_activo "$STATE" "$sid"; then
+    order="🔁 Hay un loop activo. Lancé el volcado del andamio mecánico a hilo-mental-actual.andamio.md. Invoca la skill checkpoint (COMPLETO) y SIGUE con el loop: el auto-compact entra solo y el loop retoma. No entregues /compact, no le preguntes al usuario si compacta y no te detengas por esto."
   fi
   # Dato extra sin mentir: cuando GOV = autoCompactWindow, la ventana del modelo va como referencia; cuando
   # GOV = la del modelo pero hay un ACW seteado con el auto-compact APAGADO, se aclara por qué ACW no gobierna.
   extra=""
-  if [ "$govsrc" = "acw" ]; then
+  if [ "$govsrc" = "corte" ]; then
+    extra=" (sale de autoCompactWindow: ${ACW}, override: ${mc_pct:-no}; ventana del modelo: ${wink}K)."
+    # Cordura contra la realidad: si el último compact automático de esta sesión cortó lejos de lo calculado, se dice.
+    _med="$(mc_corte_medido "$tp")"
+    if [ -n "$_med" ] && { [ $(( _med * 100 )) -lt $(( GOV * 97 )) ] || [ $(( _med * 100 )) -gt $(( GOV * 105 )) ]; }; then
+      extra="$extra ⚠️ El último compact automático de esta sesión cortó en $(( _med / 1000 ))K, no en ${govk}K: o cambió tu configuración desde entonces, o el CLI ya calcula distinto (medir-contexto.sh)."
+    fi
+  elif [ "$govsrc" = "acw" ]; then
     extra=" (ventana del modelo: ${wink}K)."
   elif [ "$ac_enabled" != "true" ] && [ -n "$acw_num" ]; then
     extra=" (autoCompactWindow: ${ACW}, pero el auto-compact está desactivado)."

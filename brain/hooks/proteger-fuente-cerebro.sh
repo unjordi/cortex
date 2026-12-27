@@ -6,7 +6,7 @@
 #   (B) el CLON INFRA oculto (~/.cortex/brain/… o ~/.claude-brain/brain/…) — el clon que TODAS las
 #       máquinas tienen y que el updater del widget FUERZA-ALINEA a origin/main (git checkout -B main
 #       origin/main) → tu edición en sitio MUERE en el próximo update del widget.
-# Antídoto a un HUECO real (cazado por el db-master; el caso (B) lo destapó axon-master editando skills
+# Antídoto a un HUECO real (el caso (B) salió editando skills
 # EN SITIO en ~/.cortex). En ambos casos la copia es un DESPLIEGUE, no la fuente: la única que sobrevive
 # es el clon de DESARROLLO (p.ej. ~/code/cortex), que se propaga por git. `canonizar-cerebro` (modo
 # reconciliar) cubre brain→repo (mini→develop), pero NO instalada/infra→fuente — por eso este guard.
@@ -81,7 +81,7 @@ _settings_check() {
     names=$(grep -vE '^[[:space:]]*#' "$manifest" 2>/dev/null | awk '{print $1}' | grep -E '^[A-Za-z0-9_-]+$')
     while IFS= read -r nm; do
       [ -n "$nm" ] || continue
-      # BAJO (auditoría 2026-10-23, claudio): `grep -qF "$nm.sh"` casaba por SUBCADENA → renombrar el command a
+      # BAJO (auditoría 2026-10-23): `grep -qF "$nm.sh"` casaba por SUBCADENA → renombrar el command a
       # `<nm>.sh.off` (desactivar un hook) seguía "conteniendo" `<nm>.sh` → NO avisaba. Se compara como PALABRA:
       # `<nm>.sh` seguido de un char que NO sea `.`/alfanumérico (p. ej. la comilla del JSON) o fin de línea.
       if printf '%s' "$old" | grep -qE "${nm}\.sh([^.A-Za-z0-9]|$)" && ! printf '%s' "$new" | grep -qE "${nm}\.sh([^.A-Za-z0-9]|$)"; then
@@ -93,7 +93,7 @@ $names
 EOF
   fi
   [ -z "$hit" ] && return 0
-  local MSG="AVISO (proteger-fuente-cerebro): este Edit/Write a tu settings.json $hit. Eso cambia TU PROPIO candado de supervisión (norma dura 'Integridad de los guardarraíles'): un control de supervisión se afloja/retira SOLO con OK EXPLÍCITO de unjordi para ESE control, nunca por conveniencia. Si de verdad lo autorizó, adelante; si no, deshazlo. (AVISA, no bloquea. Límite: un \`jq … > settings.json\` por Bash NO pasa por este hook; CLAUDE_SKIP_PROTEGER_FUENTE=1 para silenciar.)"
+  local MSG="AVISO (proteger-fuente-cerebro): este Edit/Write a tu settings.json $hit. Eso cambia TU PROPIO candado de supervisión (norma dura 'Integridad de los guardarraíles'): un control de supervisión se afloja/retira SOLO con OK EXPLÍCITO del usuario para ESE control, nunca por conveniencia. Si de verdad lo autorizó, adelante; si no, deshazlo. (AVISA, no bloquea. Límite: un \`jq … > settings.json\` por Bash NO pasa por este hook; CLAUDE_SKIP_PROTEGER_FUENTE=1 para silenciar.)"
   jq -n --arg m "$MSG" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$m}}'
 }
 

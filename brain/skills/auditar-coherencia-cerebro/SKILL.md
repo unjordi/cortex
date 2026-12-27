@@ -40,7 +40,7 @@ propiedad y trabajo — de otro modo la introspección se vuelve o un oráculo s
 ## Cuándo usarlo
 - Tras **integrar cambios a `develop`** (varios PRs, un refactor de wiring, hooks nuevos): barrer que no
   se coló una evasión ni un drift de doc antes de un release a `main`.
-- Cuando toques un **guard de supervisión** (dod-verificar, merge-develop-guard,
+- Cuando toques un **guard de supervisión** (proteger-arbol, no-bypass-deploy,
   la lib `analizar-comando-git.sh`): un cambio de precisión puede reabrir un hueco
   más fino (el value-model de git puede reabrirse varias veces seguidas).
 - Cuando cambien **flowcharts, README-árbol o normas**: verificar que la doc sigue reflejando la realidad
@@ -83,7 +83,7 @@ ciegas.** Para el cerebro son:
 > **Cuando el target es el cerebro de un PROYECTO** (no el `cortex` meta), los "zapatos" se traducen:
 > audita contra la **FIRMA** = `CLAUDE.md` (thin, TOC) → el **detalle operativo** → la memoria/skill →
 > **realidad (código)**. **Para AUDITAR, lee el entry-point operativo REAL, sea cual sea su nombre** (hoy varía:
-> `AGENTS.md` en games-master, `MEMORY.md`-índice en cps). La **CONVENCIÓN destino es `CLAUDE.md`+`MEMORY.md`**
+> `AGENTS.md` en unos repos, `MEMORY.md`-índice en otros). La **CONVENCIÓN destino es `CLAUDE.md`+`MEMORY.md`**
 > (`canonizar-cerebro` (modo consolidar) migra hacia ella); `AGENTS.md` queda para **arquitectura real** (p. ej. capas/dominio, verificado vs el `.cs`). La coherencia verifica que **ninguno mienta respecto al código real** y que
 > no se confunda el ROL de cada doc (auditar lee la realidad; consolidar la lleva a la convención).
 

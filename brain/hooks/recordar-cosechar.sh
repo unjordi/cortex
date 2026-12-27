@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # recordar-cosechar.sh — Stop hook (tier BOTH). ESPEJO automático, silencioso e idempotente del TaskList
 # vivo → el bloque `<!-- espejo-tasklist -->` DENTRO de .claude/memory/estado-proyecto.md, para que el
-# backlog durable (que viaja por git y ven los otros claudios/colegas) refleje la vista de tareas sin
+# backlog durable (que viaja por git y ven las otras sesiones y colegas) refleje la vista de tareas sin
 # fricción del modelo. Determinista, SIN LLM. Solo toca ESE bloque; jamás la prosa curada. Solo si
 # estado-proyecto.md YA existe (no lo crea). NUNCA bloquea.
 #
@@ -30,7 +30,10 @@ if command -v jq >/dev/null 2>&1; then
   [ "$(printf '%s' "$payload" | jq -r '.stop_hook_active // false' 2>/dev/null)" = "true" ] && exit 0
 fi
 
-ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo "")}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo "")}"
 [ -n "$ROOT" ] && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
 # Solo aplica a repos con el sistema de memoria (donde vive el backlog).

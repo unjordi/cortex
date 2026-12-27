@@ -53,6 +53,12 @@ export function readJsonPath(path) {
     }
 }
 
+// UUID de la cuenta Claude activa ('' si no se puede leer: sin señal no se adelanta nada).
+export function cuentaActiva() {
+    const dir = GLib.getenv('CLAUDE_CONFIG_DIR') || GLib.get_home_dir();
+    return readJsonPath(GLib.build_filenamev([dir, '.claude.json']))?.oauthAccount?.accountUuid || '';
+}
+
 // Escritura atómica (tmp + rename) de texto.
 export function writeText(path, text) {
     const f = Gio.File.new_for_path(path);

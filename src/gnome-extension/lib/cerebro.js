@@ -5,7 +5,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import * as D from './data.js';
-import {shq} from './fmt.js';
+import {comandoActualizar} from './logica.js';
 import * as K from './catalogo-cerebro.js';
 
 const SLUG = 'unjordi/cortex';
@@ -33,32 +33,19 @@ function realExtPath(extPath) {
     return extPath;
 }
 
-// Instalado: install.sh copia brain-scan.sh, brain/, version.json y el main.qml del plasmoide (como
-// plasmoid-main.qml) a la raíz de la extensión. En desarrollo (dev-anidado.sh) se usan los del árbol.
+// Instalado: install.sh copia brain-scan.sh, brain/ y version.json a la raíz de la extensión. En desarrollo (dev-anidado.sh) se usan los del árbol.
 export function paths(extPath) {
     const real = realExtPath(extPath);
     const pick = (...c) => c.find(exists) || c[0];
     return {
         script: pick(`${real}/brain-scan.sh`, `${real}/../plasmoid/contents/brain-scan.sh`),
-        catalog: pick(`${real}/plasmoid-main.qml`, `${real}/../plasmoid/contents/ui/main.qml`),
         version: `${real}/version.json`,   // ausente (desarrollo / build viejo) ⇒ updater en "a mano"
         icon: `${real}/icons/cortex.svg`,
     };
 }
 
-// El catálogo se lee UNA vez por sesión del Shell (cambia solo al reinstalar, y eso exige re-login).
-let _catalog = null;
-export function catalog(extPath) {
-    if (_catalog)
-        return _catalog;
-    const p = paths(extPath).catalog;
-    try {
-        const [, bytes] = Gio.File.new_for_path(p).load_contents(null);
-        _catalog = {ok: true, ...K.parseQml(new TextDecoder().decode(bytes))};
-    } catch (e) {
-        _catalog = {ok: false, error: `${e.message} (${p})`};
-    }
-    return _catalog;
+export function catalog(ctx) {
+    return K.catalogo(ctx.state.brain);
 }
 
 function hhmm() {
@@ -91,8 +78,8 @@ export function initState(s) {
 }
 
 export function healthOf(ctx) {
-    const cat = catalog(ctx.extPath);
-    return cat.ok ? K.health(cat, ctx.state.brain) : {total: 0, active: 0, missing: 0, incomplete: false};
+    const cat = catalog(ctx);
+    return cat.ok ? K.health(cat, ctx.state.brain) : {total: 0, active: 0, missing: 0, incomplete: ctx.state.brain !== null};
 }
 
 // ctx.refresh() repinta el panel (badges) y, si el popup está abierto, la pestaña.
@@ -199,17 +186,6 @@ export function manualHint(u) {
     return `No puedo auto-actualizar${where}. Corre en tu terminal: ${BOOTSTRAP_ONE_LINER}`;
 }
 
-// El comando del update (el bash interno). Fuerza-alinea el clon a origin/main (patrón de bootstrap.sh;
-// migra ~/.claude-brain → ~/.cortex si hace falta) y re-corre el instalador COMPLETO (cerebro + widget)
-// en sabor GNOME. GNOME no recarga extensiones en caliente: la versión nueva carga al volver a entrar.
-export function updateCommand(repo) {
-    return `SRC=${shq(repo)}; DST=$HOME/.cortex; ` +
-        '[ "$SRC" != "$DST" ] && [ -d "$SRC" ] && [ ! -e "$DST" ] && mv "$SRC" "$DST"; ' +
-        'DIR=$DST; [ -d "$DIR/.git" ] || DIR=$SRC; ' +
-        'cd "$DIR" && git fetch origin --quiet && git checkout -B main origin/main && ' +
-        'bash "$DIR/install.sh" --gnome --no-reload-shell';
-}
-
 export async function runUpdate(ctx) {
     const u = ctx.state.upd;
     if (u.running)
@@ -224,7 +200,7 @@ export async function runUpdate(ctx) {
     ctx.refresh();
     // nohup + log, como el plasmoide: el instalador reemplaza el directorio de la extensión mientras corre.
     const r = await act('update', ['bash', '-c', `nohup bash -lc "$1" >${UPDATE_LOG} 2>&1`, 'cortex-update',
-        updateCommand(u.repoPath)]);
+        comandoActualizar(u.repoPath)]);
     u.running = false;
     if (r.ok) {
         u.message = '✓ actualizado — cierra sesión y vuelve a entrar para cargar la versión nueva';

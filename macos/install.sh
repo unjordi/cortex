@@ -28,7 +28,7 @@ BRAIN_INSTALLER="$ROOT/../brain/install-brain.sh"
 FETCH_DEST="$HOME/.local/bin/cortex-fetch"
 PLIST_DEST="$HOME/Library/LaunchAgents/$LABEL.plist"
 # Config del widget: con el rebrand COMPLETO (2026-07) pasó a ~/.config/cortex (el código lee
-# de ahí). "Borra el previo por completo": NO se migra la config vieja; se instala limpia (defaults).
+# de ahí). La de un nombre anterior (claude-brain, claude-quota) se conserva.
 LIMITS_DEFAULT="$HOME/.config/cortex/limits.env"
 APPS_DIR="$HOME/Applications"
 STATE_FILE="$HOME/Library/Caches/cortex/state.json"
@@ -60,16 +60,18 @@ for arg in "$@"; do
   esac
 done
 
-# --- "Borra el previo por completo" ------------------------------------------------------------
-# El rebrand claude-quota -> cortex NO migra ni conserva nada del install viejo: lo ELIMINA y
-# reinstala limpio. Idempotente y fail-safe: si nada viejo existe, cada paso es un no-op silencioso.
+# --- Quita las instalaciones de nombres anteriores -----------------------------------------------
+# Idempotente y fail-safe: si nada viejo existe, cada paso es un no-op silencioso.
+# La configuración de la persona pasa a la carpeta nueva antes de quitar las anteriores; si algo no se pudo copiar, se quedan.
+. "$ROOT/../brain/lib/heredar-config.sh"
+CONFIG_HEREDADA=1; heredar_config "$HOME/.config/cortex" "$HOME/.config/claude-brain" "$HOME/.config/claude-quota" || CONFIG_HEREDADA=0
 OLD_LABEL="io.github.unjordi.claude-quota"
 OLD_PLIST="$HOME/Library/LaunchAgents/$OLD_LABEL.plist"
 OLD_FETCH="$HOME/.local/bin/claude-quota-fetch"
 OLD_APP="$HOME/Applications/Claude Quota.app"
 OLD_CACHE="$HOME/Library/Caches/claude-quota"
 OLD_CONFIG="$HOME/.config/claude-quota"
-echo "==> Eliminando cualquier instalación previa 'claude-quota' (install limpio)"
+echo "==> Eliminando cualquier instalación previa 'claude-quota'"
 # 1) Baja y elimina el LaunchAgent viejo (que no queden 2 daemons).
 launchctl bootout "gui/$(id -u)/$OLD_LABEL" 2>/dev/null || true
 launchctl unload "$OLD_PLIST" 2>/dev/null || true
@@ -78,8 +80,9 @@ rm -f "$OLD_PLIST" "$OLD_FETCH"
 osascript -e 'tell application "Claude Quota" to quit' 2>/dev/null || true
 pkill -f "Claude Quota.app/Contents/MacOS/ClaudeQuota" 2>/dev/null || true
 rm -rf "$OLD_APP"
-# 3) Borra el cache y la config VIEJOS por completo (no migramos: se regeneran limpios).
-rm -rf "$OLD_CACHE" "$OLD_CONFIG"
+# 3) Borra el cache (se regenera) y la config, ya copiada.
+rm -rf "$OLD_CACHE"
+[[ "$CONFIG_HEREDADA" -eq 0 ]] || rm -rf "$OLD_CONFIG"
 
 # --- Barre la era INTERMEDIA 'claude-brain' (rename claude-brain → cortex, #312) ----------------
 # El #312 renombró todo a 'cortex' pero NO dejó barrido de la era 'claude-brain': quien la tenía
@@ -104,8 +107,9 @@ rm -f "$BRAIN_PLIST" "$BRAIN_WIDGET_PLIST" "$BRAIN_FETCH" 2>/dev/null || true
 osascript -e 'tell application "Claude Brain Widget" to quit' 2>/dev/null || true
 pkill -f "Claude Brain Widget.app/Contents/MacOS/" 2>/dev/null || true
 rm -rf "$BRAIN_APP" 2>/dev/null || true
-# 3) Borra el cache y la config VIEJOS por completo (se regeneran limpios bajo ~/…/cortex).
-rm -rf "$BRAIN_CACHE" "$BRAIN_CONFIG" 2>/dev/null || true
+# 3) Borra el cache (se regenera) y la config, ya copiada.
+rm -rf "$BRAIN_CACHE" 2>/dev/null || true
+[[ "$CONFIG_HEREDADA" -eq 0 ]] || rm -rf "$BRAIN_CONFIG"
 
 # Asegura que ~/.local/bin (donde viven el fetch y, típicamente, el CLI `claude`) esté en el PATH,
 # en zsh Y bash (macOS default es zsh, pero no asumas). Idempotente por marcador; crea el rc si falta.

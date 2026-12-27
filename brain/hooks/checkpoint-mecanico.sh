@@ -31,7 +31,10 @@ sid=$(printf '%s'   "$input" | jq -r '.session_id // empty'      2>/dev/null)
 tpath=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
 cwd=$(printf '%s'   "$input" | jq -r '.cwd // empty'             2>/dev/null)
 
-ROOT="${CLAUDE_PROJECT_DIR:-${cwd:-$(pwd)}}"
+# shellcheck source=estado-cerebro-comun.sh
+. "$(dirname "$0")/estado-cerebro-comun.sh" 2>/dev/null
+ROOT="$(cortex_raiz "$cwd" 2>/dev/null)"   # sube al toplevel si la sesión arrancó en una subcarpeta
+[ -n "$ROOT" ] || ROOT="${CLAUDE_PROJECT_DIR:-${cwd:-$(pwd)}}"
 MEM="$ROOT/.claude/memory"
 
 _selfdir="$(dirname "$0")"
