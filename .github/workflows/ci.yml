@@ -48,8 +48,8 @@ jobs:
           fail=0
           while IFS= read -r f; do
             printf 'shellcheck %s\n' "$f"
-            # Las secciones de la suite no traen shebang: las carga brain/tests/arranque.sh.
-            case "$f" in brain/tests/secciones/*) s=bash;; *) s="";; esac
+            # No traen shebang las secciones de la suite, que carga brain/tests/arranque.sh, ni el repo de juguete del rastreo.
+            case "$f" in brain/tests/secciones/*|brain/tests/fixtures/uso/repo/*) s=bash;; *) s="";; esac
             shellcheck ${s:+-s "$s"} --severity=error "$f" || fail=1
           done < <({ find brain -name '*.sh' -type f; find . -maxdepth 1 -name '*.sh' -type f; } | sort)
           exit "$fail"
