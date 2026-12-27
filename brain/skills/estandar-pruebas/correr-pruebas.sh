@@ -24,7 +24,7 @@
 #   adaptador_listar_pruebas, adaptador_unidades   como los describe sonda-registro.sh. Sin ellas, se decide por proyecto con sus entradas.
 #   adaptador_correr <unidad>…   las corre y sale distinto de 0 si algo falla; las que fallaron las deja en $FALLARON (una por renglón). Si no
 #                                deja ninguna, o deja un nombre que no es de las que corrió, se toman todas por falladas.
-#                                En $SALTARON, igual, las que omitieron algún caso; las dos cosas valen también para el comando del proyecto.
+#                                En $SALTARON, igual, las que omitieron algún caso o no llegaron a correr; las dos cosas valen también para el comando del proyecto.
 set -uo pipefail
 
 MODO=trabajar ADAPTADOR="" CACHE_DIR="" REGISTRO=""
@@ -126,7 +126,7 @@ done 4< "$T/proyectos"
 {
   echo "[correr-pruebas] $corridas corridos · $omitidas omitidos · $fallidas fallidos  [$REPO_ID · $OS · ${SDK:-herramientas sin versión conocida}]"
   [ "$omitidas" = 0 ] || echo "Omitidos: ya pasaron aquí con esta misma versión de la prueba y de todo lo que usa. --completa los corre."
-  [ "$a_medias" = 0 ] || echo "$a_medias dijeron SKIP: algo no se pudo correr en esta máquina, así que no cuentan como ya pasadas."
+  [ "$a_medias" = 0 ] || echo "$a_medias dijeron SKIP o no llegaron a correr: no cuentan como ya pasadas."
   [ "$fallidas" = 0 ] || { echo "FALLIDOS:"; printf '%s' "$det_fail"; }
   [ -n "$SDK" ] || echo "(sin la versión de las herramientas no se guarda ningún verde: la próxima vez corre todo)"
 } >&2

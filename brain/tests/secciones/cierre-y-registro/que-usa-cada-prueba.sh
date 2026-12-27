@@ -79,17 +79,20 @@ echo 'public interface IOtra { }' > "$UN/App/Otra interfaz año.cs"; r="$( cd "$
 
 # Correr sueltas unas clases de C#. dotnet contesta lo que dijo el de verdad (fixtures/uso-dotnet/capturar-corridas.sh lo rehace); en "pidio" queda
 # cada llamada. Comun es una clase base: sus pruebas corren con el nombre de quien la hereda, y pedirla sola da "ninguna coincide" y sale bien.
-DN="$(mktemp -d "$FAKEHOME/dn.XXXXXX")"; export DN; DNF="$SCRIPT_DIR/tests/fixtures/uso-dotnet/corridas"; export DNF
+# La corrida cortada es la completa hasta su primera prueba en rojo: ahí se cayó el proceso.
+DN="$(mktemp -d "$FAKEHOME/dn.XXXXXX")"; export DN; cp -R "$SCRIPT_DIR/tests/fixtures/uso-dotnet/repo" "$DN/repo"; mv "$DN/repo/App.Tests" "$DN/repo/Las Pruebas"
+echo 'using Xunit; namespace App.Tests; public abstract class Comun { [Fact] public void Positivo() { } } public class Uno : Comun { } public class OmiteTests { [Fact] public void Bien() { } }' > "$DN/repo/Las Pruebas/Comun.cs"
+DNF="$SCRIPT_DIR/tests/fixtures/uso-dotnet/corridas"; export DNF
 cat > "$DN/dotnet" <<'D'
 #!/bin/bash
 echo "$2" >> "$DN/pidio"
-case "$*" in *--filter*RotaTests*) cat "$DNF/dos.txt"; exit 1 ;; *--filter*PrecioTests*) cat "$DNF/una.txt" ;; *--filter*OmiteTests*) cat "$DNF/omite.txt" ;; *--filter*) cat "$DNF/ninguna.txt" ;; *) [ "$(cat "$DN/completo")" = bien ] || { cat "$DNF/completa.txt"; exit 1; } ;; esac
+case "$*" in *--filter*RotaTests*) cat "$DNF/dos.txt"; exit 1 ;; *--filter*PrecioTests*) cat "$DNF/una.txt" ;; *--filter*OmiteTests*) cat "$DNF/omite.txt" ;; *--filter*) cat "$DNF/ninguna.txt" ;; *) case "$(cat "$DN/completo")" in bien) ;; corta) head -n 1 "$DNF/completa.txt"; exit 1 ;; *) cat "$DNF/completa.txt"; exit 1 ;; esac ;; esac
 D
 chmod +x "$DN/dotnet"
 dn() { : > "$DN/pidio"; : > "$DN/f"; : > "$DN/s"; echo "$1" > "$DN/completo"; shift; local a=(); for u in "$@"; do a+=("Las Pruebas/App.Tests.csproj:App.Tests.$u"); done     # dn <cómo le va al proyecto completo> <clase>…
-  ( . "$SCRIPT_DIR/skills/estandar-pruebas/adaptador-dotnet.sh"; PATH="$DN:$PATH" FALLARON="$DN/f" SALTARON="$DN/s"; if [ $# = 0 ]; then adaptador_correr_proyecto "Las Pruebas/App.Tests.csproj"; else adaptador_correr "${a[@]}"; fi ) >/dev/null 2>&1; dnr=$?; sed -i.x 's/^Las Pruebas\/App.Tests.csproj:App.Tests\.//' "$DN/f" "$DN/s"
+  ( cd "$DN/repo"; . "$SCRIPT_DIR/skills/estandar-pruebas/adaptador-dotnet.sh"; PATH="$DN:$PATH" FALLARON="$DN/f" SALTARON="$DN/s"; if [ $# = 0 ]; then adaptador_correr_proyecto "Las Pruebas/App.Tests.csproj"; else adaptador_correr "${a[@]}"; fi ) >/dev/null 2>&1; dnr=$?; sed -i.x 's/^Las Pruebas\/App.Tests.csproj:App.Tests\.//' "$DN/f" "$DN/s"
   [ "$(sort -u "$DN/pidio")" = "Las Pruebas/App.Tests.csproj" ] || echo "pidió otro proyecto"; echo "$dnr $(grep -c . "$DN/pidio") $(tr '\n' ' ' < "$DN/f")· $(tr '\n' ' ' < "$DN/s")"; }
-r="$(dn mal PrecioTests)|$(dn mal PrecioTests RotaTests)|$(dn mal PrecioTests Comun)|$(dn bien PrecioTests Comun)|$(dn mal OmiteTests)|$(dn mal)"
-[ "$r" = "0 1 · |1 1 RotaTests · |1 2 Comun · Comun |0 2 · |0 1 · OmiteTests |1 1 RotaTests Uno · OmiteTests " ] \
-  && ok "adaptadores: en C# corre solo las clases pedidas y dice cuál falló; de una clase base corre el proyecto, donde están las que la heredan; y dice cuál omitió un caso" \
+r="$(dn mal PrecioTests)|$(dn mal PrecioTests RotaTests)|$(dn mal PrecioTests Comun)|$(dn bien PrecioTests Comun)|$(dn mal OmiteTests)|$(dn mal PrecioTests RotaTests Comun)|$(dn bien PrecioTests RotaTests Comun)|$(dn mal)|$(dn corta)"
+[ "$r" = "0 1 · |1 1 RotaTests · |1 2 Comun · Comun |0 2 · |0 1 · OmiteTests |1 2 RotaTests Comun · Comun |1 2 RotaTests · |1 1 RotaTests Uno · OmiteTests Comun |1 1 RotaTests · Comun OmiteTests PrecioTests " ] \
+  && ok "adaptadores: en C# corre solo las clases pedidas y dice cuál falló; de una clase base corre el proyecto, donde están las que la heredan, aunque otra haya fallado; y dice cuál omitió un caso o no llegó a correr" \
   || bad "adaptadores: en C# dio por buena una clase de la que no corrió nada o que omitió algo, o culpó a otra; got: $r"

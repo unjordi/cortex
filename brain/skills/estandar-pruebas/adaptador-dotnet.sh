@@ -42,25 +42,32 @@ _dotnet_corre() {
 # _dotnet_clases <proyecto> <Failed|Skipped> <archivo>: de esos renglones, las unidades.
 _dotnet_clases() { P="$1" Q="$2" perl -ne 'if (/^ *$ENV{Q} (.*) \[[^]]*\]$/) { my $n = $1; $n =~ s/\(.*//; $n =~ s/\.[^.]*$//; $v{$n}++ or print "$ENV{P}:$n\n" }' "$3"; }
 
-# El proyecto completo: es el comando que da adaptador_listar_proyectos.
+# _dotnet_sin_salir <archivo>: de las unidades que lee, las que no tienen ningún renglón ahí.
+_dotnet_sin_salir() { local u; while IFS= read -r u; do grep -qF -e " ${u#*:}." "$1" || printf '%s\n' "$u"; done; }
+
+# El proyecto completo: es el comando que da adaptador_listar_proyectos. Si algo falló, la clase de la que no salió nada (la corrida se cortó, o es
+# una clase base) no cuenta como pasada: va con las que omitieron algo.
 adaptador_correr_proyecto() (
   t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT; _dotnet_corre "$t/r" "$1"; rc=$?
-  _dotnet_clases "$1" Failed "$t/r" >> "${FALLARON:-/dev/null}"; _dotnet_clases "$1" Skipped "$t/r" >> "${SALTARON:-/dev/null}"; return "$rc"
+  _dotnet_clases "$1" Failed "$t/r" >> "${FALLARON:-/dev/null}"; _dotnet_clases "$1" Skipped "$t/r" >> "${SALTARON:-/dev/null}"
+  [ "$rc" = 0 ] || adaptador_unidades | cut -f3 | sort -u | while IFS= read -r u; do [ "${u%%:*}" != "$1" ] || printf '%s\n' "$u"; done | _dotnet_sin_salir "$t/r" >> "${SALTARON:-/dev/null}"
+  return "$rc"
 )
 
 # Una clase base con pruebas no corre sola: sus pruebas salen con el nombre de quien la hereda, y pedirla por el suyo da "ninguna coincide" y un
-# verde sin haber corrido nada. Si de alguna no aparece ninguna prueba, se corre su proyecto completo.
+# verde sin haber corrido nada. Si de alguna no aparece ninguna prueba, se corre su proyecto completo, aunque otra de las pedidas haya fallado.
 adaptador_correr() (
   mal=0; t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT; printf '%s\n' "$@" | cut -d: -f1 | sort -u > "$t/proyectos"
   while IFS= read -r p; do
-    f=""; : > "$t/solas"; for u in "$@"; do [ "${u%%:*}" != "$p" ] || f="$f${f:+|}FullyQualifiedName~${u#*:}."; done
+    f=""; for u in "$@"; do [ "${u%%:*}" != "$p" ] || f="$f${f:+|}FullyQualifiedName~${u#*:}."; done
     _dotnet_corre "$t/r" "$p" --filter "$f"; rc=$?
     _dotnet_clases "$p" Skipped "$t/r" >> "${SALTARON:-/dev/null}"; _dotnet_clases "$p" Failed "$t/r" > "$t/f"; cat "$t/f" >> "${FALLARON:-/dev/null}"
-    for u in "$@"; do [ "${u%%:*}" != "$p" ] || grep -qF -e " ${u#*:}." "$t/r" || echo "$u"; done > "$t/solas"
-    if [ "$rc" = 0 ] && [ -s "$t/solas" ]; then
+    for u in "$@"; do [ "${u%%:*}" != "$p" ] || echo "$u"; done > "$t/suyas"; _dotnet_sin_salir "$t/r" < "$t/suyas" > "$t/solas"
+    if [ "$rc" != 0 ] && [ ! -s "$t/f" ]; then cat "$t/suyas" >> "${FALLARON:-/dev/null}"      # no compiló, o se cayó: todas
+    elif [ -s "$t/solas" ]; then
       _dotnet_corre "$t/r" "$p" --no-build || { rc=1; cat "$t/solas" >> "${FALLARON:-/dev/null}"; }
       ! grep -q '^ *Skipped ' "$t/r" || cat "$t/solas" >> "${SALTARON:-/dev/null}"
-    elif [ "$rc" != 0 ] && [ ! -s "$t/f" ]; then for u in "$@"; do [ "${u%%:*}" != "$p" ] || echo "$u"; done >> "${FALLARON:-/dev/null}"; fi     # no compiló, o se cayó: todas
+    fi
     [ "$rc" = 0 ] || mal=1
   done < "$t/proyectos"
   return $mal
