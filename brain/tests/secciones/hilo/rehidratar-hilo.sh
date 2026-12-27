@@ -295,6 +295,7 @@ mkdir -p "$LRR/.claude/hooks" "$LRR/.claude/skills/mi-skill-proyecto" "$LRR/.cla
 for h in dod-verificar merge-develop-guard mi-hook-propio mi-merge-develop-guard; do echo "#$h" > "$LRR/.claude/hooks/$h.sh"; done   # retirado · otro del cerebro · propio · propio que termina igual que uno del cerebro
 printf '{"hooks":{"Stop":[{"hooks":[%s,%s]}],"PreToolUse":[{"matcher":"Bash","hooks":[%s]},{"matcher":"Bash","hooks":[%s]}]},"permissions":{"allow":["Bash(ls:*)"]}}\n' \
   "$(lr_cmd dod-verificar.sh)" "$(lr_cmd mi-hook-propio.sh)" "$(lr_cmd merge-develop-guard.sh)" "$(lr_cmd mi-merge-develop-guard.sh)" > "$LRR/.claude/settings.json"
+printf '{"hooks":{"Stop":[{"hooks":[%s,%s]}]},"env":{"MIO":"1"}}\n' "$(lr_cmd merge-develop-guard.sh)" "$(lr_cmd mi-hook-propio.sh)" > "$LRR/.claude/settings.local.json"   # el de cada quien, que no viaja por git
 echo v1 > "$LRR/.claude/hooks/.brain-version"; echo v0 > "$LRR/.claude/.brain-version"
 cp "$SCRIPT_DIR/hooks/dashboard_cerebro.template.md" "$LRR/.claude/hooks/"; echo '# del repo' > "$LRR/.claude/hooks/notas-del-repo.md"
 cp -R "$SCRIPT_DIR/skills/cerrar-slice" "$SCRIPT_DIR/skills/checkpoint" "$SCRIPT_DIR/skills/reconstruir-contexto" "$LRR/.claude/skills/"
@@ -316,8 +317,9 @@ lr_sal="$(lr "$LRR" --apply)"
   && ok "--limpiar-repo: de la carpeta de hooks saca los del cerebro y deja los del repo, aun con nombre parecido" || bad "--limpiar-repo: en hooks/ quedó: $(ls -A "$LRR/.claude/hooks" | tr '\n' ' ')"
 
 { [ "$(lr_nombres "$LRFIX/antes/.claude/settings.json")" = "dod-verificar.sh merge-develop-guard.sh mi-hook-propio.sh mi-merge-develop-guard.sh" ] \
-  && [ "$(lr_nombres "$LRR/.claude/settings.json")" = "mi-hook-propio.sh mi-merge-develop-guard.sh" ] && [ "$(jq -c .permissions "$LRR/.claude/settings.json")" = '{"allow":["Bash(ls:*)"]}' ]; } \
-  && ok "--limpiar-repo: descablea los hooks del cerebro; los del repo y los permisos siguen, también en una entrada compartida" || bad "--limpiar-repo: el settings.json quedó: $(jq -c . "$LRR/.claude/settings.json" 2>&1)"
+  && [ "$(lr_nombres "$LRR/.claude/settings.json")" = "mi-hook-propio.sh mi-merge-develop-guard.sh" ] && [ "$(jq -c .permissions "$LRR/.claude/settings.json")" = '{"allow":["Bash(ls:*)"]}' ] \
+  && [ "$(lr_nombres "$LRR/.claude/settings.local.json") $(jq -c .env "$LRR/.claude/settings.local.json")" = 'mi-hook-propio.sh {"MIO":"1"}' ]; } \
+  && ok "--limpiar-repo: descablea los hooks del cerebro, también en settings.local.json; los del repo y lo demás siguen, aun en una entrada compartida" || bad "--limpiar-repo: dejó conectado un hook del cerebro o quitó algo del repo; quedaron: $(jq -c . "$LRR/.claude/settings.json" "$LRR/.claude/settings.local.json" 2>&1 | tr '\n' ' ')"
 
 { [ ! -e "$LRR/.claude/skills/cerrar-slice" ] && [ -f "$LRR/.claude/skills/mi-skill-proyecto/SKILL.md" ]; } \
   && ok "--limpiar-repo: saca la skill copiada del cerebro y deja la del proyecto" || bad "--limpiar-repo: dejó la copia de una skill del cerebro o borró la del proyecto; quedan: $(ls "$LRR/.claude/skills" | tr '\n' ' ')"
@@ -357,8 +359,8 @@ lr_mal="$(LR_TMP="$LRFIX/no-existe" lr_intacto respaldo)$(LR_BIN="$LRFIX/cp-llen
 [ -z "$lr_mal" ] && ok "--limpiar-repo: si no puede respaldar (sin carpeta temporal o con el disco lleno), no quita nada y lo dice" || bad "--limpiar-repo: sin respaldo siguió adelante: $lr_mal"
 
 # settings.json que no se puede editar: quitar los hooks lo dejaría llamando a archivos que ya no existen
-lr_mal="$(echo ',' >> "$LRR/.claude/settings.json"; lr_intacto 'settings.json es JSON inválido')$(LR_BIN="$LRFIX/jq-roto" lr_intacto 'settings.json cita.*un jq que corra')"
-[ -z "$lr_mal" ] && ok "--limpiar-repo: si no puede editar el settings.json (roto, o sin un jq que corra), no quita nada y dice cuál y por qué" || bad "--limpiar-repo: sin poder descablear siguió adelante: $lr_mal"
+lr_mal="$(echo ',' >> "$LRR/.claude/settings.json"; lr_intacto 'settings.json es JSON inválido')$(echo ',' >> "$LRR/.claude/settings.local.json"; lr_intacto 'settings.local.json es JSON inválido')$(LR_BIN="$LRFIX/jq-roto" lr_intacto 'settings.json cita.*un jq que corra')"
+[ -z "$lr_mal" ] && ok "--limpiar-repo: si no puede editar settings.json o settings.local.json (roto, o sin un jq que corra), no quita nada y dice cuál y por qué" || bad "--limpiar-repo: sin poder descablear siguió adelante: $lr_mal"
 
 # corrido desde el home, `.claude/` es el cerebro instalado de la máquina, no la copia de un repo
 cp -R "$LRFIX/antes/.claude" "$LRFIX/home/.claude"
