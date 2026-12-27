@@ -12,6 +12,7 @@
 # Ante la duda, corre. Se corren siempre:
 #   · la que no tiene renglón, o dice "?", o tiene una prueba que no estaba al llenarlo: no se sabe todo lo que usa
 #   · las de un proyecto que el adaptador marca como que toca el entorno (contenedores, base de datos, red)
+#   · la que omitió algún caso la última vez (SKIP): cuando esta máquina tenga lo que le faltaba, tiene que correr
 #   · todas, si no se conoce la versión de las herramientas
 # Dice cuántas corrió, cuántas omitió y por qué. Sale 0 solo si nada falló.
 #
@@ -23,6 +24,7 @@
 #   adaptador_listar_pruebas, adaptador_unidades   como los describe sonda-registro.sh. Sin ellas, se decide por proyecto con sus entradas.
 #   adaptador_correr <unidad>…   las corre y sale distinto de 0 si algo falla; las que fallaron las deja en $FALLARON (una por renglón). Si no
 #                                deja ninguna, o deja un nombre que no es de las que corrió, se toman todas por falladas.
+#                                En $SALTARON, igual, las que omitieron algún caso; las dos cosas valen también para el comando del proyecto.
 set -uo pipefail
 
 MODO=trabajar ADAPTADOR="" CACHE_DIR="" REGISTRO=""
@@ -94,7 +96,7 @@ for (lee("$T/proyectos")) {
 }
 PERL
 
-corridas=0 omitidas=0 fallidas=0 det_fail=""
+corridas=0 omitidas=0 fallidas=0 a_medias=0 det_fail=""
 verde() { [ -z "$1" ] || { mkdir -p "$VERDES" && : > "$VERDES/$1"; }; }
 while IFS=$'\t' read -r nombre cmd _ _ <&4; do
   [ -n "${nombre:-}" ] || continue
@@ -102,7 +104,7 @@ while IFS=$'\t' read -r nombre cmd _ _ <&4; do
   if grep -q "$(printf '\t')MUERTA\$" "$T/suyas"; then
     fallidas=$((fallidas+n)); det_fail="$det_fail  · $nombre (entrada de huella sin archivos en disco: no se puede fingerprint ni cachear)"$'\n'; continue; fi
   if [ "$m" = 0 ]; then omitidas=$((omitidas+n)); continue; fi
-  export FALLARON="$T/fallaron"; : > "$FALLARON"
+  export FALLARON="$T/fallaron" SALTARON="$T/saltaron"; : > "$FALLARON"; : > "$SALTARON"
   if [ "$MODO" != trabajar ] || [ "$m" = "$n" ]; then
     echo "[correr-pruebas] corriendo: $nombre completo ($(cut -f4 "$T/corre" | sort | uniq -c | sort -rn | awk '{ c = $1; $1 = ""; printf "%s%s:%s", (NR > 1 ? "; " : ""), c, $0 }'))" >&2
     cp "$T/suyas" "$T/corre"; m=$n; ( eval "$cmd" ) </dev/null; rc=$?
@@ -112,7 +114,9 @@ while IFS=$'\t' read -r nombre cmd _ _ <&4; do
     omitidas=$((omitidas+n-m))
   fi
   corridas=$((corridas+m)); [ -z "$(cut -f2 "$T/corre" | grep -vxF -f - "$FALLARON")" ] || : > "$FALLARON"
+  ninguna=""; [ -z "$(cut -f2 "$T/corre" | grep -vxF -f - "$SALTARON")" ] || ninguna=1     # omitió algo una que no se conoce: puede ser cualquiera
   while IFS=$'\037' read -r unidad llave; do      # no tabulador: read junta los vacíos
+    if [ -n "$ninguna" ] || grep -qxF -e "$unidad" "$SALTARON"; then llave=""; a_medias=$((a_medias+1)); fi
     if [ "$rc" = 0 ]; then verde "$llave"
     elif [ -s "$FALLARON" ] && ! grep -qxF -e "$unidad" "$FALLARON"; then verde "$llave"
     else fallidas=$((fallidas+1)); det_fail="$det_fail  · $nombre${unidad:+: $unidad}"$'\n'; fi
@@ -122,6 +126,7 @@ done 4< "$T/proyectos"
 {
   echo "[correr-pruebas] $corridas corridos · $omitidas omitidos · $fallidas fallidos  [$REPO_ID · $OS · ${SDK:-herramientas sin versión conocida}]"
   [ "$omitidas" = 0 ] || echo "Omitidos: ya pasaron aquí con esta misma versión de la prueba y de todo lo que usa. --completa los corre."
+  [ "$a_medias" = 0 ] || echo "$a_medias dijeron SKIP: algo no se pudo correr en esta máquina, así que no cuentan como ya pasadas."
   [ "$fallidas" = 0 ] || { echo "FALLIDOS:"; printf '%s' "$det_fail"; }
   [ -n "$SDK" ] || echo "(sin la versión de las herramientas no se guarda ningún verde: la próxima vez corre todo)"
 } >&2

@@ -15,5 +15,6 @@ while IFS= read -r f; do
   o=-; ! grep -q '  SKIP' "$n.sal" || o="$f"
   printf '%s\t%s\t-\t%s\n' "$u" "$n.log.gz" "$o"
 done < /t/lista > /t/entrada
-python3 brain/skills/estandar-pruebas/usa.py < /t/entrada || mal=1
+git -c core.quotepath=off ls-files | sort > /t/todos; . .claude/estandar-pruebas-adaptador.sh; adaptador_codigo < /t/todos | comm -23 /t/todos - | grep -v '^brain/tests/secciones/' > /t/pruebas   # a las secciones no hay que seguirlas: cada una se mira sola
+python3 brain/skills/estandar-pruebas/usa.py /t/pruebas < /t/entrada || mal=1
 exit $mal

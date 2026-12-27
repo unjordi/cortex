@@ -15,7 +15,7 @@ adaptador_sdk() { dotnet --version 2>/dev/null; }
 # Un proyecto por renglón. Entradas: lo que se compila en él y en los proyectos que referencia, porque al correr no se ve (una interfaz, un
 # enum, el .csproj); un espacio en una ruta va como %20. El rastreo ve cuáles usan la red, y esas corren siempre; al que use algo externo por otra vía, ponle 1.
 adaptador_listar_proyectos() {
-  local p; _dotnet_pruebas proyectos | while IFS= read -r p; do printf '%s\tdotnet test %s --nologo\t%s\t0\n' "$(basename "$p" .csproj)" "$p" "$(_dotnet_entradas "$p" | tr '\n' ' ')"; done
+  local p; _dotnet_pruebas proyectos | while IFS= read -r p; do printf '%s\tadaptador_correr_proyecto %q\t%s\t0\n' "$(basename "$p" .csproj)" "$p" "$(_dotnet_entradas "$p" | tr '\n' ' ')"; done
 }
 _dotnet_entradas() {   # <proyecto.csproj>
   git -c core.quotepath=off ls-files -co --exclude-standard | perl -e '
@@ -33,23 +33,36 @@ adaptador_unidades() { _dotnet_pruebas unidades; }
 
 adaptador_rastrear() { bash "${ESTANDAR_PRUEBAS_DIR:-$HOME/.claude/skills/estandar-pruebas}/rastrear-dotnet.sh" "$@"; }
 
+# _dotnet_corre <archivo> <proyecto> [opciones]: corre dotnet test y deja en <archivo> los renglones "Passed|Failed|Skipped <prueba> [<tiempo>]".
+_dotnet_corre() {
+  local r="$1" rc; shift
+  DOTNET_CLI_UI_LANGUAGE=en dotnet test "$@" --nologo --logger 'console;verbosity=normal' 2>&1 </dev/null | tee "$r.todo"; rc=${PIPESTATUS[0]}
+  grep -E '^ *(Passed|Failed|Skipped) .*\[[^]]*\]$' "$r.todo" > "$r"; return "$rc"
+}
+# _dotnet_clases <proyecto> <Failed|Skipped> <archivo>: de esos renglones, las unidades.
+_dotnet_clases() { P="$1" Q="$2" perl -ne 'if (/^ *$ENV{Q} (.*) \[[^]]*\]$/) { my $n = $1; $n =~ s/\(.*//; $n =~ s/\.[^.]*$//; $v{$n}++ or print "$ENV{P}:$n\n" }' "$3"; }
+
+# El proyecto completo: es el comando que da adaptador_listar_proyectos.
+adaptador_correr_proyecto() (
+  t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT; _dotnet_corre "$t/r" "$1"; rc=$?
+  _dotnet_clases "$1" Failed "$t/r" >> "${FALLARON:-/dev/null}"; _dotnet_clases "$1" Skipped "$t/r" >> "${SALTARON:-/dev/null}"; return "$rc"
+)
+
 # Una clase base con pruebas no corre sola: sus pruebas salen con el nombre de quien la hereda, y pedirla por el suyo da "ninguna coincide" y un
 # verde sin haber corrido nada. Si de alguna no aparece ninguna prueba, se corre su proyecto completo.
 adaptador_correr() (
-  export DOTNET_CLI_UI_LANGUAGE=en; mal=0; o="$(mktemp)"; trap 'rm -f "$o" "$o.r"' EXIT
-  for p in $(printf '%s\n' "$@" | cut -d: -f1 | sort -u); do
-    suyas=(); f=""; for u in "$@"; do [ "${u%%:*}" != "$p" ] || { suyas+=("$u"); f="$f${f:+|}FullyQualifiedName~${u#*:}."; }; done
-    dotnet test "$p" --nologo --logger 'console;verbosity=normal' --filter "$f" 2>&1 | tee "$o"; rc=${PIPESTATUS[0]}
-    grep -E '^ *(Passed|Failed|Skipped) .*\[[^]]*\]$' "$o" > "$o.r"; fallo=0; sola=1
-    for u in "${suyas[@]}"; do
-      if grep -qF -e " ${u#*:}." "$o.r"; then ! grep -E '^ *Failed ' "$o.r" | grep -qF -e " ${u#*:}." || { echo "$u"; fallo=1; }; else sola=0; fi
-    done >> "${FALLARON:-/dev/null}"
-    if [ "$rc" != 0 ] && [ "$fallo" = 0 ]; then printf '%s\n' "${suyas[@]}" >> "${FALLARON:-/dev/null}"      # no compiló, o se cayó: todas
-    elif [ "$sola" = 0 ]; then
-      dotnet test "$p" --nologo --no-build || { rc=1; for u in "${suyas[@]}"; do grep -qF -e " ${u#*:}." "$o.r" || echo "$u"; done >> "${FALLARON:-/dev/null}"; }
-    fi
+  mal=0; t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT; printf '%s\n' "$@" | cut -d: -f1 | sort -u > "$t/proyectos"
+  while IFS= read -r p; do
+    f=""; : > "$t/solas"; for u in "$@"; do [ "${u%%:*}" != "$p" ] || f="$f${f:+|}FullyQualifiedName~${u#*:}."; done
+    _dotnet_corre "$t/r" "$p" --filter "$f"; rc=$?
+    _dotnet_clases "$p" Skipped "$t/r" >> "${SALTARON:-/dev/null}"; _dotnet_clases "$p" Failed "$t/r" > "$t/f"; cat "$t/f" >> "${FALLARON:-/dev/null}"
+    for u in "$@"; do [ "${u%%:*}" != "$p" ] || grep -qF -e " ${u#*:}." "$t/r" || echo "$u"; done > "$t/solas"
+    if [ "$rc" = 0 ] && [ -s "$t/solas" ]; then
+      _dotnet_corre "$t/r" "$p" --no-build || { rc=1; cat "$t/solas" >> "${FALLARON:-/dev/null}"; }
+      ! grep -q '^ *Skipped ' "$t/r" || cat "$t/solas" >> "${SALTARON:-/dev/null}"
+    elif [ "$rc" != 0 ] && [ ! -s "$t/f" ]; then for u in "$@"; do [ "${u%%:*}" != "$p" ] || echo "$u"; done >> "${FALLARON:-/dev/null}"; fi     # no compiló, o se cayó: todas
     [ "$rc" = 0 ] || mal=1
-  done
+  done < "$t/proyectos"
   return $mal
 )
 

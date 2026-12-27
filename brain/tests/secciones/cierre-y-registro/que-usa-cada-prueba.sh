@@ -41,6 +41,29 @@ r="$( cd "$UN" && printf 'c1\t%s\t%s\t-\n' "$FAKEHOME/carga.gz" "$FAKEHOME/perdi
   && ok "usa: en C#, si de un ensamblado que se cargó no llegó ningún dato, sus archivos vuelven a correr la clase, sin darlos por defendidos; y cuenta el dato que lee de la carpeta de compilados" \
   || bad "usa: en C# perdió los archivos de un ensamblado sin datos o un dato copiado al compilar, o los dio por defendidos; got: $r"
 
+# dos proyectos con un archivo del mismo nombre: de cuál es la copia que dejó la compilación no se sabe
+mkdir -p "$UN/Api" "$UN/Otro"; echo 1 > "$UN/Api/appsettings.json"; echo 2 > "$UN/Otro/appsettings.json"; git -C "$UN" add -A
+printf '1 openat(AT_FDCWD<%s>, "appsettings.json", O_RDONLY) = 3<%s/App.Tests/bin/appsettings.json>\n' "$UN" "$UN" | gzip > "$FAKEHOME/empate.gz"
+r="$( cd "$UN" && printf 'c1\t%s\t-\t-\n' "$FAKEHOME/empate.gz" | python3 "$SCRIPT_DIR/skills/estandar-pruebas/usa.py" )"
+[ "$r" = "c1	~Api/appsettings.json ~Otro/appsettings.json" ] \
+  && ok "usa: si dos archivos del repo pueden ser el original de una copia, cambiar cualquiera la vuelve a correr, y ninguno cuenta como defendido" || bad "usa: ante dos originales posibles no anotó los dos, o dio uno por defendido; got: $r"
+
+# Lo que aquí se omite porque solo corre en Mac o Windows: la sección nombra sus pruebas, y ellas lo que prueban.
+UM="$(mktemp -d "$FAKEHOME/omite.XXXXXX")"; UM="$(cd "$UM" && pwd -P)"; mkdir -p "$UM"/{mac/bin,mac/pruebas,mac/Sources/App,lin/bin,win/pruebas/logica,win/src,kit/win,kit/lin}
+for f in mac/bin/leer lin/bin/leer mac/Sources/App/Modelo.swift mac/Sources/App/Pantalla.swift mac/Sources/App/Otra.swift win/src/Ritmo.cs win/src/Ventana.cs win/src/Vieja.cs kit/win/clic.ps1 kit/win/tecla.ps1 kit/lin/clic.sh; do echo x > "$UM/$f"; done
+cat > "$UM/seccion.sh" <<'M'
+for q in uno; do bash "$R/$so/pruebas/leer-$q.test.sh"; done; dotnet run --project "$R/win/pruebas/logica"; pwsh -File revisa.ps1 -Kit "$R/kit/win"; cp -R "$R/kit/lin" "$T"; ls "$T" | grep "^kit/lin"
+M
+cat > "$UM/mac/pruebas/leer-uno.test.sh" <<'M'
+# Pantalla.swift no se prueba aquí
+F="$(cd "$(dirname "$0")/../bin" && pwd)/leer"; SRC="$(cd "$(dirname "$0")/../Sources/App" && pwd)"; swiftc "$SRC/Modelo.swift"
+M
+echo '<Project><!-- <Compile Include="../../src/Vieja.cs" /> --><ItemGroup><Compile Include="Program.cs;../../src/Ritmo.cs" /></ItemGroup></Project>' > "$UM/win/pruebas/logica/L.csproj"
+git -C "$UM" init -q; git -C "$UM" add -A; ( cd "$UM"; git ls-files | grep /pruebas/ > ../pruebas.lista )
+r="$( cd "$UM" && printf 'u\t-\t-\tseccion.sh\n' | python3 "$SCRIPT_DIR/skills/estandar-pruebas/usa.py" ../pruebas.lista | cut -f2 | tr ' ' '\n' | grep -v '^@' | tr '\n' ' ' )"
+[ "$r" = "kit/win/clic.ps1 kit/win/tecla.ps1 mac/Sources/App/Modelo.swift mac/bin/leer mac/pruebas/leer-uno.test.sh win/pruebas/logica/L.csproj win/src/Ritmo.cs ? " ] \
+  && ok "usa: lo que solo se prueba en Mac o Windows cuenta como defendido, siguiendo a las pruebas que la sección omitió; lo que esas pruebas no usan, no" || bad "usa: dio por no probado algo que se prueba en otro sistema, o tapó algo que nadie prueba; got: $r"
+
 # Las unidades que da cada adaptador son lo que se le pide correr y rastrear: a toda prueba listada le toca una.
 r="$( cd "$SCRIPT_DIR/.." && . .claude/estandar-pruebas-adaptador.sh; adaptador_listar_pruebas | cut -f1 > "$FAKEHOME/l"; adaptador_unidades > "$FAKEHOME/u"; cut -f1 "$FAKEHOME/u" | cmp -s "$FAKEHOME/l" - && [ -s "$FAKEHOME/l" ] && echo casan
   cut -f3 "$FAKEHOME/u" | sort -u | while IFS= read -r u; do [ -f "brain/tests/secciones/$u.sh" ] || echo "sin archivo: $u"; done )"
@@ -59,13 +82,14 @@ echo 'public interface IOtra { }' > "$UN/App/Otra interfaz año.cs"; r="$( cd "$
 DN="$(mktemp -d "$FAKEHOME/dn.XXXXXX")"; export DN; DNF="$SCRIPT_DIR/tests/fixtures/uso-dotnet/corridas"; export DNF
 cat > "$DN/dotnet" <<'D'
 #!/bin/bash
-echo "$*" >> "$DN/pidio"
-case "$*" in *--filter*RotaTests*) cat "$DNF/dos.txt"; exit 1 ;; *--filter*PrecioTests*) cat "$DNF/una.txt" ;; *--filter*) cat "$DNF/ninguna.txt" ;; *) [ "$(cat "$DN/completo")" = bien ] || { cat "$DNF/completa.txt"; exit 1; } ;; esac
+echo "$2" >> "$DN/pidio"
+case "$*" in *--filter*RotaTests*) cat "$DNF/dos.txt"; exit 1 ;; *--filter*PrecioTests*) cat "$DNF/una.txt" ;; *--filter*OmiteTests*) cat "$DNF/omite.txt" ;; *--filter*) cat "$DNF/ninguna.txt" ;; *) [ "$(cat "$DN/completo")" = bien ] || { cat "$DNF/completa.txt"; exit 1; } ;; esac
 D
 chmod +x "$DN/dotnet"
-dn() { : > "$DN/pidio"; : > "$DN/f"; echo "$1" > "$DN/completo"; shift; local a=(); for u in "$@"; do a+=("App.Tests/App.Tests.csproj:App.Tests.$u"); done     # dn <cómo le va al proyecto completo> <clase>…
-  ( . "$SCRIPT_DIR/skills/estandar-pruebas/adaptador-dotnet.sh"; PATH="$DN:$PATH" FALLARON="$DN/f" adaptador_correr "${a[@]}" ) >/dev/null 2>&1; echo "$? $(grep -c . "$DN/pidio") $(sed 's/.*Tests\.//' "$DN/f" | tr '\n' ' ')"; }
-r="$(dn mal PrecioTests)|$(dn mal PrecioTests RotaTests)|$(dn mal PrecioTests Comun)|$(dn bien PrecioTests Comun)"
-[ "$r" = "0 1 |1 1 RotaTests |1 2 Comun |0 2 " ] \
-  && ok "adaptadores: en C# corre solo las clases pedidas y dice cuál falló; de una clase base corre el proyecto, donde están las que la heredan" \
-  || bad "adaptadores: en C# dio por buena una clase de la que no corrió nada, o culpó a otra; got: $r"
+dn() { : > "$DN/pidio"; : > "$DN/f"; : > "$DN/s"; echo "$1" > "$DN/completo"; shift; local a=(); for u in "$@"; do a+=("Las Pruebas/App.Tests.csproj:App.Tests.$u"); done     # dn <cómo le va al proyecto completo> <clase>…
+  ( . "$SCRIPT_DIR/skills/estandar-pruebas/adaptador-dotnet.sh"; PATH="$DN:$PATH" FALLARON="$DN/f" SALTARON="$DN/s"; if [ $# = 0 ]; then adaptador_correr_proyecto "Las Pruebas/App.Tests.csproj"; else adaptador_correr "${a[@]}"; fi ) >/dev/null 2>&1; dnr=$?; sed -i.x 's/^Las Pruebas\/App.Tests.csproj:App.Tests\.//' "$DN/f" "$DN/s"
+  [ "$(sort -u "$DN/pidio")" = "Las Pruebas/App.Tests.csproj" ] || echo "pidió otro proyecto"; echo "$dnr $(grep -c . "$DN/pidio") $(tr '\n' ' ' < "$DN/f")· $(tr '\n' ' ' < "$DN/s")"; }
+r="$(dn mal PrecioTests)|$(dn mal PrecioTests RotaTests)|$(dn mal PrecioTests Comun)|$(dn bien PrecioTests Comun)|$(dn mal OmiteTests)|$(dn mal)"
+[ "$r" = "0 1 · |1 1 RotaTests · |1 2 Comun · Comun |0 2 · |0 1 · OmiteTests |1 1 RotaTests Uno · OmiteTests " ] \
+  && ok "adaptadores: en C# corre solo las clases pedidas y dice cuál falló; de una clase base corre el proyecto, donde están las que la heredan; y dice cuál omitió un caso" \
+  || bad "adaptadores: en C# dio por buena una clase de la que no corrió nada o que omitió algo, o culpó a otra; got: $r"

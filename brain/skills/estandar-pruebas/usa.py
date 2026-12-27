@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """usa.py — de lo que se vio al correr cada unidad de pruebas, qué archivos del repo usa. La llaman los rastreos, parados en la raíz del repo.
+usa.py [archivo con la lista de los que son de pruebas]
 
 Entrada, un renglón por unidad:  <unidad> TAB <traza de strace -f -y, .gz> TAB <cobertura.xml o -> TAB <archivo de la unidad si dijo SKIP; ? si no se halló; o ->
 Salida, un renglón por unidad:   <unidad> TAB <archivos separados por espacio>
@@ -9,7 +10,8 @@ Salida, un renglón por unidad:   <unidad> TAB <archivos separados por espacio>
             defendido hasta que se vea ejecutar; la carpeta que defiende completa sale además como @carpeta, para que uno nuevo la vuelva a correr
   @carpeta  la lista: le importa qué archivos hay ahí, aunque no los abra. @carpeta/ es con todas las de adentro
   ?         hay algo que no se pudo ver, y la prueba se corre siempre: omitió casos en esta máquina, o se conectó a la red
-De una unidad que omitió casos cuentan también los archivos que nombra.
+De una unidad que omitió casos cuentan también los archivos que nombra, y los que nombran las pruebas que ella nombra: lo que solo corre en Mac o
+Windows no se puede mirar aquí, pero tiene quien lo pruebe. Lo que dice un comentario no cuenta.
 Un espacio en una ruta sale como %20.
 """
 import collections
@@ -25,6 +27,7 @@ REPO = [f for f in subprocess.run(['git', '-c', 'core.quotepath=off', 'ls-files'
 ESTAN = set(REPO)
 POR_NOMBRE = collections.defaultdict(list)
 CARPETA = collections.defaultdict(set)
+PRUEBAS = set(open(sys.argv[1]).read().split('\n')) - {''} if len(sys.argv) > 1 else set()
 for f in REPO:
     POR_NOMBRE[f.rsplit('/', 1)[-1]].append(f)
     p = f.split('/')
@@ -35,7 +38,7 @@ SH = r'(ba|da|z)?sh'
 PY = r'python3?[.\d]*'
 # Un compilado (.cs) se abre al construir, no al correr: solo lo defiende la cobertura.
 INTERPRETE = {'sh': SH, 'js': 'node', 'mjs': 'node', 'cjs': 'node', 'ts': 'node', 'py': PY, 'pl': 'perl', 'ps1': 'pwsh',
-              'swift': 'swift', 'cs': 'compilado', 'razor': 'compilado', 'cshtml': 'compilado', 'qml': 'qml'}
+              'swift': 'swift', 'cs': 'compilado', 'razor': 'compilado', 'cshtml': 'compilado', 'qml': 'qml|node'}      # la lógica de un .qml se prueba fuera de su pantalla, con node
 COPIA = re.compile(r'(cp|tar|git.*|install|ln|mv|rm|sha\d+sum|shasum|cksum|cmp|stat|find|touch|chmod|ls|gzip|du|rsync)$')
 _interprete = {}
 
@@ -62,16 +65,16 @@ def texto(s):
 
 
 def original(ruta, vistos, de_git):
-    """De qué archivo del repo es copia una ruta que git no versiona; None si no se sabe. Adentro del repo es lo que dejó la compilación, que corre
+    """De qué archivos del repo puede ser copia una ruta que git no versiona, y si se sabe cuál. Adentro del repo es lo que dejó la compilación, que corre
     antes del rastreo. Afuera, una copia de verdad se leyó antes: el archivo se abrió dentro del repo, o git la sacó de sus objetos con su ruta
     completa. Si no, solo se llama igual."""
     c = [f for f in POR_NOMBRE.get(ruta.rsplit('/', 1)[-1], []) if f in vistos or ruta.startswith(RAIZ) or ruta in de_git and ruta.endswith('/' + f)]
     if len(c) < 2:
-        return c[0] if c else None
+        return c, True
     igual = lambda f: next((i for i, (x, y) in enumerate(zip(f.split('/')[::-1], ruta.split('/')[::-1])) if x != y), 99)
     m = max(map(igual, c))
     c = [f for f in c if igual(f) == m]
-    return c[0] if len(c) == 1 and m > 1 else None
+    return c, len(c) == 1 and m > 1
 
 
 def de_la_traza(ruta):
@@ -115,10 +118,14 @@ def de_la_traza(ruta):
             if (p + '/').startswith(RAIZ) and p[len(RAIZ):] in CARPETA:
                 listadas.add(p[len(RAIZ):])
             dentro = p.startswith(RAIZ) and p[len(RAIZ):] in ESTAN
-            f = p[len(RAIZ):] if dentro else None if '/.git/' in p else original(p, vistos, de_git)
+            posibles, cual = ([p[len(RAIZ):]], True) if dentro else ([], True) if '/.git/' in p else original(p, vistos, de_git)
+            f = posibles[0] if posibles else None
             if exe.get(pid) == p.rsplit('/', 1)[-1]:     # ./guion.sh: el kernel lo corre con su intérprete, que lo abre
                 exe[pid] = {'node': 'node', 'perl': 'perl', 'pwsh': 'pwsh', PY: 'python3'}.get(interprete(f or p), 'bash')
             if not f:
+                continue
+            if not cual:      # dos proyectos con su appsettings.json: no se sabe de cuál es la copia, así que cualquiera de los dos la vuelve a correr
+                abre.update(posibles)
                 continue
             if p.startswith(RAIZ):
                 vistos.add(f)
@@ -154,6 +161,49 @@ def de_la_cobertura(ruta, cargados):
         if not any(todos.values()) and e.get('name') in cargados:
             sin_dato |= set(todos)
     return corrio, sin_dato
+
+
+def nombra(f, carpetas):
+    """Los archivos del repo que nombra el texto de f: por su ruta, o por su nombre si es único o es el más cercano a f. Las pruebas, también con una
+    variable en el nombre, sin su extensión o por su carpeta. Con carpetas, además todo lo de una carpeta que nombra con dos tramos o más, si no es
+    para copiarla o para buscar su nombre."""
+    with open(f, errors='replace') as h:
+        t = h.read()
+    t = re.sub(r'<!--.*?-->', '', t, flags=re.S) if f.endswith(('proj', '.props', '.targets')) else re.sub(r'(?m)^\s*(#|//).*', '', t)
+    r = {c[0] for n, c in POR_NOMBRE.items() if len(c) == 1 and n in t and re.search(r'(?<![\w.-])' + re.escape(n) + r'(?![\w-])', t)}
+    lejos = lambda x: -len(os.path.commonprefix([x.split('/')[:-1], f.split('/')[:-1]]))
+    rutas = lambda t: {re.sub(r'^(?:\$\{?\w+\}?/)+', '', s.rsplit('../', 1)[-1]).strip('/').rstrip('.')
+                       for s in re.findall(r'(?:\$\{\w+\}|\$\w+|[\w.@+*/-])+', t.replace('\\', '/'))}
+    usadas = rutas(re.sub(r'(?<![\w.-])(?:cp|tar|rsync|ln|mv|rm|grep)\s[^;|&\n)]*', '', t))
+    for s in rutas(t):
+        n = s.rsplit('/', 1)[-1]
+        if len(re.sub(r'\$\{?\w+\}?|\W', '', n)) < 3:
+            continue
+        if '$' in s or '*' in s:
+            if '/' in s:
+                patron = re.compile('(?:.*/)?' + '[^/]*'.join(map(re.escape, re.split(r'\$\{?\w+\}?|\*', s))))
+                r |= {x for x in PRUEBAS if patron.fullmatch(x)}
+            continue
+        c = [s] if s in ESTAN else [x for x in POR_NOMBRE.get(n, []) if x.endswith('/' + s)]
+        if c:
+            m = min(map(lejos, c))
+            c = [x for x in c if lejos(x) == m]
+            r |= set(c) if len(c) == 1 else set()
+        elif '/' in s:
+            r |= {x for x in PRUEBAS if ('/' + x).rsplit('/', 1)[0] + '/' + x.rsplit('/', 1)[-1].split('.')[0] == '/' + s}
+            r |= {x for d in CARPETA if ('/' + d).endswith('/' + s) for x in CARPETA[d] if carpetas and s in usadas or x in PRUEBAS}
+    return r
+
+
+def alcanza(f):
+    """Lo que nombra f, y lo que nombran las pruebas que nombra. En esas una carpeta suele ser la base de una ruta, no algo que se prueba entero."""
+    r, cola = set(), [f]
+    while cola:
+        g = cola.pop()
+        nuevas = nombra(g, g == f) - r
+        r |= nuevas
+        cola += [x for x in nuevas if x in PRUEBAS and os.path.isfile(x)]
+    return r
 
 
 def junta(archivos, marca):
@@ -197,9 +247,7 @@ for renglon in sys.stdin:
         defiende |= corrio
         abre |= sin_dato
     if omitio not in '-?':
-        with open(omitio, errors='replace') as h:
-            t = h.read()
-        defiende |= {c[0] for n, c in POR_NOMBRE.items() if len(c) == 1 and re.search(r'(?<![\w.-])' + re.escape(n) + r'(?![\w-])', t)}
+        defiende |= alcanza(omitio)
     leidos = {f for f in defiende if f.endswith('.md')}   # la documentación no pide prueba, pero si cambia se vuelve a correr
     defiende -= leidos
     abre |= leidos

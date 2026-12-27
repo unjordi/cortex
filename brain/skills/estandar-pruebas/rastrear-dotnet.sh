@@ -29,10 +29,11 @@ cat > /t/ajustes.xml <<'X'
 <RunSettings><DataCollectionRunSettings><DataCollectors><DataCollector friendlyName="XPlat Code Coverage"><Configuration><Format>cobertura</Format><IncludeTestAssembly>true</IncludeTestAssembly></Configuration></DataCollector></DataCollectors></DataCollectionRunSettings></RunSettings>
 X
 mal=0
-for p in $(cut -d: -f1 /r/clases | sort -u); do
+cut -d: -f1 /r/clases | sort -u > /t/proyectos
+while IFS= read -r p; do
   grep -q coverlet.collector "$p" || { echo "[rastrear-dotnet] a $p le falta el paquete coverlet.collector" >&2; exit 2; }
-  dotnet build "$p" -v q --nologo > /t/b 2>&1 || { echo "[rastrear-dotnet] no compila $p:" >&2; grep -m 5 ' error ' /t/b >&2; exit 2; }
-done
+  dotnet build "$p" -v q --nologo > /t/b 2>&1 </dev/null || { echo "[rastrear-dotnet] no compila $p:" >&2; grep -m 5 ' error ' /t/b >&2; exit 2; }
+done < /t/proyectos
 # corriendo el .dll y no el proyecto hay que decirle dónde está coverlet
 COVERLET="$(dirname "$(find /nuget /root/.nuget -name coverlet.collector.dll 2>/dev/null | sort -V | tail -n 1)")"; export COVERLET
 export VSTEST_DISABLE_ARTIFACTS_DIRECTORY_VERIFICATION=1   # la carpeta temporal es de este contenedor y de nadie más

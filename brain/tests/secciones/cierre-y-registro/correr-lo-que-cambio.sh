@@ -1,14 +1,15 @@
 echo ""
 echo "== (correr) al trabajar corre solo lo que cambió, y al integrar los proyectos donde cambió algo =="
 # Un repo con el proyecto A (pruebas a1 y a2) y el B (b1). Cada corrida deja en "corrio" qué se corrió: el proyecto completo, o la prueba
-# suelta en minúscula. Las que se nombran en "fallan", fallan; con DICE=/dev/null, el proyecto completo no dice cuáles.
-CR="$(mktemp -d "$FAKEHOME/correr.XXXXXX")"; export CR; CRR="$CR/repo"; mkdir -p "$CRR/.claude" "$CRR/docs" "$CRR/t" "$CRR/src/lista"; git -C "$CRR" init -q; : > "$CR/fallan"
+# suelta en minúscula. Las que se nombran en "fallan", fallan; con DICE=/dev/null, el proyecto completo no dice cuáles. Las de "omiten" dicen SKIP.
+CR="$(mktemp -d "$FAKEHOME/correr.XXXXXX")"; export CR; CRR="$CR/repo"; mkdir -p "$CRR/.claude" "$CRR/docs" "$CRR/t" "$CRR/src/lista"; git -C "$CRR" init -q; echo -n > "$CR/fallan"; : > "$CR/omiten"
 cat > "$CRR/.claude/estandar-pruebas-adaptador.sh" <<'A'
 adaptador_sdk() { echo juguete 1; }
 adaptador_listar_pruebas() { local f; for f in t/*.sh; do printf '%s\t%s\n' "$(cat "$f")" "$(basename "$f" .sh)"; done; }
 adaptador_unidades() { adaptador_listar_pruebas | awk -F'\t' '{ print $1 "\t" toupper(substr($2, 1, 1)) "\t" $2 }'; }
-adaptador_listar_proyectos() { printf 'A\techo A >> %s/corrio; ! grep a %s/fallan >> "${DICE-$FALLARON}"\tsrc/interfaz%%20de%%20año.cs src/uno.sh\t0\nB\techo B >> %s/corrio\t\t0\n' "$CR" "$CR" "$CR"; }
-adaptador_correr() { local u mal=0; for u in "$@"; do echo "$u" >> "$CR/corrio"; ! grep -qx "$u" "$CR/fallan" || { echo "$u" >> "$FALLARON"; mal=1; }; done; return $mal; }
+adaptador_listar_proyectos() { printf 'A\tproyecto A a\tsrc/interfaz%%20de%%20año.cs src/uno.sh\t0\nB\tproyecto B b\t\t0\n'; }
+proyecto() { echo "$1" >> "$CR/corrio"; grep "^$2" "$CR/omiten" >> "$SALTARON"; ! grep "^$2" "$CR/fallan" >> "${DICE-$FALLARON}"; }
+adaptador_correr() { local u mal=0; for u in "$@"; do echo "$u" >> "$CR/corrio"; ! grep -x "$u" "$CR/omiten" >> "$SALTARON" || true; ! grep -qx "$u" "$CR/fallan" || { echo "$u" >> "$FALLARON"; mal=1; }; done; return $mal; }
 A
 for f in a1 a2 b1; do echo "h-$f" > "$CRR/t/$f.sh"; done; for f in uno.sh dos.sh leido.sh "interfaz de año.cs" nadie.sh lista/x.txt; do echo 1 > "$CRR/src/$f"; done
 cr_reg() { printf 'h-a1\ta1\tQ1\tCONSERVAR\tcorrido\tx\ta1\nh-a2\ta2\tQ1\tCONSERVAR\tcorrido\tx\ta2\nh-b1\tb1\tQ1\tCONSERVAR\tcorrido\tx\tb1\nUNIDAD\ta1\tsrc/uno.sh ~src/leido.sh\nUNIDAD\ta2\tsrc/dos.sh @src/lista\n%s' "${1-UNIDAD	b1	src/dos.sh
@@ -44,6 +45,10 @@ printf 'a1\na9\n' > "$CR/fallan"; rm -rf "$CR/verde"; r="$r/$(corre --integrar)"
 [ "$r" = "a1 1|a1 1|a1 |/A |A /A B |A B |a1 /A B |A " ] && printf '%s' "$o" | grep -A1 FALLIDOS | grep -q '· A: a1' \
   && ok "correr: la que falla se dice por su nombre y se corre otra vez hasta que pase, sin repetir a las que sí pasaron; si el proyecto no dice cuál, o dice una que no se conoce, todas las suyas" || bad "correr: guardó como verde una que falló, o le quitó el suyo a una que pasó; got: $r / $o"
 
+rm -rf "$CR/verde"; printf 'a1\nb1\n' > "$CR/omiten"; r="$(corre)"; o="$(cat "$CR/dijo")"; r="$r|$(corre)|$(corre --integrar)"; : > "$CR/omiten"; r="$r|$(corre)|$(corre)"; rm -rf "$CR/verde"; echo a9 > "$CR/omiten"; corre >/dev/null; : > "$CR/omiten"; r="$r/$(corre)"
+[ "$r" = "A B |a1 B |A B |a1 B |/A " ] && printf '%s' "$o" | grep -q '2 dijeron SKIP' \
+  && ok "correr: la que dijo SKIP no queda como ya pasada: vuelve a correr hasta que aquí se pueda; si no se sabe cuál fue, ninguna de su proyecto" || bad "correr: guardó como verde una que se omitió; got: $r / $o"
+
 cr_reg "UNIDAD	b1	src/dos.sh ?
 "; r="$(corre)|$(corre)"; cr_reg ""; r="$r|$(corre)|$(corre)"
 [ "$r" = "B |B |B |B " ] \
@@ -59,7 +64,7 @@ r="$(corre)|$(corre)|$(tras brain/hooks/h.sh)|$(tras brain/hooks/h.sh --integrar
 
 # la suite de este repo con tres secciones de juguete: el nombre que entrega tiene que ser el de la unidad, que es con el que compara el corredor
 SU="$CR/suite/brain"; mkdir -p "$SU/tests/secciones/p"; for f in "$SCRIPT_DIR"/*; do [ "${f##*/}" = tests ] || ln -s "$f" "$SU/"; done; ln -s "$SCRIPT_DIR/tests/arranque.sh" "$SU/tests/"
-echo 'ok "bien"' > "$SU/tests/secciones/p/bien.sh"; echo 'ok "algo"; exit 0' > "$SU/tests/secciones/p/corta.sh"; echo "bad 'mal'" > "$SU/tests/secciones/p/mal.sh"
-r="$(cd "$CR/suite"; for a in p brain/tests/secciones/p/mal.sh; do : > "$CR/f"; FALLARON="$CR/f" bash brain/test-brain.sh $a >/dev/null 2>&1; tr '\n' ' ' < "$CR/f"; done)"
-[ "$r" = "p/corta p/mal p/mal " ] \
-  && ok "correr: la suite entrega cuáles secciones fallaron, con el nombre de su unidad; también la que se cortó" || bad "correr: la suite no dijo cuál falló, o culpó a una que pasó; got: $r"
+echo 'ok "bien"' > "$SU/tests/secciones/p/bien.sh"; echo 'ok "algo"; exit 0' > "$SU/tests/secciones/p/corta.sh"; echo "bad 'mal'" > "$SU/tests/secciones/p/mal.sh"; echo 'ok "algo"; echo "  SKIP: aquí no"' > "$SU/tests/secciones/p/omite.sh"
+r="$(cd "$CR/suite"; for a in p brain/tests/secciones/p/mal.sh; do : > "$CR/f"; FALLARON="$CR/f" bash brain/test-brain.sh $a >/dev/null 2>&1; tr '\n' ' ' < "$CR/f"; done; SALTARON="$CR/f2" bash brain/test-brain.sh p >/dev/null 2>&1; cat "$CR/f2")"
+[ "$r" = "p/corta p/mal p/mal p/omite" ] \
+  && ok "correr: la suite entrega cuáles secciones fallaron y cuáles omitieron algo, con el nombre de su unidad; también la que se cortó" || bad "correr: la suite no dijo cuál falló o cuál omitió, o señaló a una que pasó; got: $r"

@@ -10,9 +10,10 @@
 # resultado, la que pasa del tope que le pongas y la que no probó nada ni dijo SKIP. Sale 0 solo con 0 FAIL.
 #   TEST_BRAIN_A_LA_VEZ   cuántas secciones a la vez (los núcleos de la máquina)
 #   FALLARON              archivo donde dejar las que fallaron, "<proyecto>/<sección>" por renglón (lo pide correr-pruebas.sh)
+#   SALTARON              lo mismo, con las que dijeron SKIP: omitieron algo en esta máquina
 #   TEST_BRAIN_TOPE_S     segundos que puede tardar una (sin tope)
 set -u
-FALLARON="${FALLARON:-/dev/null}"; ANOTA="$FALLARON"; unset FALLARON   # que no la hereden las suites de juguete de alguna sección
+FALLARON="${FALLARON:-/dev/null}"; ANOTA="$FALLARON"; SALTARON="${SALTARON:-/dev/null}"; ANOTA_SKIP="$SALTARON"; unset FALLARON SALTARON   # que no la hereden las suites de juguete de alguna sección
 AQUI="$(cd "$(dirname "$0")" && pwd)"; SECCIONES="$AQUI/tests/secciones"
 A_LA_VEZ="${TEST_BRAIN_A_LA_VEZ:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"; export TOPE="${TEST_BRAIN_TOPE_S:-0}"
 export ARRANQUE="$AQUI/tests/arranque.sh"
@@ -41,7 +42,7 @@ printf '%s\n' "$LISTA" | tr '\n' '\0' | xargs -0 -n 1 -P "$A_LA_VEZ" bash -c '_u
 PASS=0 FAIL=0
 while IFS= read -r f; do
   o="$SAL/$(printf '%s' "$f" | tr '/' '_')"; n="${f#"$SECCIONES"/}"; n="${n%.sh}"; r="$(grep '^==> sección: ' "$o" 2>/dev/null | tail -n 1)"
-  grep -v '^==> sección: ' "$o" 2>/dev/null
+  grep -v '^==> sección: ' "$o" 2>/dev/null; ! grep -q '^  SKIP' "$o" 2>/dev/null || echo "$n" >> "$ANOTA_SKIP"
   if [ -z "$r" ]; then echo "$n" >> "$ANOTA"; echo "  FAIL: la sección $n no terminó"; FAIL=$((FAIL+1 + $(grep -c '^  FAIL: ' "$o"))); PASS=$((PASS + $(grep -c '^  PASS: ' "$o"))); continue; fi
   r="${r#==> sección: }"; p="${r%% *}"; r="${r#*· }"; x="${r%% *}"; PASS=$((PASS+p)); FAIL=$((FAIL+x)); [ "$x" = 0 ] || echo "$n" >> "$ANOTA"
   [ $((p+x)) -gt 0 ] || grep -q SKIP "$o" || { echo "  FAIL: la sección $n no probó nada"; FAIL=$((FAIL+1)); echo "$n" >> "$ANOTA"; }
