@@ -49,6 +49,8 @@ misma tanda, con la prueba que falla contra el código anterior.
 - La llave de un verde junta la prueba, el contenido en disco de lo que usa, las entradas de su proyecto, el adaptador, las herramientas y el
   sistema. Los verdes viven en `${XDG_CACHE_HOME:-~/.cache}/cortex/verde/<repo>/`: cada máquina y el CI guardan el suyo.
 - Al trabajar se decide por unidad; al integrar, un proyecto con una sola unidad sin verde corre completo.
+- **Al terminar corre la sonda** (`--informar`) si el repo tiene registro, y dice qué falta por auditar. Que la sonda truene se dice, y no cambia el
+  resultado de las pruebas.
 - **Nunca da verde sin haber corrido:** cero proyectos, o una entrada que ya no encuentra archivos, son error; y cada comando corre sin entrada,
   para que uno que lea de ella no se coma los proyectos que siguen.
 - **Lo que dijo SKIP no guarda verde,** completo o en parte: cuando la máquina tenga lo que faltaba, corre.

@@ -54,6 +54,18 @@ cr_reg "UNIDAD	b1	src/dos.sh ?
 [ "$r" = "B |B |B |B " ] \
   && ok "correr: una prueba de la que no se sabe todo lo que usa, o sin renglón, corre siempre" || bad "correr: omitió una prueba sin saber qué usa; got: $r"
 
+# al terminar dice qué falta por auditar. La copia trae una sonda que truena
+CS2="$CR/rota"; cp -R "$SCRIPT_DIR/skills/estandar-pruebas" "$CS2"; echo 'echo "sonda: tronó"; exit 3' > "$CS2/sonda-registro.sh"
+sondea() { ( cd "$CRR" && bash "$1/correr-pruebas.sh" --cache-dir "$CR/verde" ) 2>&1; echo "salió $?"; }
+cr_reg; echo h-b1-cambiada > "$CRR/t/b1.sh"; o="$(sondea "$SCRIPT_DIR/skills/estandar-pruebas")"; echo b1 > "$CR/fallan"; o2="$(sondea "$SCRIPT_DIR/skills/estandar-pruebas")"
+o3="$(sondea "$CS2")"; : > "$CR/fallan"; o4="$(sondea "$CS2")"; mv "$CRR/docs/registro-pruebas.tsv" "$CR/reg"; o5="$(sondea "$CS2")"; mv "$CR/reg" "$CRR/docs/registro-pruebas.tsv"; echo h-b1 > "$CRR/t/b1.sh"
+case "$o$o2" in *"no se sabe qué falta"*) false ;; esac && case "$o" in *"0 fallidos"*"3 pruebas vivas · 2 auditadas"*"salió 0") true ;; *) false ;; esac && case "$o2" in *"1 fallidos"*"2 auditadas"*"salió 1") true ;; *) false ;; esac \
+  && ok "correr: al terminar dice cuántas pruebas faltan por auditar, pase o falle la batería" || bad "correr: no dijo qué falta por auditar, o eso cambió el resultado; got: $o / $o2"
+
+case "$o3" in *"sonda: tronó"*"no se sabe qué falta por auditar"*"salió 1") true ;; *) false ;; esac && case "$o4" in *"sonda: tronó"*"no se sabe"*"salió 0") true ;; *) false ;; esac \
+  && case "$o5" in *sonda*) false ;; *"3 corridos"*"salió 0") true ;; *) false ;; esac \
+  && ok "correr: si la sonda truena se dice y el resultado de las pruebas queda igual; en un repo sin registro no se corre" || bad "correr: calló que la sonda tronó, dejó que cambiara el resultado, o la corrió sin registro; got: $o3 / $o4 / $o5"
+
 # el adaptador de este repo, con un test-brain.sh de juguete que anota lo que le piden
 CX="$CR/cortex"; mkdir -p "$CX/.claude" "$CX/docs" "$CX/brain/tests/secciones/p" "$CX/brain/hooks"; cp "$SCRIPT_DIR/../.claude/estandar-pruebas-adaptador.sh" "$CX/.claude/"; git -C "$CX" init -q
 echo 'echo "$@" >> "$CR/corrio"' > "$CX/brain/test-brain.sh"; : > "$CX/brain/tests/arranque.sh"; echo "bad 'uno'" > "$CX/brain/tests/secciones/p/s1.sh"; echo "bad 'dos'" > "$CX/brain/tests/secciones/p/s2.sh"; echo 1 > "$CX/brain/hooks/h.sh"

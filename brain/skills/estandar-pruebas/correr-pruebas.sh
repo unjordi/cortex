@@ -15,6 +15,7 @@
 #   · la que omitió algún caso la última vez (SKIP): cuando esta máquina tenga lo que le faltaba, tiene que correr
 #   · todas, si no se conoce la versión de las herramientas
 # Dice cuántas corrió, cuántas omitió y por qué. Sale 0 solo si nada falló.
+# Si el repo tiene registro, al final corre la sonda (sonda-registro.sh --informar) y dice qué falta por auditar; eso no cambia con qué sale.
 #
 # El adaptador define:
 #   adaptador_listar_proyectos   "<nombre>\t<comando>\t<entradas>\t<toca el entorno 0|1>". Entradas: lo que cambia el resultado y no se ve al
@@ -38,7 +39,7 @@ while [ $# -gt 0 ]; do
     *) echo "[correr-pruebas] arg desconocido: $1" >&2; exit 2 ;;
   esac
 done
-ADAPTADOR="${ADAPTADOR:-./.claude/estandar-pruebas-adaptador.sh}"; REGISTRO="${REGISTRO:-./docs/registro-pruebas.tsv}"
+ADAPTADOR="${ADAPTADOR:-./.claude/estandar-pruebas-adaptador.sh}"; REGISTRO="${REGISTRO:-./docs/registro-pruebas.tsv}"; SONDEA="$REGISTRO"
 CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/cortex/verde}"
 
 [ -f "$ADAPTADOR" ] || { echo "[correr-pruebas] no hay adaptador en $ADAPTADOR" >&2; exit 2; }
@@ -129,5 +130,9 @@ done 4< "$T/proyectos"
   [ "$a_medias" = 0 ] || echo "$a_medias dijeron SKIP o no llegaron a correr: no cuentan como ya pasadas."
   [ "$fallidas" = 0 ] || { echo "FALLIDOS:"; printf '%s' "$det_fail"; }
   [ -n "$SDK" ] || echo "(sin la versión de las herramientas no se guarda ningún verde: la próxima vez corre todo)"
+  if [ -f "$SONDEA" ]; then
+    bash "$ESTANDAR_PRUEBAS_DIR/sonda-registro.sh" --informar --adaptador "$ADAPTADOR" --registro "$SONDEA" </dev/null 2>&1 \
+      || echo "[correr-pruebas] la sonda del registro falló (arriba): no se sabe qué falta por auditar. El resultado de las pruebas es el de antes."
+  fi
 } >&2
 [ "$fallidas" -eq 0 ]
