@@ -296,7 +296,7 @@ Cuando el COMPLETO se hace JUSTO ANTES de un `/compact` que correrá el usuario,
 checkpoint es **entregarle el comando armado** en un bloque de código, listo para copiar:
 
 > **El orden está FORZADO por el hook `forzar-checkpoint` (Stop):** si entregas una línea que empieza con
-> `/compact` y NO hubo un checkpoint reciente (la skill en los últimos ~5 turnos/5 min + el hilo escrito),
+> `/compact` y NO hubo un checkpoint reciente (la skill en los últimos 5 turnos o 5 min de fábrica, `FORZAR_CHECKPOINT_RECIENTE_TURNOS` y `_MINUTOS`, + el hilo escrito),
 > frena el cierre del turno hasta que hagas el checkpoint. O sea: haz el volcado PRIMERO y entrega el
 > `/compact` DESPUÉS (o en el mismo turno, tras invocar la skill) — nunca el `/compact` a secas.
 

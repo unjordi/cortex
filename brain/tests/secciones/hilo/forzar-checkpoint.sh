@@ -1,5 +1,5 @@
 echo ""
-echo "== (fck) forzar-checkpoint: Stop hook que frena al cruzar el 92% de GOV hasta que se invoque la skill checkpoint =="
+echo "== (fck) forzar-checkpoint: Stop hook que frena al cruzar 80, 90 y 97% de GOV hasta que se invoque la skill checkpoint =="
 # GOV = autoCompactWindow (1000) con el auto-compact ACTIVO → % directo. Modelo listado (opus-4-8) para que
 # mc_medir tenga ventana. Estos asertos FALLAN contra el código de hoy (no existe el hook). Comparte la
 # medición con aviso-contexto vía medir-contexto.sh.
@@ -17,22 +17,26 @@ fck_ev() { jq -c --arg t "$FCKREPO/tx.jsonl" --arg s "$1" --arg d "$FCKREPO" '.t
 fck_run() { fck_ev "$1" \
   | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
 fck_dec() { [ -n "$1" ] || { echo none; return; }; printf '%s' "$1" | jq -r '.decision // "none"' 2>/dev/null; }
+
 # (2) debajo del 80% con sesión fresca → nada
 fck_tx 790; O2="$(fck_run fckB)"
 [ "$(fck_dec "$O2")" = none ] \
   && ok "fck (2): 79% (debajo del primer escalón) → no bloquea" \
   || bad "fck (2): bloqueó debajo del umbral; got: $O2"
+
 # (2a) 80%: exige el checkpoint COMPLETO (la skill), no basta el volcado mecánico; hecho, calla hasta el siguiente umbral y ahí vuelve
 fck_tx 850; O2a="$(fck_run fckH)"
 printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":860},"content":[{"type":"tool_use","name":"Skill","input":{"skill":"checkpoint"}}]}}' >> "$FCKREPO/tx.jsonl"; O2a2="$(fck_run fckH)"
 printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":930},"content":[{"type":"text","text":"sigo"}]}}' >> "$FCKREPO/tx.jsonl"; O2a3="$(fck_run fckH)"
 { [ "$(fck_dec "$O2a")" = block ] && printf '%s' "$O2a" | jq -r '.reason' | grep -q 'umbral 80%.*skill=checkpoint'; } && ok "fck (2a): al 80% frena y exige la skill checkpoint" || bad "fck (2a): al 80% no frenó; got: $O2a"
 { [ "$(fck_dec "$O2a2")" = none ] && [ "$(fck_dec "$O2a3")" = block ]; } && ok "fck (2a): con el checkpoint del 80% hecho deja pasar, y al 93% vuelve a frenar" || bad "fck (2a): el checkpoint del 80% no bastó, o valió también para el segundo umbral; got: $O2a2 | $O2a3"
+
 # (3) de golpe al 93% frena; otra vez SIN haber invocado la skill → vuelve a frenar (freno 2 de 3)
 fck_tx 930; O1="$(fck_run fckA)"; O3="$(fck_run fckA)"
 { [ "$(fck_dec "$O1")" = block ] && [ "$(fck_dec "$O3")" = block ] && printf '%s' "$O3" | jq -r '.reason' | grep -q 'freno 2 de 3'; } \
   && ok "fck (3): al 93% frena, y sin la skill checkpoint frena otra vez (freno 2 de 3)" \
   || bad "fck (3): dejó pasar el cruce sin que se invocara la skill; got: $O1 | $O3"
+
 # (2b) los umbrales van sobre el corte real: ventana 950K con override 95 → el CLI corta en 883K y el 80% es 706K (sin el
 # override serían 917K y 733K: por eso 715K distingue)
 printf '{"autoCompactWindow":950000,"model":"claude-opus-4-8","env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"95"}}\n' > "$FCKCFG/settings.json"
@@ -42,6 +46,7 @@ printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/setti
 [ "$(fck_dec "$O2c")" = none ] && ok "fck (2b): override 95, 700K → no frena" || bad "fck (2b): frenó a 700K; got: $O2c"
 fck_tx 930
 fck_add() { printf '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":930,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[%s]}}\n' "$1" >> "$FCKREPO/tx.jsonl"; }
+
 # (3b) editar el hilo a mano y appendear a la bitácora NO cuenta → sigue frenando
 fck_tx 930; fck_run fckC >/dev/null
 fck_add '{"type":"tool_use","name":"Edit","input":{"file_path":".claude/memory/hilo-mental-actual.md"}},{"type":"tool_use","name":"Bash","input":{"command":"echo x >> .claude/memory/bitacora.md"}}'
@@ -49,18 +54,14 @@ O3b="$(fck_run fckC)"
 [ "$(fck_dec "$O3b")" = block ] \
   && ok "fck (3b): editar el hilo y la bitácora sin la skill → sigue frenando" \
   || bad "fck (3b): una edición suelta del hilo satisfizo el freno; got: $O3b"
+
 # (3c) la skill checkpoint invocada después del freno → deja pasar, y el cruce queda atendido
 fck_add '{"type":"tool_use","name":"Skill","input":{"skill":"checkpoint"}}'
 O3c="$(fck_run fckC)"; O3c2="$(fck_run fckC)"
 { [ "$(fck_dec "$O3c")" = none ] && [ "$(fck_dec "$O3c2")" = none ]; } \
   && ok "fck (3c): Skill checkpoint tras el freno → deja pasar y no vuelve a frenar el mismo cruce" \
   || bad "fck (3c): siguió frenando con la skill invocada; got: $O3c / $O3c2"
-# (3d) una invocación de la skill ANTERIOR al freno no cuenta
-fck_tx 930; fck_add '{"type":"tool_use","name":"Skill","input":{"skill":"checkpoint"}}'
-fck_run fckD >/dev/null; O3d="$(fck_run fckD)"
-[ "$(fck_dec "$O3d")" = block ] \
-  && ok "fck (3d): skill checkpoint de ANTES del freno no lo satisface" \
-  || bad "fck (3d): contó una invocación previa al freno; got: $O3d"
+
 # (3e) /checkpoint tecleado por el usuario o un /compact después del freno también lo satisfacen
 fck_tx 930; fck_run fckE >/dev/null
 printf '{"type":"user","message":{"role":"user","content":"<command-name>/checkpoint</command-name>"}}\n' >> "$FCKREPO/tx.jsonl"
@@ -71,6 +72,7 @@ fck_add '{"type":"text","text":"sigo"}'; O3f="$(fck_run fckF)"
 { [ "$(fck_dec "$O3e")" = none ] && [ "$(fck_dec "$O3f")" = none ]; } \
   && ok "fck (3e): /checkpoint tecleado o /compact tras el freno → deja pasar" \
   || bad "fck (3e): no reconoció /checkpoint tecleado o el compact; got: $O3e / $O3f"
+
 # (3f) tope: con FORZAR_CHECKPOINT_MAX_FRENOS=2, el 3er Stop sin skill avisa sin frenar y el 4º calla (debajo del 92%)
 fck_tx 910
 fck_cap() { fck_ev fckG \
@@ -80,12 +82,14 @@ G1="$(fck_cap)"; G2="$(fck_cap)"; G3="$(fck_cap)"; G4="$(fck_cap)"
   && printf '%s' "$G3" | jq -r '.systemMessage // ""' | grep -q 'dejo de frenar' && [ -z "$G4" ]; } \
   && ok "fck (3f): al tope configurable avisa sin frenar y no encierra la sesión" \
   || bad "fck (3f): el tope no funcionó; got: $G1 | $G2 | $G3 | $G4"
+
 # (4) re-arma tras compact: la sesión de (1)(3) baja a 50% (compact) → nada; vuelve a 93% → bloquea otra vez
 fck_tx 500; fck_run fckA >/dev/null 2>&1          # baja → re-arma el stamp
 fck_tx 930; O4="$(fck_run fckA)"
 { [ "$(fck_dec "$O4")" = block ] && printf '%s' "$O4" | jq -r .reason | grep -q 'freno 1 de 3'; } \
   && ok "fck (4): tras bajar (compact) y volver a cruzar → bloquea otra vez (re-arma)" \
   || bad "fck (4): no re-detonó tras el re-arm; got: $O4"
+
 # (4b) 97%: se hizo el checkpoint al 92% pero nadie compactó y el contexto siguió creciendo → frena otra vez y pide
 # checkpoint Y pregunta. (Sesión real del 18-nov: 5 h por encima del 92% sin otro freno, hasta el auto-compact.)
 fck_add2() { printf '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":%s,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[%s]}}\n' "$1" "$2" >> "$FCKREPO/tx.jsonl"; }
@@ -103,6 +107,7 @@ fck_a97 fckT5; fck_add2 976 "$FCKAQ"; T5="$(fck_run fckT5)"
 fck_a97 fckT6; printf '{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"resumen"}}\n' >> "$FCKREPO/tx.jsonl"; fck_add2 400 "$FCKTX"; T6="$(fck_run fckT6)"
 fck_add2 930 "$FCKTX"; T7="$(fck_run fckT6)"
 { [ "$(fck_dec "$T6")" = none ] && [ "$(fck_dec "$T7")" = block ]; } && ok "fck (4b): un compact atiende el cruce del 97% y re-arma los dos" || bad "fck (4b): el compact no atendió o no re-armó; got: $T6 | $T7"
+
 # (4c) la sesión arrancó en una SUBCARPETA del repo: la memoria está en la raíz y el freno y el aviso siguen vivos
 git -C "$FCKREPO" init -q >/dev/null 2>&1; mkdir -p "$FCKREPO/sub/dir"
 fck_sub() { fck_ev "$2" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO/sub/dir" bash "$HOOKS/$1.sh"; }
@@ -116,6 +121,7 @@ FCKNM="$FCKH/sinmem"; mkdir -p "$FCKNM/sub"; git -C "$FCKNM" init -q >/dev/null 
 O4d="$(fck_ev fckNM | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKNM/sub" bash "$HOOKS/forzar-checkpoint.sh")"
 [ -z "$O4d" ] && ok "fck (4c): repo sin memoria en ningún lado → calla" || bad "fck (4c): frenó en un repo sin memoria; got: $O4d"
 rm -f "$FCKREPO/.claude/memory/hilo-mental-actual.md"
+
 # (5) quien está lejos de la terminal oye UN aviso por cruce de día y ninguno de noche. La hora la da un `date` falso.
 mkdir -p "$FCKH/reloj"; FCKDATE="$(command -v date)"
 printf '#!/usr/bin/env bash\n[ "$*" = "+%%H" ] && { echo "$FCK_HORA"; exit 0; }\nexec "%s" "$@"\n' "$FCKDATE" > "$FCKH/reloj/date"; chmod +x "$FCKH/reloj/date"
@@ -256,8 +262,8 @@ done
 f3run() { rm -f "$F3LOG"/*; printf '{"transcript_path":"%s","session_id":"%s"}' "$F3" "$1" \
   | PATH="$F3BIN:$PATH" HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }
 f3leyo() { grep -l 'PRINCIPIO-DEL-REGISTRO' "$F3LOG"/* 2>/dev/null | wc -l | tr -d ' '; }
-f3vieja() { f2u "PRINCIPIO-DEL-REGISTRO" $((FNOW-90000)); f2ck $((FNOW-80000))   # un día de trabajo: 8 turnos y 12 000 resultados
-  for _i in 1 2 3 4 5 6 7 8; do f2u "turno $_i" $((FNOW-70000+_i*1000)); f2tr $((FNOW-70000+_i*1000)) | awk '{for(i=0;i<1500;i++) print}'; done; }
+f3vieja() { f2u "PRINCIPIO-DEL-REGISTRO" $((FNOW-90000)); f2ck $((FNOW-80000))   # un día de trabajo: 8 turnos y 12 000 resultados, con el contexto al 50 %
+  for _i in 1 2 3 4 5 6 7 8; do f2u "turno $_i" $((FNOW-70000+_i*1000)); f2tr $((FNOW-70000+_i*1000)) | awk '{for(i=0;i<1500;i++) print}'; f3uso 500 '{"type":"text","text":"sigo"}'; done; }
 f3uso() { printf '{"type":"assistant","message":{"model":"claude-opus-4-8","usage":{"input_tokens":%s},"content":[%s]}}\n' "$1" "$2"; }
 f3vieja > "$FCKH/vieja"
 : > "$F2HILO"
@@ -265,23 +271,27 @@ f3vieja > "$FCKH/vieja"
 { [ "$(wc -l < "$F3")" -gt 12000 ] && [ "$t1" -gt 0 ] && [ -z "$o1" ] && [ "$n1" = 0 ]; } \
   && ok "fck3: terminar un turno normal en una sesión larga → calla y solo lee el final" \
   || bad "fck3: en un turno normal leyó la sesión desde el principio, o frenó; programas que lo recibieron: $n1; got: $o1"
+
 # sin checkpoint reciente, y con un renglón cortado, como lo deja un cierre a media escritura
 { cat "$FCKH/vieja"; printf '{"type":"user","mess\n'; f2a "$F2CMP" $((FNOW-10)); } > "$F3"; o1="$(f3run f3b)"; n1="$(f3leyo)"
 { [ "$(fck_dec "$o1")" = block ] && [ "$n1" = 0 ]; } \
   && ok "fck3: /compact sin checkpoint en los últimos 5 turnos de una sesión larga → frena sin leer el principio" \
   || bad "fck3: /compact en una sesión larga: no frenó, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+
 # el checkpoint quedó a 2 turnos, pero 3 000 resultados atrás: hay que retroceder hasta él, y no más
 { cat "$FCKH/vieja"; f2u "haz checkpoint" $((FNOW-2000)); f2ck $((FNOW-1900)); f2tr $((FNOW-1800)) | awk '{for(i=0;i<3000;i++) print}'; f2u "y el compact" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$F3"
 o1="$(f3run f3c)"; n1="$(f3leyo)"
 { [ "$(fck_dec "$o1")" = none ] && [ "$n1" = 0 ]; } \
   && ok "fck3: el checkpoint de hace 2 turnos vale aunque haya miles de resultados en medio, sin leer el principio" \
   || bad "fck3: no encontró el checkpoint de hace 2 turnos, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+
 # varios mensajes seguidos en menos de 5 minutos: manda la hora, aunque ya sean más de 5 turnos
 { cat "$FCKH/vieja"; f2ck $((FNOW-200)); f2tr $((FNOW-195)) | awk '{for(i=0;i<600;i++) print}'; for i in 1 2 3 4 5 6; do f2u "otro $i" $((FNOW-190+i*20)); done; f2a "$F2CMP" $((FNOW-5)); } > "$F3"
 f2hilo $((FNOW-150)); o1="$(f3run f3g)"; n1="$(f3leyo)"; : > "$F2HILO"
 { [ "$(fck_dec "$o1")" = none ] && [ "$n1" = 0 ]; } \
   && ok "fck3: el checkpoint de hace 3 minutos vale aunque ya haya 6 mensajes y muchos resultados después" \
   || bad "fck3: no encontró el checkpoint de hace 3 minutos, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+
 # un Claude que trabaja solo casi no tiene turnos: su checkpoint de antes de compactar no cubre lo hecho después
 { cat "$FCKH/vieja"; f2u "sigue solo" $((FNOW-9000)); f2ck $((FNOW-8000)); jq -cn --arg ts "$(f2iso $((FNOW-7900)))" '{type:"user",isCompactSummary:true,message:{content:"resumen"},timestamp:$ts}'
   f2tr $((FNOW-5000)) | awk '{for(i=0;i<900;i++) print}'; f2a "$F2CMP" $((FNOW-10)); } > "$F3"
@@ -289,6 +299,7 @@ o1="$(f3run f3d)"; n1="$(f3leyo)"
 { [ "$(fck_dec "$o1")" = block ] && [ "$n1" = 0 ]; } \
   && ok "fck3: el checkpoint de antes de la última compactación no cubre un /compact nuevo → frena" \
   || bad "fck3: dio por bueno un checkpoint anterior a la última compactación, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+
 # al 93 %: frena, sigue frenando y suelta con la skill, siempre desde el final
 { cat "$FCKH/vieja"; f3uso 930 '{"type":"text","text":"sigo"}'; } > "$F3"; o1="$(f3run f3e)"; n1="$(f3leyo)"; o2="$(f3run f3e)"; n1=$((n1+$(f3leyo)))
 { printf '{"type":"user","mess\n'; f3uso 931 '{"type":"tool_use","name":"Skill","input":{"skill":"checkpoint"}}'; } >> "$F3"; O3="$(f3run f3e)"; n1=$((n1+$(f3leyo)))
@@ -296,6 +307,7 @@ O3="$O3$(f3run f3e)"; n1=$((n1+$(f3leyo)))   # y el turno siguiente, ya con el c
 { [ "$(fck_dec "$o1")" = block ] && [ "$(fck_dec "$o2")" = block ] && [ -z "$O3" ] && [ "$n1" = 0 ]; } \
   && ok "fck3: al 93 % de una sesión larga frena, insiste y suelta con el checkpoint, sin leer el principio" \
   || bad "fck3: al 93 % de una sesión larga no frenó, no soltó o leyó desde el principio; programas que lo recibieron: $n1; got: $o1 / $o2 / $O3"
+
 # el aviso de contexto compara con la última compactación automática: la busca desde el final. Los números son de 950K con override 95
 { cat "$FCKH/vieja"; for i in 1 2 3; do tail -n +2 "$FCKH/vieja"; done; printf '%s\n' '{"type":"system","compactMetadata":{"trigger":"auto","preTokens":700000}}'; f2tr $((FNOW-900)) | awk '{for(i=0;i<9000;i++) print}'; f3uso 815000 '{"type":"text","text":"sigo"}'; } > "$F3"
 printf '{"autoCompactWindow":950000,"model":"claude-opus-4-8","env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"95"}}\n' > "$FCKCFG/settings.json"
@@ -303,12 +315,14 @@ rm -f "$F3LOG"/*; o1="$(printf '{"transcript_path":"%s","session_id":"f3f"}' "$F
 { printf '%s' "$o1" | grep -q 'cortó en 700K' && [ "$n1" = 0 ]; } \
   && ok "fck3: el aviso de contexto dice dónde cortó la última vez sin leer la sesión desde el principio" \
   || bad "fck3: el aviso de contexto no dijo dónde cortó la última vez, o leyó desde el principio; programas que lo recibieron: $n1; got: $o1"
+
 # la última fue manual: el corte automático de antes habla de otra configuración y no se cita
 { printf '%s\n' '{"type":"system","compactMetadata":{"trigger":"auto","preTokens":700000}}' '{"type":"system","compactMetadata":{"trigger":"manual","preTokens":500000}}'; f3uso 815000 '{"type":"text","text":"sigo"}'; } > "$F3"
 o1="$(printf '{"transcript_path":"%s","session_id":"f3h"}' "$F3" | HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/aviso-contexto.sh")"
 { printf '%s' "$o1" | grep -q '883K' && ! printf '%s' "$o1" | grep -q 'cortó en'; } \
   && ok "fck3: tras un /compact manual el aviso ya no cita el corte automático de antes" \
   || bad "fck3: el aviso citó un corte automático anterior al último /compact, o no salió; got: $o1"
+
 # una sesión que se actualiza a medio freno: su estado viejo contaba renglones; el freno empieza de nuevo y no da por hecho un checkpoint viejo
 printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/settings.json"
 { cat "$FCKH/vieja"; f2ck $((FNOW-70000)); f3uso 930 '{"type":"text","text":"sigo"}'; } > "$F3"
@@ -388,4 +402,77 @@ printf '{"autoCompactWindow":1000,"model":"claude-opus-4-8"}\n' > "$FCKCFG/setti
 { f2u "sigue" $((FNOW-60)); f2a "$F2CMP" $((FNOW-10)); } > "$FCKREPO/tx.jsonl"; o1="$(f4stop stop-loop f4j)"
 { [ "$(fck_dec "$o1")" = block ] && printf '%s' "$o1" | jq -r .reason | grep -q 'sin volver a entregar el /compact'; } \
   && ok "fck4: /compact entregado con un loop activo → checkpoint y seguir, sin volver a entregarlo" || bad "fck4: con un loop activo pidió volver a entregar el /compact; got: $o1"
+rm -rf "$FCKH"
+
+# ── (fck5) quien cruza el umbral con el checkpoint recién hecho no lo tiene que repetir ──
+# Un turno real (fixtures/registro-claude/turno-con-checkpoint.jsonl) con 950K de ventana y override 100, que corta en 917K: al 80 % invoca la skill,
+# a los 46 s escribe el hilo, pregunta si compactan y cierra al 82 %, a las 23:48:28. El reloj es falso: los minutos se cuentan desde ese cierre.
+mkdir -p "$FCKCFG" "$FCKREPO/.claude/memory" "$FCKH/reloj5"; F5T=1798415308; F5F="$EVENTOS/../registro-claude/turno-con-checkpoint.jsonl"
+printf '{"autoCompactWindow":950000,"autoCompactEnabled":true,"model":"claude-opus-5-6","env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"100"}}\n' > "$FCKCFG/settings.json"
+printf '#!/usr/bin/env bash\ncase "$*" in +%%s) cat "%s/ahora" ;; +%%H) echo 23 ;; *) exec "%s" "$@" ;; esac\n' "$FCKH" "$FCKDATE" > "$FCKH/reloj5/date"; chmod +x "$FCKH/reloj5/date"
+f5tx() { jq -c "${1:-.}" "$F5F" > "$FCKREPO/tx.jsonl"; }                                # el turno, con el cambio que se le pida
+f5mas() { jq -c --arg t "$(f2iso $((F5T + $1 * 60)))" --argjson c "$2" 'select(input_line_number == '"${3:-24}"') | .timestamp = $t | if .message.usage then .message.usage = {input_tokens: ($c * 9170)} else . end' "$F5F" >> "$FCKREPO/tx.jsonl"; }   # f5mas <minuto> <% de contexto> [renglón del turno que se repite; 24 = la respuesta final, 1 = lo que escribió el usuario]
+f5() { echo $((F5T + $2 * 60)) > "$FCKH/ahora"; f2hilo $((F5T + ${3:--26})); fck_ev "$1" | PATH="$FCKH/reloj5:$PATH" HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/forzar-checkpoint.sh"; }   # f5 <sesión> <minuto> [segundo en que se escribió el hilo]
+f5dice() { [ "$(fck_dec "$1")" = block ] && printf '%s' "$1" | jq -r .reason | grep -q "$2"; }
+F5SK='any(.message.content[]?; .name? == "Skill")'; F5AQ='any(.message.content[]?; .name? == "AskUserQuestion")'
+
+f5tx; o1="$(f5 f5a 0)"; f5mas 2 83; o2="$(f5 f5a 2)"; f5tx "select($F5SK | not)"; o3="$(f5 f5b 0)"
+{ [ -z "$o1$o2" ] && f5dice "$o3" 'umbral 80%.*skill=checkpoint'; } \
+  && ok "fck5: quien cruza el 80 % con el checkpoint hecho en ese turno cierra sin freno, y el siguiente también; sin él, frena" || bad "fck5: pidió el checkpoint que se acababa de hacer, o no frenó a quien no lo hizo; got: $o1 / $o2 / $o3"
+
+f5tx; o1="$(f5 f5c 0 -90)"
+f5dice "$o1" 'umbral 80%' \
+  && ok "fck5: invocar la skill sin escribir el hilo no cuenta → frena" || bad "fck5: dio por hecho un checkpoint que no escribió el hilo; got: $o1"
+
+# un turno largo: el checkpoint se hizo ya pasado el 80 % y el cierre llega 12 minutos después, sin mensajes o con cinco interrupciones en medio
+f5tx; f5mas 12 85; o1="$(f5 f5d 12)"; f5tx; for _m in 6 7 8 9 10; do f5mas $_m 85 1; done; f5mas 12 85; o2="$(f5 f5o 12)"
+[ -z "$o1$o2" ] \
+  && ok "fck5: el checkpoint hecho ya pasado el 80 % vale aunque el turno siga 12 minutos o lo interrumpan cinco veces" || bad "fck5: pidió otra vez el checkpoint hecho en ese turno largo; got: $o1 / $o2"
+
+# el mismo turno, con el checkpoint hecho al 62 %; tres horas de trabajo sin mensajes después, cruza el 80 %
+F5B='if .message.usage then .message.usage.cache_read_input_tokens -= 165000 else . end'
+f5tx "$F5B"; f5mas 180 82; o1="$(f5 f5p 180)"
+f5dice "$o1" 'umbral 80%' \
+  && ok "fck5: el checkpoint hecho al 62 % hace tres horas no vale al cruzar el 80 %, aunque nadie haya escrito en medio → frena" || bad "fck5: el checkpoint del 62 % valió horas después al 80 %; got: $o1"
+
+f5tx; jq -c . "$EVENTOS/../registro-claude/compactacion.json" >> "$FCKREPO/tx.jsonl"; f5mas 3 82; o1="$(f5 f5e 3)"
+f5dice "$o1" 'umbral 80%' \
+  && ok "fck5: un checkpoint de antes de la última compactación no cuenta → frena" || bad "fck5: contó un checkpoint anterior a la compactación; got: $o1"
+
+# el usuario tarda 20 minutos en contestar si compactan y, al entregarle el /compact, el contexto ya cruzó el umbral. f5tarda <sesión> <tokens que se
+# suman al turno> <% al volver>: el cierre del turno, la respuesta del usuario y la de Claude
+f5tarda() { f5tx "select($F5AQ | not) | if .message.usage then .message.usage.cache_read_input_tokens += $2 else . end"; f5 "$1" 0; f5mas 20 "$3" 1; f5mas 21 "$3"; }
+f5entrega() { f2a "$F2CMP" $((F5T + $1 * 60)) >> "$FCKREPO/tx.jsonl"; }
+o0="$(f5tarda f5w -27000 81)"; f5entrega 21; o1="$(f5 f5w 21)"; o0="$o0$(f5tarda f5x -27000 81)"; o2="$(f5 f5x 21)"
+o0="$o0$(f5tarda f5y 130000 98)"; O3="$(f5 f5y 21)"; f5entrega 22; O4="$(f5 f5y 22)"; o0="$o0$(f5tarda f5z 130000 98)"; f5entrega 21; O5="$(f5 f5z 21)"
+{ [ -z "$o0$o1$O4$O5" ] && f5dice "$o2" 'umbral 80%' && f5dice "$O3" 'umbral 97%'; } \
+  && ok "fck5: con el /compact entregado y su checkpoint hecho al 77 %, cruzar el 80 % o el 97 % no frena; sin entregarlo, sí" || bad "fck5: frenó a quien ya entregaba el /compact, o no frenó a quien no; got: $o0 / $o1 / $o2 / $O3 / $O4 / $O5"
+
+# un Claude que trabaja solo no tiene turnos de usuario: el checkpoint del 80 % no vale horas después, al 90 %
+f5tx; f5 f5g 0 >/dev/null; f5mas 180 90; o1="$(f5 f5g 180)"; f5tx; f5mas 3 90; o2="$(f5 f5h 3)"
+f5tx 'if .message.usage then .message.usage.cache_read_input_tokens += 95000 else . end'; f5mas 30 91; o3="$(f5 f5i 30)"
+{ f5dice "$o1" 'umbral 90%' && [ -z "$o2$o3" ]; } \
+  && ok "fck5: al 90 % vuelve a pedirlo si el del 80 % quedó atrás; si se hizo hace menos de 5 minutos, o ya al 90 %, no" || bad "fck5: el checkpoint del 80 % valió horas después al 90 %, o pidió uno recién hecho; got: $o1 / $o2 / $o3"
+
+# al 97 % falta la pregunta: se pide sola, y con ella basta
+F5M='if .message.usage then .message.usage.cache_read_input_tokens += 160000 else . end'
+f5tx "$F5M | select($F5AQ | not)"; o1="$(f5 f5j 0)"; f5mas 1 98 20; o2="$(f5 f5j 1)"; f5tx "$F5M"; o3="$(f5 f5k 0)"
+{ f5dice "$o1" 'umbral 97%.*AskUserQuestion' && ! printf '%s' "$o1" | grep -q 'skill=checkpoint' && [ -z "$o2$o3" ]; } \
+  && ok "fck5: al 97 % con el checkpoint recién hecho pide solo la pregunta de compactar, y con ella deja pasar" || bad "fck5: al 97 % pidió otra vez el checkpoint, no exigió la pregunta o no se conformó con ella; got: $o1 / $o2 / $o3"
+
+# el aviso a media tarea, con el mismo criterio
+f5av() { echo $((F5T + $2 * 60)) > "$FCKH/ahora"; f2hilo $((F5T - 26)); f4ev post-tool-use "$1" | PATH="$FCKH/reloj5:$PATH" HOME="$FCKH" CLAUDE_CONFIG_DIR="$FCKCFG" CLAUDE_PROJECT_DIR="$FCKREPO" bash "$HOOKS/aviso-contexto.sh" | jq -r '.hookSpecificOutput.additionalContext // empty'; }   # f5av <sesión> <minuto>
+f5tx; f5mas 3 90; o1="$(f5av f5l 3)"; f5tx "select($F5SK | not)"; f5mas 3 90; o2="$(f5av f5m 3)"; f5tx; f5mas 180 90; O3="$(f5av f5n 180)"
+{ [ -z "$o1" ] && printf '%s' "$o2" | grep -q 'CORRE /checkpoint' && printf '%s' "$O3" | grep -q 'CORRE /checkpoint'; } \
+  && ok "fck5: al cruzar el 90 % a media tarea, el aviso no pide el checkpoint hecho hace 3 minutos; sin él, o si ya pasaron 3 horas, sí" || bad "fck5: el aviso pidió el checkpoint recién hecho, o calló cuando hacía falta; got: $o1 / $o2 / $O3"
+
+f5tx "$F5B"; f5mas 3 80; o1="$(f5av f5q 3)"; f5tx "$F5B"; f5mas 180 80; o2="$(f5av f5r 180)"
+{ [ -z "$o1" ] && printf '%s' "$o2" | grep -q 'Haz /checkpoint'; } \
+  && ok "fck5: al cruzar el 80 %, el aviso pide el checkpoint si el último es de hace tres horas, al 62 %; si es de hace 3 minutos, no" || bad "fck5: al 80 % el aviso calló con un checkpoint viejo, o pidió el recién hecho; got: $o1 / $o2"
+
+# las dos perillas, cada una donde manda: los minutos al cruzar un umbral, los turnos al entregar un /compact
+f5tx "$F5B"; f5mas 3 82; o1="$(f5 f5s 3)"; o2="$(FORZAR_CHECKPOINT_RECIENTE_MINUTOS=2 f5 f5t 3)"
+f5tx "$F5B"; f5mas 14 70 1; f5mas 15 70 1; f2a "$F2CMP" $((F5T + 900)) >> "$FCKREPO/tx.jsonl"; O3="$(f5 f5u 15)"; O4="$(FORZAR_CHECKPOINT_RECIENTE_TURNOS=2 f5 f5v 15)"
+{ [ -z "$o1$O3" ] && f5dice "$o2" 'umbral 80%' && f5dice "$O4" '/compact'; } \
+  && ok "fck5: quien acorta los minutos o los turnos en su configuración recibe el freno antes" || bad "fck5: cambiar los minutos o los turnos no cambió nada, o el valor de fábrica es otro; got: $o1 / $o2 / $O3 / $O4"
 rm -rf "$FCKH"
