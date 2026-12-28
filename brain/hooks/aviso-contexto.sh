@@ -91,6 +91,11 @@ printf '%s\n' "$band" > "$AVISO_F" 2>/dev/null || true
 # cuota (abajo) es una SEGUNDA causa independiente — el hook puede disparar por cuota con el contexto bajo.
 fire_ctx=0
 { [ "$band" -ge 1 ] && [ "$band" -gt "$last_band" ]; } && fire_ctx=1
+# Con el checkpoint ya hecho no hay nada que pedir: el mismo criterio que forzar-checkpoint
+if [ "$fire_ctx" = 1 ]; then
+  umbral="$HIGH_PCT"; [ "$band" = 2 ] && umbral="$CRIT_PCT"
+  mc_ckpt "$tp" "$MEM/hilo-mental-actual.md" $((umbral * GOV)); [ "$mc_ck_ok" = 1 ] && fire_ctx=0
+fi
 
 # ── CUOTA: segunda causa de disparo, independiente del contexto (diseño 2026-10-19) ───────────── ──
 # Pone la cuota (ventana de 5h y semanal) enfrente del modelo DURANTE el trabajo — hoy solo la ven

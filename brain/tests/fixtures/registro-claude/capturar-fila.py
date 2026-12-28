@@ -21,7 +21,7 @@ def limpia(v, llave=""):
     if isinstance(v, dict): return {id_de_relleno(k) or k: limpia(x, k) for k, x in v.items()}
     if isinstance(v, list): return [limpia(x, llave) for x in v[:3]]
     if not isinstance(v, str) or llave in FIJOS: return v
-    if llave == "name" and v in ("Skill", "Agent", "SendMessage"): return v
+    if llave == "name" and v in ("Skill", "Agent", "SendMessage", "AskUserQuestion"): return v
     if llave == "skill": return v
     if id_de_relleno(v): return id_de_relleno(v)
     if texto is not None and real and real in v: return texto if llave in ("body", "handbackReportText", "message") else "…\n" + texto + "\n…"

@@ -27,7 +27,7 @@
      "name": "forzar-checkpoint",
      "desc": "al {AVISO_CONTEXTO_HIGH_PCT:80}% y {AVISO_CONTEXTO_CRIT_PCT:90}% de contexto (desde el {FORZAR_CHECKPOINT_INSISTE_PCT:92}%, en cada turno), o al entregar un /compact sin checkpoint reciente → frena el cierre del turno hasta invocar la skill checkpoint; con un loop activo, checkpoint y seguir",
      "event": "Stop",
-     "detail": "Al cruzar el {AVISO_CONTEXTO_HIGH_PCT:80}%, el {AVISO_CONTEXTO_CRIT_PCT:90}% y el {FORZAR_CHECKPOINT_TOPE_PCT:97}% del punto real de compact, frena el cierre del turno y ordena invocar la skill checkpoint, con aviso visible y sonoro en la Mac. Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta), con tope de {FORZAR_CHECKPOINT_MAX_FRENOS:3} frenos por turno; desde el {FORZAR_CHECKPOINT_INSISTE_PCT:92}% el turno siguiente vuelve a frenar. Se rearma tras compactar."
+     "detail": "Al cruzar el {AVISO_CONTEXTO_HIGH_PCT:80}%, el {AVISO_CONTEXTO_CRIT_PCT:90}% y el {FORZAR_CHECKPOINT_TOPE_PCT:97}% del punto real de compact, frena el cierre del turno y ordena invocar la skill checkpoint, con aviso visible y sonoro en la Mac. Sigue frenando hasta que la skill aparezca en el transcript (editar el hilo a mano no cuenta); si al cruzar ya hay uno recién hecho, no lo pide otra vez. Tope de {FORZAR_CHECKPOINT_MAX_FRENOS:3} frenos por turno; desde el {FORZAR_CHECKPOINT_INSISTE_PCT:92}% el turno siguiente vuelve a frenar. Se rearma tras compactar."
     },
     {
      "emoji": "🔎",
@@ -127,7 +127,7 @@
      "name": "aviso-contexto",
      "desc": "el contexto se está llenando → ordena checkpoint y propón /compact",
      "event": "PostToolUse",
-     "detail": "Mide el contexto usado frente al punto real de compact. Al {AVISO_CONTEXTO_HIGH_PCT:80}% pide el checkpoint y al {AVISO_CONTEXTO_CRIT_PCT:90}% insiste; antes hay un aviso temprano por lo que creció desde el último /compact. También avisa de la cuota: ventana de 5 h al {AVISO_CUOTA_5H_HIGH:80}% y {AVISO_CUOTA_5H_CRIT:95}%, semana al {AVISO_CUOTA_SEM_HIGH:80}%."
+     "detail": "Mide el contexto usado frente al punto real de compact. Al {AVISO_CONTEXTO_HIGH_PCT:80}% pide el checkpoint y al {AVISO_CONTEXTO_CRIT_PCT:90}% insiste, salvo que ya haya uno recién hecho; antes hay un aviso temprano por lo que creció desde el último /compact. También avisa de la cuota: ventana de 5 h al {AVISO_CUOTA_5H_HIGH:80}% y {AVISO_CUOTA_5H_CRIT:95}%, semana al {AVISO_CUOTA_SEM_HIGH:80}%."
     },
     {
      "emoji": "🌳",

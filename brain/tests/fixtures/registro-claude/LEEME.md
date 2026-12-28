@@ -16,4 +16,8 @@ campos y su orden, y cambia todo texto que no esté en su lista de campos inofen
   `Write` de un archivo nuevo, en una sesión de Haiku con un archivo de 50 renglones. `numLines` y `totalLines` cuentan uno más cuando el
   archivo acaba en salto de línea. **`lectura-que-no-cupo`:** un `Read` rechazado por tamaño (de la 2.1.311).
 
+- **`turno-con-checkpoint.jsonl`** (de la 2.1.358): un turno completo, 24 filas de usuario y asistente, en orden. Al 80 % invoca la skill `checkpoint`,
+  escribe el hilo, pregunta si compactan y cierra al 82 %. Se corta el tramo a un archivo y se saca fila por fila, dejando el nombre del modelo:
+  `n=$(sed -n '<n>p' tramo | jq -r '.message.model // empty')`; `capturar-fila.py tramo <n> | jq -c --arg m "$n" 'if $m != "" then .message.model = $m else . end'`.
+
 Los eventos con los que Claude Code llama a los hooks están en `../eventos-claude/`.
