@@ -7,7 +7,9 @@
 # DOS disparadores del MISMO freno, independientes:
 #  (1) CONTEXTO: al cruzar el 80% (AVISO_CONTEXTO_HIGH_PCT) y el 90% (AVISO_CONTEXTO_CRIT_PCT) frena, y sigue frenando en cada
 #      Stop hasta que el transcript, DESPUÉS del primer freno, muestre la skill checkpoint invocada (tool_use Skill con
-#      skill=checkpoint, o el /checkpoint tecleado) o un /compact. Tope: FORZAR_CHECKPOINT_MAX_FRENOS (3) → avisa y suelta el
+#      skill=checkpoint, o el /checkpoint tecleado) o un /compact. Si al cruzar ya hay uno que escribió el hilo, hecho ya
+#      pasado ese umbral o en los últimos FORZAR_CHECKPOINT_RECIENTE_MINUTOS (5), no frena; en el 97% frena solo por la pregunta.
+#      Tampoco frena si el mensaje entrega un /compact que pasa el disparador (2). Tope: FORZAR_CHECKPOINT_MAX_FRENOS (3) → avisa y suelta el
 #      turno. Desde el 92% (FORZAR_CHECKPOINT_INSISTE_PCT) el turno siguiente vuelve a frenar. Debajo del 80% → re-arma.
 #      Tercer escalón al 97% (FORZAR_CHECKPOINT_TOPE_PCT): si el checkpoint se hizo pero nadie compactó y el
 #      contexto siguió creciendo, vuelve a frenar y pide DOS cosas: la skill checkpoint Y un AskUserQuestion que le
@@ -15,7 +17,8 @@
 #      CON UN LOOP ACTIVO (cortex_loop_activo) pide el checkpoint y SEGUIR: compactar es del auto-compact y del loop. Sin el
 #      escalón del 97%, sin pregunta y sin sonido.
 #  (2) /COMPACT SIN CHECKPOINT: si el ÚLTIMO mensaje del asistente trae una LÍNEA que empieza con "/compact" y no
-#      hubo checkpoint reciente (Skill checkpoint / tecleado en los últimos 5 turnos o 5 min + hilo fresco), frena
+#      hubo checkpoint reciente (Skill checkpoint / tecleado en los últimos FORZAR_CHECKPOINT_RECIENTE_TURNOS (5)
+#      turnos o esos mismos minutos + hilo fresco), frena
 #      para que se haga /checkpoint ANTES de que el usuario pegue el /compact. Independiente del contexto (va
 #      antes de la medición); stamp propio con el mismo tope. Editar el hilo o la bitácora a mano no cuenta.
 #
@@ -63,10 +66,7 @@ case "$MAX_FRENOS" in ''|*[!0-9]*|0) MAX_FRENOS=3 ;; esac
 # ── Trigger 2 — se ENTREGA un /compact sin checkpoint reciente (INDEPENDIENTE del contexto) ──
 # Si el ÚLTIMO mensaje del asistente trae una LÍNEA que empieza con "/compact" (dentro o fuera de un fence; una
 # mención en medio de una frase NO cuenta) y NO hubo checkpoint reciente, frena el Stop para que el modelo haga
-# /checkpoint ANTES de que el usuario pegue el /compact (si se compacta sin volcar el hilo, se pierde). "Reciente"
-# = un tool_use de Skill checkpoint (o un /checkpoint tecleado) en los últimos 5 TURNOS REALES de usuario O 5 min
-# (lo que cubra más) Y que el hilo se haya ESCRITO en/después de esa invocación (mtime(hilo) >= epoch del
-# checkpoint; NO un wall-clock que frene a un usuario que tarda en contestar una pregunta). Un /compact se entrega
+# /checkpoint ANTES de que el usuario pegue el /compact (si se compacta sin volcar el hilo, se pierde). Un /compact se entrega
 # a CUALQUIER nivel de contexto, por eso va ANTES de la medición. Stamp propio con tope (no encerrar la sesión).
 # Sesgo a NO frenar ante la duda.
 FCKC_F="$STATE/.forzar-checkpoint-compact"
@@ -75,78 +75,15 @@ if [ -n "$sid" ] && mkdir -p "$FCKC_D" 2>/dev/null; then
   find "$FCKC_D" -type f -mtime +14 -delete 2>/dev/null || true
   FCKC_F="$FCKC_D/$sid"
 fi
-now_epoch=$(date +%s 2>/dev/null); case "$now_epoch" in ''|*[!0-9]*) now_epoch=0 ;; esac
 
-# Se lee DESDE EL FINAL y se para en cuanto hay respuesta: el registro de una sesión larga pesa cientos de MB y este hook corre
-# en cada fin de turno. Empieza con 400 renglones; si el último mensaje no trae /compact, ahí acaba. Si lo trae, retrocede
-# (×5) hasta dar con lo primero de: un checkpoint, la última compactación (lo de antes no cubre lo hecho después), 5 turnos
-# y 5 min sin ninguno, o el principio del archivo.
-# Devuelve 3 campos, <hay_/compact> <hubo_checkpoint_reciente> <epoch_del_checkpoint>, o "mas" si hay que retroceder.
-# is_real_user cuenta solo los TURNOS REALES de usuario, para que la ventana de "5 turnos" NO se gaste en el
-# tráfico de máquina: un tool_result, una <task-notification>, un <command-name>/<local-command-*> o un
-# <system-reminder> también llegan como líneas type:"user" y NO son turnos (excluye isMeta, el content que es
-# solo tool_result, y el texto que es un envoltorio del harness). El epoch del checkpoint lo usa el gate del hilo.
-_n=400
-while :; do
-  _r=$(tail -n "$_n" "$tp" 2>/dev/null | jq -rRn --argjson now "$now_epoch" --argjson maxturns 5 --argjson winsec 300 --argjson n "$_n" '
-  def ts: (.timestamp // "") as $t
-    | if $t == "" then null else ($t | sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null) end;
-  def is_real_user: .type == "user" and (.isMeta != true)
-    and ((.message.content
-          | if type == "string" then . else ([.[]? | select(.type == "text") | .text // ""] | join("\n")) end) as $txt
-         | ($txt | gsub("\\s"; "") != "")                                                           # hay texto real (tool_result → vacío)
-           and ($txt | test("<local-command-|<task-notification|<command-name>|<system-reminder|<command-message") | not));  # no un envoltorio del harness
-  def is_ckpt: (.type == "assistant"
-       and ([.message.content[]? | select(.type == "tool_use" and .name == "Skill")
-              | .input.skill // "" | select(. == "checkpoint" or endswith(":checkpoint"))] | length > 0))
-    or (.type == "user"
-        and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
-              | test("<command-name>/checkpoint</command-name>")));
-  [inputs] as $l | (($l | length) < $n) as $entero | [$l[] | fromjson?]
-  | (map(select(.type == "assistant")) | last) as $la
-  | (if $la == null then false
-     else ([$la.message.content[]? | select(.type == "text") | .text] | join("\n")
-            | split("\n") | any(test("^[[:space:]]*/compact"))) end) as $hc
-  | if ($hc | not) then "0 0 0"
-    else
-      ([range(0; length) as $i | select(.[$i].isCompactSummary == true) | $i] | last) as $corte
-      | .[(($corte // -1) + 1):]
-      | ([range(0; length) as $i | select(.[$i] | is_ckpt) | $i] | last) as $k
-      | [range(0; length) as $i | select(.[$i] | is_real_user) | $i] as $u
-      | if $k != null then (.[$k] | ts) as $t
-          | "1 \(if ([$u[] | select(. > $k)] | length) < $maxturns or ($t != null and $now - $t <= $winsec) then 1 else 0 end) \($t // 0)"
-        elif $corte != null or $entero then "1 0 0"
-        elif ($u | length) >= $maxturns and ([.[] | ts | values] | first // $now) < $now - $winsec then "1 0 0"
-        else "mas" end
-    end' 2>/dev/null)
-  [ "$_r" = mas ] || break
-  _n=$((_n * 5))
-done
-read -r _hc _hasc _ckts <<EOF
-$_r
-EOF
-case "${_hc:-0}"   in ''|*[!0-9]*) _hc=0 ;;   esac
-case "${_hasc:-0}" in ''|*[!0-9]*) _hasc=0 ;; esac
-case "${_ckts:-0}" in ''|*[!0-9]*) _ckts=0 ;; esac
-
-if [ "$_hc" = 1 ]; then
-  # PASA solo si hubo checkpoint reciente Y el hilo se ESCRIBIÓ en/después de esa invocación
-  # (mtime(hilo) >= epoch del checkpoint): prueba que el checkpoint volcó el hilo, SIN wall-clock que frene a
-  # un usuario lento (si tarda 20 min en contestar una pregunta, el checkpoint bien hecho NO se vuelve stale).
-  # checkpoint reciente SIN timestamp parseable → lenient pasa (sesgo a NO frenar ante la duda).
-  _ok=0
-  if [ "$_hasc" = 1 ]; then
-    if [ "$_ckts" -gt 0 ] 2>/dev/null; then
-      _hilo="$MEM/hilo-mental-actual.md"
-      if [ -f "$_hilo" ]; then
-        hmt=$(stat -c %Y "$_hilo" 2>/dev/null || stat -f %m "$_hilo" 2>/dev/null); case "${hmt:-}" in ''|*[!0-9]*) hmt=0 ;; esac
-        [ "$hmt" -ge "$_ckts" ] && _ok=1
-      fi
-    else
-      _ok=1
-    fi
-  fi
-  if [ "$_ok" = 1 ]; then
+# shellcheck source=medir-contexto.sh
+. "$(dirname "$0")/medir-contexto.sh" 2>/dev/null
+command -v mc_ckpt >/dev/null 2>&1 || exit 0
+HILO="$MEM/hilo-mental-actual.md"
+mc_ckpt "$tp" "$HILO" 0
+entregado=0; [ "$mc_ck_compact" = 1 ] && entregado="$mc_ck_ok"   # el mensaje entrega un /compact y su checkpoint vale
+if [ "$mc_ck_compact" = 1 ]; then
+  if [ "$mc_ck_ok" = 1 ]; then
     printf '0\n' > "$FCKC_F" 2>/dev/null || true        # checkpoint reciente que escribió el hilo → pasa
   else
     c2=0; [ -f "$FCKC_F" ] && read -r c2 < "$FCKC_F" 2>/dev/null; case "${c2:-}" in ''|*[!0-9]*) c2=0 ;; esac
@@ -170,9 +107,6 @@ else
 fi
 
 # MEDICIÓN compartida (fuente ÚNICA con aviso-contexto). return 1 = fail-open (sin usage/ventana) → silencio.
-# shellcheck source=medir-contexto.sh
-. "$(dirname "$0")/medir-contexto.sh" 2>/dev/null
-command -v mc_medir >/dev/null 2>&1 || exit 0
 mc_medir "$tp" "$ROOT" || exit 0
 [ "$mc_gov" -gt 0 ] 2>/dev/null || exit 0
 
@@ -204,20 +138,28 @@ if [ "$band" = 0 ]; then printf '0 0 0\n' > "$FCK_F" 2>/dev/null; exit 0; fi
 # Bajar un escalón sin compact no abre otro cruce: solo bajar del primero (arriba) re-arma.
 [ "$last_band" -gt "$band" ] && band="$last_band"
 case "$band" in 3) umbral="$TOPE_PCT" ;; 2) umbral="$CRIT_PCT" ;; *) umbral="$HIGH_PCT" ;; esac   # el del escalón que frena
+# Con el /compact ya entregado no queda nada que proteger: el cruce queda atendido, también el del 97%
+if [ "$entregado" = 1 ]; then printf '%s 0 0\n' "$band" > "$FCK_F" 2>/dev/null; exit 0; fi
+# hecho_desde <byte> → "todo" si desde ahí hubo un /compact, o la skill checkpoint (y, en el 97%, también una pregunta al usuario);
+# "checkpoint" si en el 97% solo falta la pregunta; si no, "nada".
+hecho_desde() {
+  tail -c +"$(($1 + 1))" "$tp" 2>/dev/null | jq -rRn --argjson band "$band" '
+    def usa(n): .type == "assistant" and any(.message.content[]?; .type == "tool_use" and .name == n);
+    def ckpt: (usa("Skill") and any(.message.content[]?; .name == "Skill"
+                 and ((.input.skill // "") | . == "checkpoint" or endswith(":checkpoint"))))
+      or (.type == "user" and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
+            | test("<command-name>/checkpoint</command-name>")));
+    [inputs | fromjson?]   # un renglón a medio escribir no tira la lectura
+    | if any(.[]; .isCompactSummary == true) then "todo"
+      elif any(.[]; ckpt) | not then "nada"
+      elif $band < 3 or any(.[]; usa("AskUserQuestion")) then "todo"
+      else "checkpoint" end' 2>/dev/null
+}
+hecho=nada
 if [ "$last_band" = "$band" ]; then
   [ "$frenos" -gt 0 ] || exit 0                    # este cruce ya quedó atendido
-  # Desde el primer freno: ¿hubo un /compact, o la skill checkpoint (y, en el 97%, también una pregunta al usuario)?
-  if tail -c +"$((desde + 1))" "$tp" 2>/dev/null | jq -e -Rn --argjson band "$band" '
-       def usa(n): .type == "assistant" and any(.message.content[]?; .type == "tool_use" and .name == n);
-       def ckpt: (usa("Skill") and any(.message.content[]?; .name == "Skill"
-                    and ((.input.skill // "") | . == "checkpoint" or endswith(":checkpoint"))))
-         or (.type == "user" and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
-               | test("<command-name>/checkpoint</command-name>")));
-       [inputs | fromjson?]   # un renglón a medio escribir no tira la lectura
-       | any(.[]; .isCompactSummary == true)
-       or (any(.[]; ckpt) and ($band < 3 or any(.[]; usa("AskUserQuestion"))))' >/dev/null 2>&1; then
-    printf '%s 0 0\n' "$band" > "$FCK_F" 2>/dev/null; exit 0
-  fi
+  hecho=$(hecho_desde "$desde")
+  if [ "$hecho" = todo ]; then printf '%s 0 0\n' "$band" > "$FCK_F" 2>/dev/null; exit 0; fi
   # Al tope se suelta ESTE turno, para no encerrar la sesión. Del 92% en adelante el turno siguiente vuelve a frenar
   # (stop_hook_active distingue el turno nuevo del que ya viene frenado); por debajo, este cruce ya no insiste.
   if [ "$frenos" -ge "$MAX_FRENOS" ] && [ "$pctw" -ge "$INSISTE_PCT" ] \
@@ -229,6 +171,7 @@ if [ "$last_band" = "$band" ]; then
     printf '%s %s %s\n' "$band" "$((frenos + 1))" "$desde" > "$FCK_F" 2>/dev/null
     _sigue="dejo de frenar este cruce"; [ "$pctw" -ge "$INSISTE_PCT" ] && _sigue="dejo de frenar este turno; en el siguiente vuelvo a frenar"
     _falta="que se invocara la skill checkpoint"; [ "$band" = 3 ] && _falta="el checkpoint y la pregunta de compactar"
+    [ "$hecho" = checkpoint ] && _falta="la pregunta de compactar"
     msg="⚠️ forzar-checkpoint: ${frenos} frenos sin ${_falta}; ${_sigue}. Contexto al ${pctw}%."
     jq -n --arg m "$msg" '{systemMessage:$m}'
     exit 0
@@ -237,6 +180,13 @@ if [ "$last_band" = "$band" ]; then
 else
   frenos=1
   desde=$(stat -c %s "$tp" 2>/dev/null || stat -f %z "$tp" 2>/dev/null); case "$desde" in ''|*[!0-9]*) desde=0 ;; esac
+  # Cruce nuevo: un checkpoint que escribió el hilo, hecho ya pasado este umbral o en los últimos minutos, lo atiende
+  mc_ckpt "$tp" "$HILO" $((umbral * mc_gov))
+  if [ "$mc_ck_ok" = 1 ]; then
+    if [ "$band" -lt 3 ] || [ "$mc_ck_preg" = 1 ]; then printf '%s 0 0\n' "$band" > "$FCK_F" 2>/dev/null; exit 0; fi
+    hecho=checkpoint; desde=$((desde - $(tail -n "$mc_ck_ren" "$tp" 2>/dev/null | wc -c)))   # el freno cuenta desde ese checkpoint
+    [ "$desde" -ge 0 ] || desde=0
+  fi
 fi
 printf '%s %s %s\n' "$band" "$frenos" "$desde" > "$FCK_F" 2>/dev/null || true
 
@@ -246,6 +196,7 @@ reason="🚨 CONTEXTO al ${pctw}% de ${_de} (umbral ${umbral}%), freno ${frenos}
 _lbl="$(basename "$ROOT" 2>/dev/null) · contexto ${umbral}% — haz /checkpoint"
 if [ "$band" = 3 ]; then
   reason="🚨 CONTEXTO al ${pctw}% de ${_de} (umbral ${TOPE_PCT}%), freno ${frenos} de ${MAX_FRENOS}: el auto-compact está por entrar y nadie ha compactado. ANTES DE CUALQUIER OTRA COSA, las dos: (1) invoca la skill checkpoint (Skill tool, skill=checkpoint, COMPLETO); (2) pregúntale al usuario con AskUserQuestion si compacta ya. Después deja el \`/compact <instrucciones>\` en tu mensaje final, en un bloque de código. Este freno se repite hasta ver las dos en el transcript."
+  [ "$hecho" = checkpoint ] && reason="🚨 CONTEXTO al ${pctw}% de ${_de} (umbral ${TOPE_PCT}%), freno ${frenos} de ${MAX_FRENOS}: el auto-compact está por entrar y nadie ha compactado. El checkpoint ya está; falta preguntarle al usuario con AskUserQuestion si compacta ya. Después deja el \`/compact <instrucciones>\` en tu mensaje final, en un bloque de código. Este freno se repite hasta ver la pregunta en el transcript."
   _lbl="$(basename "$ROOT" 2>/dev/null) · contexto ${TOPE_PCT}% — hay que compactar"
 fi
 

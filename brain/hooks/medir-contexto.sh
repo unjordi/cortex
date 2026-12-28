@@ -9,6 +9,7 @@
 #       mc_pct (CLAUDE_AUTOCOMPACT_PCT_OVERRIDE vigente, o vacío).
 #   1 = FAIL-OPEN: sin jq, sin transcript, sin usage fresco (post-compact), o sin ventana por evidencia
 #       (modelo desconocido/<synthetic>) → el llamador NO actúa (silencio), NUNCA inventa una ventana.
+# mc_ckpt (al final): si ya hay un checkpoint que valga al cruzar un umbral o al entregar un /compact.
 # No lee stdin ni escribe sellos: es cálculo puro. El throttle/estado por banda lo lleva cada hook.
 #
 # PUNTO DE COMPACT. El CLI no espera a llenar autoCompactWindow. Con E = ventana − MC_RESERVA_SALIDA corta en
@@ -138,4 +139,98 @@ mc_medir() {
     [ "$mc_gov" -lt "$base" ] && mc_govsrc="corte"
   fi
   return 0
+}
+
+# ── mc_ckpt — ¿hay un checkpoint que valga? La usan forzar-checkpoint (al entregar un /compact y al cruzar un umbral) y aviso-contexto
+# (al cruzar un umbral) ──
+# Checkpoint = un tool_use de Skill checkpoint, o un /checkpoint tecleado, después de la última compactación y que haya ESCRITO el hilo:
+# mtime(hilo) >= epoch del checkpoint. Vale si es de los últimos FORZAR_CHECKPOINT_RECIENTE_MINUTOS (5) o:
+#   · al entregar un /compact, si hubo menos de FORZAR_CHECKPOINT_RECIENTE_TURNOS (5) TURNOS REALES de usuario desde entonces (así no se
+#     frena a quien tarda en contestar una pregunta)
+#   · al cruzar un umbral, si al hacerlo el contexto ya había pasado ese umbral. Los turnos no cuentan: un Claude que trabaja solo casi no
+#     tiene, y uno hecho al 60% seguiría valiendo horas después
+# mc_ckpt <transcript> <hilo> <umbral>: el umbral en % por mc_gov, para comparar sin decimales; 0 para la regla del /compact, que se para en
+# cuanto ve que el último mensaje no trae ninguno. Deja:
+#   mc_ck_compact 1 si el último mensaje del asistente trae una línea que empieza con "/compact"
+#   mc_ck_ok      1 si hay un checkpoint que vale
+#   mc_ck_ren     cuántos renglones hay desde ese checkpoint hasta el final
+#   mc_ck_preg    1 si después de él hubo un AskUserQuestion
+#
+# Se lee DESDE EL FINAL y se para en cuanto hay respuesta: el registro de una sesión larga pesa cientos de MB y este hook corre
+# en cada fin de turno. Empieza con 400 renglones y retrocede (×5) hasta dar con lo primero de: un checkpoint, la última
+# compactación (lo de antes no cubre lo hecho después), un punto desde el que ninguno valdría, o el principio del archivo.
+# is_real_user cuenta solo los TURNOS REALES de usuario, para que esos turnos NO se gasten en el
+# tráfico de máquina: un tool_result, una <task-notification>, un <command-name>/<local-command-*> o un
+# <system-reminder> también llegan como líneas type:"user" y NO son turnos (excluye isMeta, el content que es
+# solo tool_result, y el texto que es un envoltorio del harness).
+mc_ckpt() {
+  local tp="$1" _n _r hmt _hasc _ckts now_epoch _turnos="${FORZAR_CHECKPOINT_RECIENTE_TURNOS:-5}" _minutos="${FORZAR_CHECKPOINT_RECIENTE_MINUTOS:-5}"
+  case "$_turnos" in ''|*[!0-9]*) _turnos=5 ;; esac
+  case "$_minutos" in ''|*[!0-9]*) _minutos=5 ;; esac
+  now_epoch=$(date +%s 2>/dev/null); case "$now_epoch" in ''|*[!0-9]*) now_epoch=0 ;; esac
+  _n=400
+  while :; do
+    _r=$(tail -n "$_n" "$tp" 2>/dev/null | jq -rRn --argjson now "$now_epoch" --argjson maxturns "$((10#$_turnos))" --argjson winsec "$((10#$_minutos * 60))" --argjson n "$_n" --argjson umbral "$3" '
+    def ts: (.timestamp // "") as $t
+      | if $t == "" then null else ($t | sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null) end;
+    def is_real_user: .type == "user" and (.isMeta != true)
+      and ((.message.content
+            | if type == "string" then . else ([.[]? | select(.type == "text") | .text // ""] | join("\n")) end) as $txt
+           | ($txt | gsub("\\s"; "") != "")                                                           # hay texto real (tool_result → vacío)
+             and ($txt | test("<local-command-|<task-notification|<command-name>|<system-reminder|<command-message") | not));  # no un envoltorio del harness
+    def is_ckpt: (.type == "assistant"
+         and ([.message.content[]? | select(.type == "tool_use" and .name == "Skill")
+                | .input.skill // "" | select(. == "checkpoint" or endswith(":checkpoint"))] | length > 0))
+      or (.type == "user"
+          and ((.message.content | if type == "string" then . else ([.[]? | .text? // empty] | join(" ")) end)
+                | test("<command-name>/checkpoint</command-name>")));
+    def ctx: select(.isSidechain != true) | .message.usage? // empty
+      | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0) | select(. > 0);
+    [inputs] as $l | ($l | length) as $len | ($len < $n) as $entero
+    | [range(0; $len) as $i | ($l[$i] | fromjson?) | select(type == "object") | . + {_ren: ($len - $i)}]
+    | (map(select(.type == "assistant")) | last) as $la
+    | (if $la == null then false
+       else ([$la.message.content[]? | select(.type == "text") | .text] | join("\n")
+              | split("\n") | any(test("^[[:space:]]*/compact"))) end) as $hc
+    | if $umbral == 0 and ($hc | not) then "0 0 0 0 0"
+      else (if $hc then 1 else 0 end) as $h
+        | ([range(0; length) as $i | select(.[$i].isCompactSummary == true) | $i] | last) as $corte
+        | .[(($corte // -1) + 1):]
+        | ([range(0; length) as $i | select(.[$i] | is_ckpt) | $i] | last) as $k
+        | [range(0; length) as $i | select(.[$i] | is_real_user) | $i] as $u
+        | if $k != null then (.[$k] | ts) as $t
+            | ($t != null and $now - $t <= $winsec) as $min
+            | (.[:$k + 1] | map(ctx) | last // 0) as $cx      # sin respuestas antes, la sesión apenas empezaba: contexto bajo
+            | (if $min then true
+               elif $umbral == 0 then ([$u[] | select(. > $k)] | length) < $maxturns
+               else $cx * 100 >= $umbral end) as $vale
+            | "\($h) \(if $vale then 1 else 0 end) \($t // 0) \(.[$k]._ren) \(
+                  if any(.[$k:][] | .message.content[]?; .type == "tool_use" and .name == "AskUserQuestion") then 1 else 0 end)"
+          elif $corte != null or $entero then "\($h) 0 0 0 0"
+          elif ([.[] | ts | values] | first // $now) < $now - $winsec
+               and (if $umbral == 0 then ($u | length) >= $maxturns else (map(ctx) | first // $umbral) * 100 < $umbral end) then "\($h) 0 0 0 0"
+          else "mas" end
+      end' 2>/dev/null)
+    [ "$_r" = mas ] || break
+    _n=$((_n * 5))
+  done
+  read -r mc_ck_compact _hasc _ckts mc_ck_ren mc_ck_preg <<EOF
+$_r
+EOF
+  case "${mc_ck_compact:-0}"   in ''|*[!0-9]*) mc_ck_compact=0 ;;   esac
+  case "${_hasc:-0}" in ''|*[!0-9]*) _hasc=0 ;; esac
+  case "${_ckts:-0}" in ''|*[!0-9]*) _ckts=0 ;; esac
+  case "${mc_ck_ren:-0}" in ''|*[!0-9]*) mc_ck_ren=0 ;; esac
+  # Checkpoint reciente SIN timestamp parseable → lenient pasa (sesgo a NO frenar ante la duda).
+  mc_ck_ok=0
+  if [ "$_hasc" = 1 ]; then
+    if [ "$_ckts" -gt 0 ] 2>/dev/null; then
+      if [ -f "$2" ]; then
+        hmt=$(stat -c %Y "$2" 2>/dev/null || stat -f %m "$2" 2>/dev/null); case "${hmt:-}" in ''|*[!0-9]*) hmt=0 ;; esac
+        [ "$hmt" -ge "$_ckts" ] && mc_ck_ok=1
+      fi
+    else
+      mc_ck_ok=1
+    fi
+  fi
 }
